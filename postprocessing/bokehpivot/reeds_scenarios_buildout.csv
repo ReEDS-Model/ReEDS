@@ -1,0 +1,8 @@
+name,color,path
+global_reference_reference_reference,#808080,/projects/finitoreeds/kpitman/ReEDS/runs/final_global_reference_reference_reference
+all_allied_long_reference,#808080,/projects/finitoreeds/kpitman/ReEDS/runs/final_all_allied_long_reference
+all_byproduct_long_reference,#808080,/projects/finitoreeds/kpitman/ReEDS/runs/final_all_byproduct_long_reference
+all_domestic_long_reference,#808080,/projects/finitoreeds/kpitman/ReEDS/runs/final_all_domestic_long_reference
+all_nonfeoc_long_reference,#808080,/projects/finitoreeds/kpitman/ReEDS/runs/final_all_nonfeoc_long_reference
+all_nosupply_long_reference,#808080,/projects/finitoreeds/kpitman/ReEDS/runs/final_all_nosupply_long_reference
+reference_reference_reference_reference,#808080,/projects/finitoreeds/kpitman/ReEDS/runs/final_reference_reference_reference_reference
