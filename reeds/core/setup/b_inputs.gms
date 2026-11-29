@@ -2142,6 +2142,7 @@ valinv(i,v,r,t)$[tech_banned(i,r)$(not prescribed_build(i,v,r,t))] = no ;
 valinv(i,newv,r,t)$[i_numeraire(i)$Sw_WaterMain$(not prescribed_build(i,newv,r,t))] = no ;
 
 *upgrades are not allowed for the INV variable as they are the sum of UPGRADES
+valinv_gp(i,v,r,t) = valinv(i,v,r,t) ;
 valinv(i,v,r,t)$upgrade(i) = no ;
 
 *upgrades for coal and gas-ccs are being subjected to growth penalties
