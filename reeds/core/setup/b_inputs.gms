@@ -2146,7 +2146,7 @@ valinv_gp(i,v,r,t) = valinv(i,v,r,t) ;
 valinv(i,v,r,t)$upgrade(i) = no ;
 
 *upgrades for coal and gas-ccs are being subjected to growth penalties
-valinv_gp(i,v,r,t)$[upgrade(i)$coal(i)$gas(i)] = yes ; 
+valinv_gp(i,v,r,t)$[upgrade(i)$(coal(i) or gas(i))] = yes ; 
 
 valinv(i,v,r,t)$[(yeart(t)<firstyear(i))
 * Allow investments before firstyear(i) in technologies with prescribed capacity
