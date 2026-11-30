@@ -926,28 +926,29 @@ def get_queue_capacity(
     from inputs/capacity_exogenous/interconnection_queues.csv.
     If county2zone (indexed by 'p'+FIPS) is provided, or can be read from case,
     counties are aggregated to zones and counties outside the map are dropped.
-    A (tg, r) pair without an ia_executed = 1 row has zero IA Executed capacity.
+    The file stores the All Active capacity in mw_requested and the IA Executed part of
+    it in mw_ia_executed; a (tg, r) pair that is not in the file has zero queue capacity.
     """
     dfqueue = pd.read_csv(Path(
         reeds.io.reeds_path, 'inputs', 'capacity_exogenous', 'interconnection_queues.csv'))
     ### Validate the input
-    required = ['r', 'tg', 'ia_executed', 'capacity_mw']
-    missing = [c for c in required if c not in dfqueue]
+    datacols = ['mw_requested', 'mw_ia_executed']
+    missing = [c for c in ['r', 'tg'] + datacols if c not in dfqueue]
     if len(missing):
         raise ValueError(f'interconnection_queues.csv is missing columns: {missing}')
-    if not dfqueue.ia_executed.isin([0, 1]).all():
-        raise ValueError('ia_executed in interconnection_queues.csv must be 0 or 1')
-    if dfqueue.capacity_mw.isnull().any() or (dfqueue.capacity_mw < 0).any():
-        raise ValueError('capacity_mw in interconnection_queues.csv must be >= 0 and not missing')
-    if dfqueue.duplicated(['r', 'tg', 'ia_executed']).any():
-        raise ValueError('interconnection_queues.csv has duplicate (r, tg, ia_executed) rows')
+    if dfqueue[datacols].isnull().any(axis=None) or (dfqueue[datacols] < 0).any(axis=None):
+        raise ValueError(
+            f'{datacols} in interconnection_queues.csv must be >= 0 and not missing')
+    if (dfqueue.mw_ia_executed > dfqueue.mw_requested).any():
+        raise ValueError('mw_ia_executed in interconnection_queues.csv must be <= mw_requested')
+    if dfqueue.duplicated(['r', 'tg']).any():
+        raise ValueError('interconnection_queues.csv has duplicate (r, tg) rows')
     ### IA Executed and All Active capacity by county and technology group
-    all_active = dfqueue.groupby(['tg', 'r']).capacity_mw.sum()
-    ia_executed = (
-        dfqueue.loc[dfqueue.ia_executed == 1].groupby(['tg', 'r']).capacity_mw.sum()
-        .reindex(all_active.index).fillna(0)
+    queue_capacity = (
+        dfqueue.set_index(['tg', 'r']).sort_index()
+        .rename(columns={'mw_ia_executed': 'ia_executed', 'mw_requested': 'all_active'})
+        [['ia_executed', 'all_active']]
     )
-    queue_capacity = pd.DataFrame({'ia_executed': ia_executed, 'all_active': all_active})
     ### Map counties to zones
     if (county2zone is None) and (case is not None):
         county2zone = reeds.io.get_county2zone(case)

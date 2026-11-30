@@ -130,7 +130,7 @@ i_geotech.csv,inputs/sets/i_geotech.csv,1,ignore,ignore,,,,,0,,,set,i_geotech,cr
 i_p.csv,inputs/sets/i_p.csv,1,ignore,ignore,,,,,0,,,set,i_p,mapping from technologies to the products they produce,
 i_water_nocooling.csv,inputs/sets/i_water_nocooling.csv,1,ignore,ignore,,,,,0,,,set,i_water_nocooling,technologies that use water but are not differentiated by cooling tech and water source,
 inflation.csv,inputs/financials/inflation_{inflation_suffix}.csv,1,ignore,ignore,,,,0,0,,,,,,
-interconnection_queues.csv,inputs/capacity_exogenous/interconnection_queues.csv,1,ignore,ignore,r,"tg,r,ia_executed",,0,0,,,,,,"active queue capacity by county, technology group, and IA status; queue_limit(tg,r,allt) is built from it in copy_files.py"
+interconnection_queues.csv,inputs/capacity_exogenous/interconnection_queues.csv,1,ignore,ignore,r,"tg,r",,0,0,,,,,,"active queue capacity by county and technology group, in total and with an executed IA; queue_limit(tg,r,allt) is built from it in copy_files.py"
 jtype.csv,inputs/sets/jtype.csv,1,ignore,ignore,,,,,,,,set,jtype,job types used in model (construction and om),
 lcclike.csv,inputs/sets/lcclike.csv,1,ignore,ignore,,,,,0,,,set,lcclike,transmission capacity types where lines are bundled with AC/DC converters,
 load_multiplier.csv,inputs/load/demand_{demandscen}.csv,1,ignore,ignore,,,,,0,,,,,,
