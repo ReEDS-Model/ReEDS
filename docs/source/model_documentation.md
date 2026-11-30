@@ -1547,8 +1547,6 @@ with linear interpolation between the anchor years and the All Active capacity h
 The constraint is applied for `GSw_QueueConstraintYears` (default 3) calendar years starting from the first anchor year (2027–2029 by default), so the second anchor year is only constrained if the window reaches it; setting `GSw_QueueConstraintYears = 0` turns the constraint off.
 Because the window is defined in calendar years, the constraint is only enforced in modeled years that fall inside it; with sparse model years (for example 5-year steps) it may apply in fewer years or not at all (with the default `yearset` of 5-year steps and `GSw_QueueConstraintYears = 3` it is inactive; setting `GSw_QueueConstraintYears = 4` applies it in 2030 with the All Active capacity as the limit).
 
-Because the limit only applies to power capacity, `GSw_QueueBatteryDurationLimit` (off by default) can additionally limit the duration of batteries invested since `interconnection_start` to `maxbatteryduration` (4 hours by default) in the constrained years.
-
 To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty of \$10,000/kW (`queue_penalty` in `inputs/scalars.csv`, in 2004\$/MW).
 The penalty is charged on increases in the running maximum of capacity above the limit across consecutive constrained modeled years, so persistent excess capacity is not charged again in later years.
 The `cap_above_limit` output and its map show this running maximum, not the current-year excess; if the queue limit increases and the excess falls, the previously penalized amount is retained and only excess beyond that amount incurs another penalty.
