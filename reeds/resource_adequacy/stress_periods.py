@@ -129,10 +129,30 @@ def calc_lolh(dflole_agg):
     return lolh
 
 
+def get_duration_threshold_mw(sw, dfload_agg):
+    """
+    Minimum hourly EUE [MW] for an hour to count toward a shortfall event in the
+    max-duration metric and duration stress-period selection.
+
+    Set by GSw_PRM_StressThresholdDurationEUE as a fraction of each region's peak load
+    (max over all resource adequacy weather years). Returns a pd.Series indexed by region.
+    0 (or a missing switch, for older runs) counts any nonzero EUE.
+    """
+    frac = float(sw.get('GSw_PRM_StressThresholdDurationEUE', 0) or 0)
+    return dfload_agg.max() * frac
+
+
 def calc_max_duration(dfeue_agg, threshold=0):
-    """Max event duration, where an event is >threshold EUE [MW] in contiguous hours"""
+    """
+    Max event duration, where an event is >threshold EUE [MW] in contiguous hours.
+    threshold can be a scalar [MW] or a pd.Series of [MW] indexed by region.
+    """
     max_duration = pd.Series({
-        r: get_events(dfeue_agg[r], threshold)['timesteps'].max() for r in dfeue_agg
+        r: get_events(
+            dfeue_agg[r],
+            threshold[r] if isinstance(threshold, pd.Series) else threshold,
+        )['timesteps'].max()
+        for r in dfeue_agg
     }).fillna(0).astype(int)
     return max_duration
 
@@ -207,7 +227,8 @@ def calc_ra_metrics(
         ra_metrics[level, 'lold_peryear'] = calc_lold(dflole_agg) / numyears
         ra_metrics[level, 'lole_peryear'] = calc_lole(dflole_agg) / numyears
         ra_metrics[level, 'lolh_peryear'] = calc_lolh(dflole_agg) / numyears
-        ra_metrics[level, 'max_duration'] = calc_max_duration(dfeue_agg)
+        ra_metrics[level, 'max_duration'] = calc_max_duration(
+            dfeue_agg, threshold=get_duration_threshold_mw(sw, dfload_agg))
         ra_metrics[level, 'neue_ppm'] = calc_neue(dfeue_agg, dfload_agg)
         ra_metrics[level, 'euemax_peakloadfrac'] = calc_peak_eue(dfeue_agg, dfload_agg, 'peak')
         ra_metrics[level, 'euemax_hourlyloadfrac'] = calc_peak_eue(dfeue_agg, dfload_agg, 'hourly')
@@ -258,9 +279,15 @@ def get_longest_events(
     dsmetric,
     sw,
     num_events:int=1,
+    threshold:float=0,
 ):
+    """
+    Days covered by the num_events longest events, where an event is contiguous hours
+    with dsmetric > threshold. Use the same threshold as calc_max_duration() so the
+    events selected here are the ones the max_duration metric counts.
+    """
     eue_events = (
-        get_events(dsmetric)
+        get_events(dsmetric, threshold)
         .sort_values('timesteps', ascending=False)
         .head(num_events)
     )
@@ -375,6 +402,7 @@ def check_threshold_and_choose_periods(
     dflole_agg,
     dfenergy_agg,
     dfeue_agg_full,
+    duration_threshold_mw=0,
 ):
     ## NEUE Example: criterion = 'transgrp_1'
     hierarchy_level, metric_threshold = criterion.split('_')
@@ -409,18 +437,24 @@ def check_threshold_and_choose_periods(
                     for region in failed.index
                 }
             case 'duration':
-                ## NOTE: This approach adds the next-longest event if the longest event is
-                ## already included as a stress period (since we've dropped the already-
-                ## included stress periods from dfeue_agg above). That's less likely to
-                ## help meet a max-duration threshold than adding the next-worst EUE day
-                ## is to help meet a NEUE threshold. So consider if there's something else
-                ## we should do if the longest-event day is already a stress period but
-                ## we're still not meeting the duration threshold.
+                ## Events are identified on the full EUE series (dfeue_agg_full), not the
+                ## series with already-modeled stress hours dropped: dropping hours makes
+                ## the hours on either side of a removed day look contiguous to
+                ## get_events(), which can join separate events into one that doesn't
+                ## exist. Days already modeled are removed later in get_stress_periods().
+                ## Hours only count toward an event if EUE > duration_threshold_mw
+                ## (GSw_PRM_StressThresholdDurationEUE), matching calc_max_duration().
+                ## NOTE: If all days of the longest events are already stress periods,
+                ## nothing new is added for this criterion.
                 metric_periods = {
                     region: get_longest_events(
-                        # dfeue_agg[region], sw=sw,
                         dfeue_agg_full[region], sw=sw,
                         num_events=int(sw.GSw_PRM_StressIncrement),
+                        threshold=(
+                            duration_threshold_mw[region]
+                            if isinstance(duration_threshold_mw, pd.Series)
+                            else duration_threshold_mw
+                        ),
                     )
                     for region in failed.index
                 }
@@ -520,6 +554,18 @@ def get_stress_periods(case, sw, t, iteration):
     _shoulder_periods = {}
 
     stress_metrics = [i.lower() for i in sw.GSw_PRM_StressThresholdMetrics.split('/')]
+
+    ## Load is only needed for the duration EUE threshold (fraction of peak load)
+    dfload = None
+    if (
+        ('duration' in stress_metrics)
+        and float(sw.get('GSw_PRM_StressThresholdDurationEUE', 0) or 0)
+    ):
+        dfload = reeds.io.read_h5py_file(
+            os.path.join(sw['casedir'], 'handoff', 'reeds_data', f'pras_load_{t}.h5')
+        )
+        dfload.index = dfeue.index
+
     for stress_metric in stress_metrics:
         switch = RA_SWITCHES[stress_metric]
         for criterion in sw[switch].split('/'):
@@ -528,10 +574,14 @@ def get_stress_periods(case, sw, t, iteration):
             hierarchy_level, metric_threshold = criterion.split('_')
             rmap = reeds.io.get_rmap(case=case, hierarchy_level=hierarchy_level)
             dfeue_agg_full = dfeue.rename(columns=rmap).T.groupby(level=0).sum().T
-            dfeue_agg = dfeue_agg_full.drop(covered_hours)            
-            # dfeue_agg = dfeue.rename(columns=rmap).T.groupby(level=0).sum().T.drop(covered_hours)
+            dfeue_agg = dfeue_agg_full.drop(covered_hours)
             dflole_agg = dflole.rename(columns=rmap).T.groupby(level=0).max().T.drop(covered_hours)
             dfenergy_agg = dfenergy.rename(columns=rmap).T.groupby(level=0).sum().T.drop(covered_hours)
+            if (stress_metric == 'duration') and (dfload is not None):
+                duration_threshold_mw = get_duration_threshold_mw(
+                    sw, dfload.rename(columns=rmap).T.groupby(level=0).sum().T)
+            else:
+                duration_threshold_mw = 0
             ## Get the stress periods
             dictout = check_threshold_and_choose_periods(
                 stress_metric,
@@ -543,6 +593,7 @@ def get_stress_periods(case, sw, t, iteration):
                 dflole_agg,
                 dfenergy_agg,
                 dfeue_agg_full,
+                duration_threshold_mw=duration_threshold_mw,
             )
             if dictout is not None:
                 _failed[stress_metric, criterion] = dictout['failed']
