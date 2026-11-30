@@ -1542,9 +1542,9 @@ ReEDS includes a constraint that limits cumulative capacity deployment and refur
 The queue input (`inputs/capacity_exogenous/interconnection_queues.csv`) gives the active queue capacity by county and technology group in two categories from the LBNL queue data:
 "IA Executed" capacity (active requests with an executed interconnection agreement) and "All Active" capacity (all active requests, including those with a missing agreement status).
 The annual limit is built within ReEDS from these two values:
-the limit equals the IA Executed capacity in the first anchor year (2 years after the queue data year; 2027 for the 2025 data) and the All Active capacity in the second anchor year (5 years after the queue data year; 2030),
-with linear interpolation between the anchor years and the All Active capacity held constant afterward.
-The constraint is applied for `GSw_QueueConstraintYears` (default 3) calendar years starting from the first anchor year (2027–2029 by default), so the second anchor year is only constrained if the window reaches it; setting `GSw_QueueConstraintYears = 0` turns the constraint off.
+the limit equals the IA Executed capacity in the first constrained year (the year after `interconnection_start`; 2027) and rises linearly to the All Active capacity over `queue_phasein_years` (default 3, so 2030), after which it is held constant;
+`queue_phasein_years = 0` applies the All Active capacity from the first constrained year on.
+The constraint is applied for `GSw_QueueConstraintYears` (default 3) calendar years starting the year after `interconnection_start` (2027–2029 by default), so the end of the phase-in is only constrained if the window reaches it; setting `GSw_QueueConstraintYears = 0` turns the constraint off.
 Because the window is defined in calendar years, the constraint is only enforced in modeled years that fall inside it; with sparse model years (for example 5-year steps) it may apply in fewer years or not at all (with the default `yearset` of 5-year steps and `GSw_QueueConstraintYears = 3` it is inactive; setting `GSw_QueueConstraintYears = 4` applies it in 2030 with the All Active capacity as the limit).
 
 To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty of \$10,000/kW (`queue_penalty` in `inputs/scalars.csv`, in 2004\$/MW).

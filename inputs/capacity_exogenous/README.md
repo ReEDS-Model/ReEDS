@@ -25,7 +25,7 @@
 - `interconnection_queues.csv`: Active interconnection queue capacity [MW] by ReEDS county (`r`) and technology group (`tg`), in total (`mw_requested`) and for requests with an executed interconnection agreement (IA) (`mw_ia_executed`), from the LBNL queue data (currently requests through 2025). Produced by `interconnection_queues/process_interconnection_queues.py` in the ReEDS_Input_Processing repository.
   - `mw_requested`: all active requests ("All Active" capacity), including those with a missing IA status; `mw_ia_executed`: the part of `mw_requested` in active requests with an executed IA ("IA Executed" capacity).
   - Zero rows are not included: a county and technology group combination that is not in the file has zero active queue capacity and is treated as zero in ReEDS.
-  - The annual capacity deployment limit (`queue_limit(tg,r,allt)`) is built in `copy_files.py` (see `reeds.inputs.get_queue_limit`): IA Executed capacity 2 years after the queue data year (2027 for the 2025 data), All Active capacity 5 years after (2030), linear interpolation in between, and All Active capacity afterward, for the `GSw_QueueConstraintYears` (default 3) calendar years starting from the first anchor year.
+  - The annual capacity deployment limit (`queue_limit(tg,r,allt)`) is built in `copy_files.py` (see `reeds.inputs.get_queue_limit`): IA Executed capacity in the year after `interconnection_start` (2027), rising linearly to the All Active capacity over `queue_phasein_years` (default 3, so 2030) and held afterward, for the `GSw_QueueConstraintYears` (default 3) calendar years starting the year after `interconnection_start`.
 
 - `prescribed_builds_wind-ofs_meshed_*.csv`:
   - `prescribed_builds_wind-ofs_meshed_limited.csv`: 

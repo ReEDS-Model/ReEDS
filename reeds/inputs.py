@@ -968,20 +968,23 @@ def get_queue_limit(
     """
     Build the annual interconnection queue limit [MW] (queue_limit(tg,r,allt)) from the
     output of get_queue_capacity() for the GSw_QueueConstraintYears calendar years
-    starting from the first anchor year. The anchor years are relative to the queue data
-    year (the year before interconnection_start): the limit equals the IA Executed
-    capacity 2 years after the data year and the All Active capacity 5 years after,
-    with linear interpolation in between and the All Active capacity afterward.
+    starting the year after interconnection_start, in which the limit equals the IA
+    Executed capacity; it rises linearly to the All Active capacity over queue_phasein_years
+    (0 applies the All Active capacity from the first year) and holds it afterward.
     The constraint is only enforced in modeled years that fall in the window.
     """
     nyears = int(sw['GSw_QueueConstraintYears'])
-    data_year = int(scalars['interconnection_start']) - 1
-    first_anchor = data_year + 2
-    second_anchor = data_year + 5
+    first_anchor = int(scalars['interconnection_start']) + 1
+    phasein = int(scalars['queue_phasein_years'])
     if nyears < 0:
         raise ValueError(f'GSw_QueueConstraintYears must be >= 0 but is {nyears}')
+    if phasein < 0:
+        raise ValueError(f'queue_phasein_years must be >= 0 but is {phasein}')
     years = pd.Index(range(first_anchor, first_anchor + nyears), name='allt')
-    fraction = np.clip((years.values - first_anchor) / (second_anchor - first_anchor), 0, 1)
+    fraction = (
+        np.clip((years.values - first_anchor) / phasein, 0, 1) if phasein
+        else np.ones(len(years))
+    )
     queue_limit = pd.DataFrame(
         {
             t: (
