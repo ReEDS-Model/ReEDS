@@ -330,6 +330,15 @@ def check_compatibility(sw):
                     f"but '{stress_value}' was provided"
                 )
 
+    ### Minimum hourly EUE (fraction of peak load) for an hour to count toward a
+    ### max-duration shortfall event
+    duration_eue = float(sw.get('GSw_PRM_StressThresholdDurationEUE', 0))
+    if not (0 <= duration_eue < 1):
+        raise ValueError(
+            "GSw_PRM_StressThresholdDurationEUE is a fraction of peak load and must be "
+            f">= 0 and < 1, but {sw['GSw_PRM_StressThresholdDurationEUE']} was provided"
+        )
+
     ### GSw_PRM_UpdateMethod 1-3 (static or PRAS-informed PRM update) is computed from the
     ### NEUE-based shortfall, so it requires NEUE to be an active stress metric
     if int(sw['GSw_PRM_UpdateMethod']) in [1, 2, 3] and 'neue' not in used_metrics:
@@ -1280,11 +1289,13 @@ def write_batch_script(
             OPATH.writelines("module purge \n")
 
             if os.environ.get('NREL_CLUSTER') == 'kestrel':
-                OPATH.writelines("source /nopt/nrel/apps/env.sh \n")
+                ## Kestrel 26.05 software stack: julia and git-lfs need Core/application loaded
+                ## (the old /nopt/nrel/apps/env.sh stack no longer provides julia/1.12.x)
+                OPATH.writelines("module load Core/26.05 application/26.05 \n")
                 OPATH.writelines("module load anaconda3 \n")
                 OPATH.writelines("module use /nopt/nrel/apps/software/gams/modulefiles \n")
-                OPATH.writelines("module load gams \n")
-                OPATH.writelines("module load julia/1.12.1 \n")
+                OPATH.writelines("module load gams/51.3.0 \n")
+                OPATH.writelines("module load julia/1.12.6 \n")
             else:
                 OPATH.writelines("module load conda \n")
                 OPATH.writelines("module load gams \n")
