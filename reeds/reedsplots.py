@@ -6982,11 +6982,12 @@ def map_tg_rows(
     dfvalues, dfzones, dfstates, rows=None, figscale=2, vmax=None, cmap=cmocean.cm.rain,
 ):
     """
-    Map values by technology group (columns) and a third index level such as year (rows).
+    Map values by the first index level, such as technology group (columns), and a third
+    index level such as year (rows).
 
     Inputs
     ------
-    dfvalues: pd.Series indexed by (tg, r, row label) with name used as the units label
+    dfvalues: pd.Series indexed by (column label, r, row label) with name used as the units label
         (e.g. 'GW'); zeros are dropped since GAMS doesn't see them.
     dfzones: GeoDataFrame of regions indexed by r
     dfstates: GeoDataFrame of state outlines (used instead of dfzones if there are more
@@ -6994,6 +6995,7 @@ def map_tg_rows(
     rows: Row labels to plot in order; if None, use the sorted labels in dfvalues
     """
     units = dfvalues.name
+    collevel = dfvalues.index.names[0]
     rowlevel = dfvalues.index.names[2]
     ### Drop zeros since GAMS doesn't see them; stop here if there's nothing to plot
     dfvalues = dfvalues.replace(0,np.nan).dropna()
@@ -7006,7 +7008,7 @@ def map_tg_rows(
     if (not len(dfvalues)) or (not len(rows)):
         return None, None, dfvalues
     ### Set up plot
-    tgs = dfvalues.groupby('tg').sum().sort_values(ascending=False).index.values
+    tgs = dfvalues.groupby(collevel).sum().sort_values(ascending=False).index.values
     nrows, ncols, coords = layout_subplots(row_list=rows, col_list=tgs)
     bounds = dfzones.dissolve().bounds.squeeze(0)
     yscale = (bounds.maxy - bounds.miny) / (bounds.maxx - bounds.minx)
@@ -7015,7 +7017,7 @@ def map_tg_rows(
     elif isinstance(vmax, (float, int)):
         _vmax = dict(zip(coords.keys(), [vmax]*len(coords)))
     else:
-        _vmax = dfvalues.groupby([rowlevel,'tg']).max()
+        _vmax = dfvalues.groupby([rowlevel,collevel]).max()
     ### Plot it
     plt.close()
     f,ax = plt.subplots(
@@ -7164,6 +7166,47 @@ def plot_queue_penalty(case, figsize=(7,3)):
             loc='upper left', bbox_to_anchor=(1,1), frameon=False, title='tg',
         )
     return f, ax, {'cap_above_limit_penalized':dfcap, 'queue_penalty_cost':dfcost}
+
+
+def plot_penalty_cost(case, figsize=(4,3)):
+    """
+    Plot the modeling penalty costs in the objective function (penalty_cost)
+    [billion 2004$, model-year value] by penalty type and modeled year.
+    """
+    dfcost = (
+        reeds.io.read_output(case, 'penalty_cost').astype({'t':int})
+        .pivot(index='t', columns='*', values='Value').fillna(0) / 1e9
+    )
+    plt.close()
+    f, ax = plt.subplots(figsize=figsize)
+    if len(dfcost):
+        dfcost.plot.bar(ax=ax, stacked=True, width=0.8, legend=False)
+        ax.legend(
+            loc='upper left', bbox_to_anchor=(1,1), frameon=False, title='penalty',
+        )
+    ax.set_ylabel('Penalty cost in objective\n[billion 2004$]')
+    ax.set_xlabel('')
+    ax.axhline(0, c='k', lw=0.5)
+    plots.despine(ax)
+    return f, ax, dfcost
+
+
+def map_dropped_excess_load(case, figscale=2, vmax=None, cmap=cmocean.cm.rain):
+    """
+    Map annual dropped and excess load [TWh] (columns) by modeled year (rows).
+    """
+    dfmap = reeds.io.get_dfmap(case)
+    hours = pd.read_csv(
+        os.path.join(case, 'inputs_case', 'rep', 'numhours.csv'),
+        header=0, names=['h','hours'], index_col='h').squeeze(1)
+    dfvalues = pd.concat({
+        'Dropped load': reeds.io.read_output(case, 'dropped_load'),
+        'Excess load': reeds.io.read_output(case, 'excess_load'),
+    }, names=['slack']).reset_index('slack').astype({'t':int})
+    dfvalues['TWh'] = dfvalues.Value * dfvalues.h.map(hours) / 1e6
+    dfvalues = dfvalues.groupby(['slack','r','t']).TWh.sum()
+    return map_tg_rows(
+        dfvalues, dfmap['r'], dfmap['st'], figscale=figscale, vmax=vmax, cmap=cmap)
 
 
 def validate_regional_capacity(
