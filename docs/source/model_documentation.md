@@ -1236,7 +1236,7 @@ These options are configured in `cases.csv` or a user-defined `cases_{label}.csv
 
 Utility-scale batteries are not restricted by location-specific resource constraints.
 Existing battery capacity is represented in the model based on the input plant database.
-Battery cost and performance assumptions are based on lithium-ion battery systems, originally sourced from the ATB {cite}`nrelAnnualTechnologyBaseline2025`.
+Battery cost and performance assumptions are based on lithium-ion battery systems, originally sourced from the ATB {cite}`nrel2025AnnualTechnology2025`.
 Low, mid, and high cost projections are available.
 The capital cost of a battery comprises two components: the overnight power unit cost (in \$/kW), which reflects the cost associated with the battery's maximum power output, and the overnight energy unit cost (in \$/kWh), which represents the cost associated with its maximum energy storage capacity---allowing the model to independently size power and energy capacities based on the respective unit costs.
 FOM costs of the battery are divided into two components as well: a 2.5% per year power FOM based on the power-related capital cost and a 2.5% per year energy FOM based on the energy-related capital cost.
