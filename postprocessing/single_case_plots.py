@@ -796,11 +796,11 @@ if not int(sw.GSw_PRM_CapCredit):
             'cap',
             'rep_mean',
             'stress_mean',
-            'stress_top5_load',
-            'stress_top5_netload',
-            'stress_bottom5_vregen',
-            'stress_max_load',
-            'stress_max_price',
+            'stress_top10_load',
+            'stress_top10_netload',
+            'stress_bottom10_vregen',
+            'stress_top10_price',
+            'stress_weight_price',
         ]
         for units in ['percent', 'GW']:
             plt.close()
@@ -846,6 +846,7 @@ if not int(sw.GSw_PRM_CapCredit):
         'stress_top10_netload',
         'stress_top10_load',
         'stress_bottom10_vregen',
+        'stress_weight_price',
     ]:
         savename = f"plot_stress_cf-{level}-{metric}.png"
         try:
@@ -862,6 +863,12 @@ if not int(sw.GSw_PRM_CapCredit):
         except Exception:
             print(f'{savename} failed:')
             print(traceback.format_exc())
+
+    try:
+        reeds.reedsplots.plot_stressors(case=case, t=year, seed=True, onlyseed=True)
+    except Exception:
+        print('plot_stressors failed:')
+        print(traceback.format_exc())
 
 
 #%% PRM if iterating

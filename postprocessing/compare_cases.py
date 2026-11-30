@@ -525,7 +525,7 @@ dictin_health_central_mort = {}
 for case in tqdm(cases, desc='health'):
     try:
         dictin_health[case] = (
-            reeds.io.read_output(cases[case], 'health_damages_caused_r.csv')
+            reeds.io.read_output(cases[case], 'health_damages_caused_r')
             .groupby(['year','pollutant','model','cr']).sum()
         )
         dictin_health_central[case] = (
@@ -2682,7 +2682,7 @@ try:
                     ax=ax[coords[case]], column='GW', cmap=cmap, vmin=vmin, vmax=vmax,
                     legend=False,
                 )
-                reedsplots.label_region_value(dfplot, ax=ax[coords[case]], column="GW", fontsize=5)
+                reedsplots.label_region_value(dfplot, ax=ax[coords[case]], column="GW", text_kwargs={'fontsize': 5})
                 ## Legend
                 if coords[case] == legendcoords:
                     plots.addcolorbarhist(
@@ -2754,7 +2754,7 @@ try:
                     vmax=(absmax if case == basecase else diffmax),
                     legend=False,
                 )
-                reedsplots.label_region_value(dfplot, ax=ax[coords[case]], column="GW", fontsize=5)
+                reedsplots.label_region_value(dfplot, ax=ax[coords[case]], column="GW", text_kwargs={'fontsize': 5})
                 ## Difference legend
                 if coords[case] == legendcoords:
                     plots.addcolorbarhist(
