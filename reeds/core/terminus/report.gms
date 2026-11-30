@@ -721,8 +721,8 @@ gen_h(s,i,r,h,t)$[tmodel_new(t)$valgen_irt(i,r,t)] =
   - sum{(v,p)$[consume(i)$valcap(i,v,r,t)$i_p(i,p)], PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t)}$Sw_Prod
 ;
 * Capacity is needed here to reassign csp-ns, so calculate it before generation.
-cap_deg_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$(not cf_tech(i))] = CAP.l(i,v,r,t) / ilr(i) ;
-cap_deg_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$cf_tech(i)] = CAP_CLASS.l(i,c,v,r,t) / ilr(i) ;
+cap_deg_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$(not class_cap(i))] = CAP.l(i,v,r,t) / ilr(i) ;
+cap_deg_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$class_cap(i)] = CAP_CLASS.l(i,c,v,r,t) / ilr(i) ;
 
 cap_ivrt(i,c,v,r,t)$[(not (upv(i) or wind(i) or distpv(i)))$valcap_class(i,c,v,r,t)] = cap_deg_ivrt(i,c,v,r,t) ;
 *upv, wind, and distpv have degradation, so use INV rather than CAP to get the reported capacity

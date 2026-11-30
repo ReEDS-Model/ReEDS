@@ -29,7 +29,7 @@ positive variables
   CAP_ENERGY(i,v,r,t)                      "--MWh-- battery capacity in terms of energy"
   CAP_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is deployed above the interconnection queue limits"
   CAP_RSC(i,c,v,r,rscbin,t)                "--MW-- total generation capacity in MWac (MWdc for PV) for wind-ons and upv"
-  CAP_CLASS(i,c,v,r,t)                     "--MW-- total generation capacity by resource class for technologies with an input capacity factor"
+  CAP_CLASS(i,c,v,r,t)                     "--MW-- total generation capacity by resource class"
   GROWTH_BIN(gbin,i,st,t)                  "--MW-- total new (from INV) generation capacity in each growth bin by state and technology group"
   INV(i,v,r,t)                             "--MW-- generation capacity additions in year t"
   INV_ENERGY(i,v,r,t)                      "--MWh-- generation energy capacity additions in year t"
@@ -603,8 +603,8 @@ eq_cap_init_noret(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$initv(v)$(not up
 
     =e=
 
-    CAP_CLASS(i,c,v,r,t)$cf_tech(i)
-    + CAP(i,v,r,t)$(not cf_tech(i))
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -634,8 +634,8 @@ eq_cap_init_retub(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$initv(v)$(not up
 
     =g=
 
-    CAP_CLASS(i,c,v,r,t)$cf_tech(i)
-    + CAP(i,v,r,t)$(not cf_tech(i))
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -660,7 +660,7 @@ eq_cap_init_retmo(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$initv(v)$(not up
 
     sum{tt$[tprev(t,tt)$valcap(i,v,r,tt)],
 
-         (CAP_CLASS(i,c,v,r,tt)$cf_tech(i) + CAP(i,v,r,tt)$(not cf_tech(i)))
+         (CAP_CLASS(i,c,v,r,tt)$class_cap(i) + CAP(i,v,r,tt)$(not class_cap(i)))
 
          + sum{(ii,ttt)$[(tfix(ttt) or tmodel(ttt))$(yeart(ttt)<=yeart(tt))
                          $valcap(ii,v,r,ttt)$upgrade_from(ii,i)],
@@ -677,8 +677,8 @@ eq_cap_init_retmo(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$initv(v)$(not up
 
     =g=
 
-    CAP_CLASS(i,c,v,r,t)$cf_tech(i)
-    + CAP(i,v,r,t)$(not cf_tech(i))
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -707,9 +707,9 @@ eq_cap_new_noret(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgr
                             $(not retiretech(i,v,r,t))$(not Sw_PCM)]..
     
     sum{tt$[inv_cond(i,v,r,t,tt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,tt)],
-              degrade_new(i,tt,t) * (INV(i,v,r,tt)$(not cf_tech(i))
+              degrade_new(i,tt,t) * (INV(i,v,r,tt)$(not class_cap(i))
                                  + sum{rscbin$m_rscfeas(r,i,c,rscbin),
-                                       INV_RSC(i,c,v,r,rscbin,tt) }$[cf_tech(i)$valinv_class(i,c,v,r,tt)]
+                                       INV_RSC(i,c,v,r,rscbin,tt) }$[class_cap(i)$valinv_class(i,c,v,r,tt)]
                                  + INV_REFURB(i,c,v,r,tt)$[refurbtech(i)$Sw_Refurb$valinv_class(i,c,v,r,tt)])
         }
 
@@ -723,8 +723,8 @@ eq_cap_new_noret(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgr
 
     =e=
 
-    CAP_CLASS(i,c,v,r,t)$cf_tech(i)
-    + CAP(i,v,r,t)$(not cf_tech(i))
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -768,9 +768,9 @@ eq_cap_new_retub(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgr
                             $retiretech(i,v,r,t)$(not Sw_PCM)]..
 
     sum{tt$[inv_cond(i,v,r,t,tt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,tt)],
-              degrade_new(i,tt,t) * (INV(i,v,r,tt)$(not cf_tech(i))
+              degrade_new(i,tt,t) * (INV(i,v,r,tt)$(not class_cap(i))
                                  + sum{rscbin$m_rscfeas(r,i,c,rscbin),
-                                       INV_RSC(i,c,v,r,rscbin,tt) }$[cf_tech(i)$valinv_class(i,c,v,r,tt)]
+                                       INV_RSC(i,c,v,r,rscbin,tt) }$[class_cap(i)$valinv_class(i,c,v,r,tt)]
                                  + INV_REFURB(i,c,v,r,tt)$[refurbtech(i)$Sw_Refurb$valinv_class(i,c,v,r,tt)])
       }
 
@@ -784,8 +784,8 @@ eq_cap_new_retub(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgr
 
     =g=
 
-    CAP_CLASS(i,c,v,r,t)$cf_tech(i)
-    + CAP(i,v,r,t)$(not cf_tech(i))
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -808,7 +808,7 @@ eq_cap_new_retmo(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgr
                             $retiretech(i,v,r,t)$(not Sw_PCM)]..
 
     sum{tt$[tprev(t,tt)$valcap(i,v,r,tt)],
-         degrade_new(i,tt,t) * (CAP_CLASS(i,c,v,r,tt)$cf_tech(i) + CAP(i,v,r,tt)$(not cf_tech(i)))
+         degrade_new(i,tt,t) * (CAP_CLASS(i,c,v,r,tt)$class_cap(i) + CAP(i,v,r,tt)$(not class_cap(i)))
 
          + sum{(ii,ttt)$[(tfix(ttt) or tmodel(ttt))$(yeart(ttt)<=yeart(tt))
                         $valcap(ii,v,r,ttt)$upgrade_from(ii,i)],
@@ -821,10 +821,10 @@ eq_cap_new_retmo(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgr
 
         }
 
-    + INV(i,v,r,t)$[valinv(i,v,r,t)$(not cf_tech(i))]
+    + INV(i,v,r,t)$[valinv(i,v,r,t)$(not class_cap(i))]
 
     + sum{rscbin$m_rscfeas(r,i,c,rscbin),
-          INV_RSC(i,c,v,r,rscbin,t) }$[valinv_class(i,c,v,r,t)$cf_tech(i)]
+          INV_RSC(i,c,v,r,rscbin,t) }$[valinv_class(i,c,v,r,t)$class_cap(i)]
 
     + INV_REFURB(i,c,v,r,t)$[valinv_class(i,c,v,r,t)$refurbtech(i)$Sw_Refurb]
 
@@ -833,8 +833,8 @@ eq_cap_new_retmo(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgr
 
     =g=
 
-    CAP_CLASS(i,c,v,r,t)$cf_tech(i)
-    + CAP(i,v,r,t)$(not cf_tech(i))
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -877,7 +877,7 @@ eq_cap_rsc(i,c,v,r,rscbin,t)
 
 * Capacity of technologies with an input capacity factor is tracked by resource
 * class so that generation is limited by the capacity factor of each class
-eq_cap_class_total(i,v,r,t)$[tmodel(t)$valcap(i,v,r,t)$cf_tech(i)]..
+eq_cap_class_total(i,v,r,t)$[tmodel(t)$valcap(i,v,r,t)$class_cap(i)]..
 
     sum{c$valcap_class(i,c,v,r,t),
          CAP_CLASS(i,c,v,r,t) }
