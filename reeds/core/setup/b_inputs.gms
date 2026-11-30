@@ -5165,13 +5165,13 @@ m_rsc_dat(r,i,c,rscbin,"cost")$[m_rsc_dat(r,i,c,rscbin,"cap")$(upv(i) or pvb(i))
 m_rsc_dat(r,i,c,rscbin,"cost_trans")$[m_rsc_dat(r,i,c,rscbin,"cost")$[not sccapcosttech(i)]] =
     m_rsc_dat(r,i,c,rscbin,"cost") - m_rsc_dat(r,i,c,rscbin,"cost_cap") ;
 
-*Ensure sufficient resource is available to cover existing capacity rsc_i capacity
+*Ensure sufficient resource is available to cover existing rsc_i capacity
+*(unscaled, because the resource scalar applies only after existing capacity is subtracted)
 m_rsc_dat(r,i,c,rscbin,"cap")$[rsc_i(i)
-                            $(m_rsc_dat(r,i,c,rscbin,"cap") * (1$[not rsc_capacity_scalar_i(i)] + sum{t$tfirst(t), rsc_capacity_scalar(i,c,r,t) }$rsc_capacity_scalar_i(i))
+                            $(m_rsc_dat(r,i,c,rscbin,"cap")
                               < sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)], capacity_exog_rsc(ii,c,v,r,rscbin,tt) })] =
 *Use ceiling function to three decimal places so that we don't run into infeasibilities due to rounding later on
-  ceil(1000 * sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)], capacity_exog_rsc(ii,c,v,r,rscbin,tt)
-      / (1$[not rsc_capacity_scalar_i(ii)] + rsc_capacity_scalar(ii,c,r,tt)$rsc_capacity_scalar_i(ii)) } ) / 1000 ;
+  ceil(1000 * sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)], capacity_exog_rsc(ii,c,v,r,rscbin,tt) } ) / 1000 ;
 
 
 *Ensure sufficient resource availability to cover prescribed builds
