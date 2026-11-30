@@ -55,7 +55,7 @@ rhs_eq_rsc_INVlim(r,i,c,rscbin,t)$[tmodel(t)$i_c(i,c)$rsc_i(i)$m_rscfeas(r,i,c,r
       - sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)],
              capacity_exog_rsc(ii,c,v,r,rscbin,tt) } )
         * (1$[not rsc_capacity_scalar_i(i)]
-           + rsc_capacity_scalar(i,r,t)$rsc_capacity_scalar_i(i))
+           + rsc_capacity_scalar(i,c,r,t)$rsc_capacity_scalar_i(i))
     + hyd_add_upg_cap(r,i,rscbin,t)$(Sw_HydroCapEnerUpgradeType=1)
 *minus the cumulative invested capacity in that region/class/bin...
 *Note that yeart(tt) is stricly < here, while it is <= in eq_rsc_INVlim. That is because

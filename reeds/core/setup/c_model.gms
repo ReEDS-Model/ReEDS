@@ -1080,7 +1080,7 @@ eq_rsc_INVlim(r,i,c,rscbin,t)$[tmodel(t)
      - sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)],
          capacity_exog_rsc(ii,c,v,r,rscbin,tt) } )
         * (1$[not rsc_capacity_scalar_i(i)]
-           + rsc_capacity_scalar(i,r,t)$rsc_capacity_scalar_i(i))
+           + rsc_capacity_scalar(i,c,r,t)$rsc_capacity_scalar_i(i))
 * available hydro upgrade capacity
     + hyd_add_upg_cap(r,i,rscbin,t)$(Sw_HydroCapEnerUpgradeType=1)
 
