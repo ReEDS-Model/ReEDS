@@ -332,7 +332,7 @@ load_frac_rt(s,r,t)$sum{(rr,h), LOAD.l(s,rr,h,t) } = sum{h, hours(h) * LOAD.l(s,
 * Operational costs are multiplied by scenario probability in the objective function,
 * so they are divided by scenario probability here to give unweighted prices for each scenario.
 parameter opex_scale(s,t) "scaler for operational costs" ;
-opex_scale(s,t)$tmodel_new(t) = 1 / cost_scale / pvf_onm(t) / scenario_probability(s) ;
+opex_scale(s,t)$(tmodel_new(t) and scenario_probability(s)) = 1 / cost_scale / pvf_onm(t) / scenario_probability(s) ;
 
 reqt_price(s,'load','na',r,h,t)$tmodel_new(t) =
     opex_scale(s,t) * eq_supply_demand_balance.m(s,r,h,t) / hours(h) ;
