@@ -767,6 +767,9 @@ wind(i)$(not ban(i))                = yes$i_subsets(i,'wind') ;
 set coal_noccs(i) "technologies that use coal and do not have CCS, aka unabated coal" ;
 coal_noccs(i)$[coal(i)$(not ccs(i))] = yes ; 
 
+set class_cap(i) "technologies whose capacity is tracked by resource class" ;
+class_cap(i)$[cf_tech(i) or (i_multiclass(i)$(not ban(i)))] = yes ;
+
 * Create mapping of technology groups to technologies
 set tg_i(tg,i) "technologies that belong in tech group tg" ;
 tg_i('wind-ons',i)$onswind(i) = yes ;
@@ -4969,7 +4972,7 @@ valcap_class(i,c,v,r,t)$[i_c(i,c)$valcap(i,v,r,t)] = yes ;
 * For technologies with several classes, a class needs existing capacity (init vintages),
 * supply curve (new vintages that can be built in or after firstyear, unless the class is banned),
 * or prescribed capacity (before firstyear, prescribed by year t)
-valcap_class(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$cf_tech(i)$i_multiclass(i)
+valcap_class(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$class_cap(i)$i_multiclass(i)
                         $(not [m_capacity_exog(i,c,v,r,t)$initv(v)])
                         $(not [sum{rscbin, m_rscfeas(r,i,c,rscbin) }$newv(v)$(lastyear_v(i,v) >= firstyear(i))
                                $(not bannew_class(i,c))])
@@ -4980,7 +4983,7 @@ valcap_class(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$cf_tech(i)$i_multiclass(i)
 valinv_class(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$valinv(i,v,r,t)] = yes ;
 * For technologies with several classes, investment before firstyear, in banned regions, or in
 * numeraire techs with water constraints is limited to classes with prescribed capacity in year t
-valinv_class(i,c,v,r,t)$[valinv_class(i,c,v,r,t)$cf_tech(i)$i_multiclass(i)
+valinv_class(i,c,v,r,t)$[valinv_class(i,c,v,r,t)$class_cap(i)$i_multiclass(i)
                         $([(yeart(t) < firstyear(i))
                            $(not [sum{st$r_st(r,st), offshore_cap_req(st,t) } and ofswind(i)])]
                           or tech_banned(i,r)
