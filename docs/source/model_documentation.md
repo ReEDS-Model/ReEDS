@@ -1549,14 +1549,10 @@ Because the window is defined in calendar years, the constraint is only enforced
 
 Because the limit only applies to power capacity, `GSw_QueueBatteryDurationLimit` (off by default) can additionally limit the duration of batteries invested since `interconnection_start` to `maxbatteryduration` (4 hours by default) in the constrained years.
 
-To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty (`inputs/financials/cap_penalty.csv`).
-The default penalty of \$300,000/MW (\$300/kW, 2024\$) is a provisional modeling proxy for sensitivity testing rather than an empirically established cost of exceeding a queue limit;
-it is informed by the average interconnection costs of about \$194/kW for completed, \$294/kW for active, and \$671/kW for withdrawn projects in non-ISO balancing authorities reported by {cite}`seelGeneratorInterconnectionCosts2026`,
-and it can be scaled with the `queue_penalty_multiplier` scalar.
+To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty of \$10,000/kW (`queue_penalty` in `inputs/scalars.csv`, in 2004\$/MW).
 The penalty is charged on increases in the running maximum of capacity above the limit across consecutive constrained modeled years, so persistent excess capacity is not charged again in later years.
 The `cap_above_limit` output and its map show this running maximum, not the current-year excess; if the queue limit increases and the excess falls, the previously penalized amount is retained and only excess beyond that amount incurs another penalty.
 The penalty is a modeling penalty rather than a system cost: it is reported separately (`queue_penalty_cost`) and is not included in the reported system costs.
-Note that ReEDS already represents interconnection costs for new capacity through spur-line and network-reinforcement costs for wind and solar and the intra-zone network reinforcement cost (`GSw_TransIntraCost`) for all technologies, so the queue penalty should be interpreted as an additional premium for capacity deployed ahead of the queue rather than as the interconnection cost itself.
 
 
 ### Regional Parameter Variations and Adjustments

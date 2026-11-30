@@ -1695,7 +1695,7 @@ cap_above_limit_penalized(tg,r,t)$tmodel_new(t) = CAP_ABOVE_LIM_INC.l(tg,r,t) ;
 * Queue violation penalty [2004$, model-year value as for investment costs in systemcost].
 * It is a modeling penalty rather than a system cost, so (like the growth penalties)
 * it is not included in systemcost and is instead removed from the objective in error_check.
-queue_penalty_cost(tg,r,t)$tmodel_new(t) = cap_penalty(tg) * cap_above_limit_penalized(tg,r,t) ;
+queue_penalty_cost(tg,r,t)$tmodel_new(t) = queue_penalty * cap_above_limit_penalized(tg,r,t) ;
 
 *======================
 * Error Check

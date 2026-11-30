@@ -5,7 +5,6 @@ caa_capture_rate_standard,0.90,"--fraction-- CO2 capture rate that a state's coa
 caa_coal_retire_year,2032,"--year-- year in which coal capacity is forced to either retire or upgrade with CCS to meet the emissions requirements under Clean Air Act, Section 111"
 caa_first_year,2024,"--year-- first year in which the emissions requirements under Clean Air Act, Section 111 are active"
 caa_gas_max_cf,0.40,"--fraction-- maximum cf that new gas plants (CCs or CTs) can operate at without being regulated under Clean Air Act, Section 111"
-cap_penalty_dollaryear,2024,"--year-- dollar year of the $/MW values in inputs/financials/cap_penalty.csv (converted to 2004$ in copy_files.py)"
 co2_capture_incentive_length,12,'--years-- length for the co2 captured incentive to be extended in 4_post_solve_adjustments.gms if an upgrade occurs
 co2_capture_incentive_last_year_,2038,'--year-- last year the co2 captured incentive is available
 co2_emissions_2022,1539.251,"--million metric tons CO2-- 2022 emissions (used for tax credit phaseout)"
@@ -73,7 +72,7 @@ normfuelbinmin,0.6,"bottom cutoff for natural gas supply curve"
 nuke_fom_adj,13261.21,"--2004$/MW-- FOM cost escalation factor for nuclear. This is added to the FOM cost of nuclear plants that are older than the scalar nuke_fom_adj_age_threshold. See page 17 of Assumptions to the Annual Energy Outlook 2025: Electricity Market Module."
 nuke_fom_adj_age_threshold,50,"Age beyond which the scalar nuke_fom_adj is added to the FOM cost of nuclear plants. See page 17 of Assumptions to the Annual Energy Outlook 2025: Electricity Market Module."
 power_factor_ac,0.95,"--fraction-- Power factor for AC transmission (used to convert MVA to MW)"
-queue_penalty_multiplier,1,"--unitless-- multiplier on the interconnection queue violation penalty in inputs/financials/cap_penalty.csv (default 300,000 $/MW = 300 $/kW in 2024$, a provisional proxy based on Seel et al. 2026); suggested sensitivities 0.3333, 1, 1.6667, 3.3333"
+queue_penalty,10000000,"--2004$/MW-- penalty for capacity deployed above the interconnection queue limit (queue_limit); charged once on each MW above the limit"
 reduced_resource_frac,0.5,"--fraction-- fraction by which to reduce resource when Sw_ReducedResource=1"
 reg_energy_frac,0.15,"--fraction-- fraction of regulating reserves that produces energy. from Page 7 (pdf page 16) of https://www.nlr.gov/docs/fy14osti/60568.pdf"
 RGGI_start_yr,2012,"--year-- RGGI start year"

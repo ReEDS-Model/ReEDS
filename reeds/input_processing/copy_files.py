@@ -1220,23 +1220,6 @@ def write_miscellaneous_files(
         comment='capacity deployment limit by region and technology based on interconnection queues',
     )
     queue_limit.to_csv(Path(inputs_case, 'queue_limit.csv'))
-    # Convert the queue penalty to 2004$/MW and apply the sensitivity multiplier.
-    penalty_scalars = reeds.io.get_scalars(case)
-    deflator = pd.read_csv(
-        Path(inputs_case, 'deflator.csv'), index_col=0,
-    ).squeeze(1)
-    cap_penalty = pd.read_csv(
-        Path(inputs_case, 'cap_penalty.csv'), index_col=0,
-    ).squeeze(1).rename_axis('tg').rename('cap_penalty')
-    cap_penalty = (
-        cap_penalty
-        * float(deflator.loc[int(penalty_scalars['cap_penalty_dollaryear'])])
-        * float(penalty_scalars['queue_penalty_multiplier'])
-    )
-    reeds.io.write_to_inputs_h5(
-        cap_penalty, 'cap_penalty', inputs_case, gamstype='parameter', units='2004$/MW',
-        comment='cost penalty for capacity deployment above queue_limit',
-    )
     # ----  Miscelanous files in non_region_files or region_files (in this case we are overwriting them)
     # Expand i (technologies) set if modeling water use. Overwrite originals.
     if int(sw['GSw_WaterMain']):
