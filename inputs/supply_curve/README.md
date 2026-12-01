@@ -72,5 +72,3 @@
   - `supplycurve_wind-ons-limited.csv`: limited siting scenario
   - `supplycurve_wind-ons-open.csv`: open siting scenario
   - `supplycurve_wind-ons-reference.csv`: reference siting scenario
-
-- `trans_intra_cost_adder.csv`: Intra-zone transmission cost adder [2004$/kW] by technology
