@@ -236,7 +236,8 @@ wind_stack = winddata[['t','i','class','capcost','fom','vom']].rename(columns={'
 
 geodata = pd.read_csv(os.path.join(inputs_case,'plantchar_geo.csv'))
 geodata.columns = ['tech','class','depth','t','capcost','fom','vom']
-geodata['i'] = geodata['tech'] + '_' + geodata['depth'] + '_' + geodata['class'].astype(str)
+geodata['i'] = reeds.techs.get_tech_class_name(
+    geodata['tech'] + '_' + geodata['depth'], geodata['class'], collapsed)
 geodata = deflate_func(geodata, sw.plantchar_geo)
 geo_stack = geodata[['t','i','class','capcost','fom','vom']].rename(columns={'class':'c'})
 
