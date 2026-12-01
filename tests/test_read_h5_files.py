@@ -18,7 +18,7 @@ def pandas_h5(tmp_path, n_cols=10, n_rows=10):
 
 
 @pytest.fixture
-def load_df(n_cols=10):
+def make_df(n_cols=10):
     index = pd.MultiIndex.from_product(
         [[2022, 2023, 2024], range(24)], names=["year", "hour"]
     )
@@ -30,8 +30,8 @@ def load_df(n_cols=10):
 
 
 @pytest.fixture
-def load_h5(tmp_path, load_df):
-    reeds.io.write_profile_to_h5(load_df, "load.h5", tmp_path)
+def write_h5(tmp_path, make_df):
+    reeds.io.write_profile_to_h5(make_df, "load.h5", tmp_path)
     return tmp_path / "load.h5"
 
 
@@ -53,9 +53,9 @@ def test_read_file(pandas_h5):
     ), "Size of dataframes is different. Check file for multiple keys"
 
 
-def test_read_h5py_file(load_h5, load_df):
-    h5_df = reeds.io.read_h5py_file(load_h5)
+def test_read_h5py_file(write_h5, make_df):
+    h5_df = reeds.io.read_h5py_file(write_h5)
     assert isinstance(h5_df, pd.DataFrame)
     assert h5_df.size == 720  # 3 years * 24 rows * 10 colums
     assert h5_df.index.names == ["year", "hour"]
-    pd.testing.assert_frame_equal(h5_df, load_df)
+    pd.testing.assert_frame_equal(h5_df, make_df)
