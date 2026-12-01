@@ -643,11 +643,11 @@ bannew_class(i,c)$[i_subsets(i,'csp')$i_c(i,c)
                   $(resourceclassnum(c) = 1)] = yes ;
 ) ;
 
-*Ban Geothermal resources that do not remain after aggregation
+* There are 10 geothermal resource classes. If Sw_NumGeoclasses < 10, we ban new
+* capacity in geothermal resource classes > Sw_NumGeoclasses
 if(Sw_NumGeoclasses < 10,
-ban(i)$[i_subsets(i,'geo')
-      $sum{c$i_c(i,c),
-           resourceclassnum(c)>Sw_NumGeoclasses }] = yes ;
+bannew_class(i,c)$[i_subsets(i,'geo')$i_c(i,c)
+                  $(resourceclassnum(c) > Sw_NumGeoclasses)] = yes ;
 ) ;
 
 *Ingest list of new nuclear restricted BAs ('p' regions), ba list is consistent with NCSL restrictions.
