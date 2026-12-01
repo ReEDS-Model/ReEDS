@@ -183,7 +183,6 @@ geo_retirements.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 geo_rsc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 geocapcostmult.csv,.csv,0,None,Unnamed: 0,None,1,0,constant,0,None,projection?,linear_5
 geoexist.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-geotech.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 growth_bin_size_mult.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 growth_limit_absolute.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 growth_penalty.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
@@ -233,7 +232,6 @@ i_coolingtech_watersource_link.csv,.csv,1,None,9999,None,9999,0,constant,None,No
 i_coolingtech_watersource_upgrades_link.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 i_coolingtech_watersource_upgrades.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 i_coolingtech_watersource.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-i_geotech.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 i_h2_ptc_gen.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 i_p.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 i_subtech.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
