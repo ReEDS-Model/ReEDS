@@ -31,7 +31,6 @@ nuclear-SMR,0.06
 geothermal,0.024
 biopower,0.076
 beccs_mod,0.076
-beccs_max,0.076
 CofireOld,0.1
 CofireNew,0.1
 lfill-gas,0.05

@@ -76,7 +76,7 @@ class Conventions:
             'coal-ccs_mod',
             ],
             ['Fossil+CCS']*50)),
-        **dict(zip(['dac','beccs_mod','beccs_max'],['CO2 removal']*20)),
+        **dict(zip(['dac','beccs_mod'],['CO2 removal']*20)),
         **{f'egs_nearfield_{i}':'Geothermal' for i in range(20)},
         **{f'geohydro_allkm_{i}':'Geothermal' for i in range(20)},
         **{f'csp{i+1}_{j}':'CSP' for i in range(4) for j in range(20)},
@@ -123,7 +123,7 @@ class Conventions:
             ['Gas + CCS'] * 6
         )),
         'o-g-s': 'o-g-s',
-        **dict(zip(['dac','beccs_mod','beccs_max'], ['CO2 Removal'] * 3)),
+        **dict(zip(['dac','beccs_mod'], ['CO2 Removal'] * 2)),
         **{f'egs_nearfield_{i}': 'Geothermal' for i in range(20)},
         **{f'geohydro_allkm_{i}': 'Geothermal' for i in range(20)},
         **{f'csp{i+1}_{j}': 'CSP' for i in range(4) for j in range(20)},

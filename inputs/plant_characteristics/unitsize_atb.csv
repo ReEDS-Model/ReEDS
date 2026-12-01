@@ -35,7 +35,6 @@ cofireold,650,coal-new assumption
 biopower,50,https://atb.nlr.gov/electricity/2024/biopower_(eia)
 beccs,50,biopower assumption
 beccs_mod,50,biopower assumption
-beccs_max,50,biopower assumption
 lfill-gas,50,biopower assumption
 nuclear,1000,https://atb.nlr.gov/electricity/2024/nuclear
 nuclear-smr,300,https://atb.nlr.gov/electricity/2024/nuclear

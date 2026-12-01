@@ -67,10 +67,6 @@ beccs_mod,o,with,35000
 beccs_mod,r,with,878
 beccs_mod,d,with,0
 beccs_mod,p,with,450
-beccs_max,o,with,35000
-beccs_max,r,with,878
-beccs_max,d,with,0
-beccs_max,p,with,450
 CofireOld,o,with,35000
 CofireOld,r,with,878
 CofireOld,d,with,0
@@ -141,10 +137,6 @@ beccs_mod,o,cons,300
 beccs_mod,r,cons,553
 beccs_mod,d,cons,0
 beccs_mod,p,cons,390
-beccs_max,o,cons,300
-beccs_max,r,cons,553
-beccs_max,d,cons,0
-beccs_max,p,cons,390
 CofireOld,o,cons,300
 CofireOld,r,cons,553
 CofireOld,d,cons,0

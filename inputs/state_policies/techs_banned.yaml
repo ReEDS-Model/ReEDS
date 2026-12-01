@@ -73,9 +73,6 @@ ng-fuel-cell:
   st:
   - OR
   - VT
-beccs_max:
-  st:
-  - NY
 beccs_mod:
   st:
   - NY

@@ -20,7 +20,6 @@ cofireold_coal-ccs_max,Coal-CCS_Upgrade,Coal-CCS,Thermal,Coal-CCS_Upgrade
 gas-ct_h2-ct,H2-CT_Upgrade,Hydrogen Generation,Thermal,H2-CT_Upgrade
 gas-cc_h2-cc,H2-CC_Upgrade,Hydrogen Generation,Thermal,H2-CC_Upgrade
 beccs_mod,BECCS,Biopower,Thermal,BECCS
-beccs_max,BECCS,Biopower,Thermal,BECCS
 distpv,DPV,Solar,VRE,DPV
 gas-cc,Gas-CC,Gas,Thermal,Gas-CC
 gas-cc-ccs_mod,Gas-CC-CCS,Gas-CCS,Thermal,Gas-CC-CCS

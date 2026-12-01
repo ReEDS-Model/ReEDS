@@ -379,7 +379,6 @@ i_subsets(i,i_subtech)$[upgrade(i)$Sw_Upgrades] =
 * switch based gen tech bans (see cases file for details)
 if(Sw_BECCS = 0,
   ban('beccs_mod') = yes ;
-  ban('beccs_max') = yes ;
 ) ;
 
 if(Sw_Biopower = 0,

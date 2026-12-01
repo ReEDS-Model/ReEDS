@@ -12,7 +12,6 @@
 
 - `beccs_ATB_2025_moderate.csv`: BECCS cost and performance in 2023$
   - `beccs_mod` is from ATB 2025 (Biopower - 95% CCS)
-  - `beccs_max` is not in ATB; it keeps the values of `beccs_reference.csv`, converted from 2010$ to 2023$
 
 - `beccs_BVRE_2021_*.csv`:
   - `beccs_BVRE_2021_high.csv`:

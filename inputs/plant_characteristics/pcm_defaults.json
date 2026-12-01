@@ -38,19 +38,6 @@
     "min_up_time": 7.0,
     "start_cost_per_MW": 5.3
   },
-  "beccs_max": {
-    "avg_capacity_MW": 20.0,
-    "forced_outage_rate": 3.09,
-    "maintenance_rate": 7.6,
-    "max_capacity_MW": 236.8,
-    "max_ramp_up_percentage": 0.14,
-    "mean_time_to_repair": 38.0,
-    "min_capacity_MW": 0.0,
-    "min_down_time": 7.0,
-    "min_stable_level_percentage": 1.0,
-    "min_up_time": 7.0,
-    "start_cost_per_MW": 5.3
-  },
   "beccs_mid": {
     "avg_capacity_MW": 20.0,
     "forced_outage_rate": 3.09,

@@ -94,10 +94,6 @@ beccs_mod,o,0.981
 beccs_mod,r,1.0
 beccs_mod,d,1.045
 beccs_mod,p,0.981
-beccs_max,o,0.981
-beccs_max,r,1.0
-beccs_max,d,1.045
-beccs_max,p,0.981
 CofireOld,o,0.981
 CofireOld,r,1.0
 CofireOld,d,1.045
