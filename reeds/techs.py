@@ -70,7 +70,7 @@ def get_tech_class_name(tech, c, collapsed):
 
     Families in collapsed hold their classes under shared names, looked up by
     (family, class) ('upv', 5 -> 'upv'). Other families get the class appended
-    ('geohydro_allkm', 5 -> 'geohydro_allkm_5').
+    ('tech', 5 -> 'tech_5').
     Get collapsed from get_collapsed_techs(case).
 
     tech and c can be scalars, or pd.Series with the same index (returns a

@@ -253,7 +253,7 @@ GSw_NukeNoRetireYear,If GSw_NukeNoRetire is enabled nuclear cannot retire throug
 GSw_NukeStateBan,Switch to limit nuclear with state bans. [0] off / [1] full ban / [2] cost multiplier,0; 1; 2,1,
 GSw_NukeStateBanCostMult,Cost multiplier to represent state nuclear bans if the cost multiplier approach is selected,float,1.5,
 GSw_NumCSPclasses,Number of resource classes for CSP,1; 2; 3; 4; 5; 6; 7; 8; 9; 10; 11; 12,12,
-GSw_NumGeoclasses,Number of resource classes for Geothermal,1; 2; 3; 4; 5; 6; 7; 8; 9; 10,9,
+GSw_NumGeoclasses,Number of geothermal resource classes available for new builds (classes with prescribed capacity in a region can still be built there),1; 2; 3; 4; 5; 6; 7; 8; 9; 10,9,
 GSw_OffshoreBackbone,Offshore zones can connect to other offshore zones,0; 1,0,
 GSw_OffshoreBackflow,Power can flow from land zones to offshore zones (allowing use of offshore transmission independent of offshore wind generation),0; 1,0,
 GSw_OffshoreZones,Add new model zones for offshore resources,0; 1,0,
