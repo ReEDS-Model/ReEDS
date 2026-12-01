@@ -57,6 +57,47 @@ def deflate_func(data,case):
         data['fom_energy'] *= deflate
     return data
 
+
+def split_class_costs(alldata):
+    """
+    Handle plant characteristics for technologies whose costs differ across resource classes.
+
+    Rows that carry a resource class `c` are reduced to one row per name and year. Where a
+    name's capcost or fom differ across its classes, that row is the reference (lowest) class
+    and every class is also returned in long format for plant_char_class.csv.
+    It raises an error if any other characteristic differs across the classes of a technology.
+    """
+    alldata = alldata.reset_index(drop=True)
+    # Rows without a class (most techs) pass through untouched
+    has_c = alldata['c'].notna()
+    class_rows = alldata.loc[has_c].copy()
+    class_rows['c'] = class_rows['c'].astype(int)
+    costs = ['capcost', 'fom']
+    # GAMS holds only capcost and fom by class, so everything else must be shared by all classes
+    other = [col for col in class_rows if col not in ['i', 't', 'c'] + costs]
+    other_varies = class_rows.groupby(['i', 't'])[other].nunique(dropna=False).max(axis=1) > 1
+    if other_varies.any():
+        names = sorted(other_varies[other_varies].index.get_level_values('i').unique())
+        raise ValueError(
+            f'Plant characteristics other than capcost and fom differ across resource classes '
+            f'that share a technology name: {names}')
+    # Names whose capcost or fom differ across classes in any year
+    cost_varies = class_rows.groupby(['i', 't'])[costs].nunique().max(axis=1).groupby('i').max() > 1
+    classcost = cost_varies[cost_varies].index
+    # For those names keep only the reference (lowest) class row, which becomes cost_cap/cost_fom
+    is_ref = class_rows['c'] == class_rows.groupby('i')['c'].transform('min')
+    drop = class_rows.index[class_rows['i'].isin(classcost) & ~is_ref]
+    out = alldata.drop(index=drop)
+    # For the other names every class row is identical, so keep the first per name and year
+    out = out.loc[~(out['c'].notna() & out.duplicated(subset=['i', 't']))]
+    plant_char_class = (
+        class_rows.loc[class_rows['i'].isin(classcost), ['i', 'c', 't'] + costs]
+        .melt(id_vars=['i', 'c', 't'], value_vars=costs)
+        .sort_values(['i', 'c', 't', 'variable'])
+        .rename(columns={'i': '*i'})
+    )
+    return out.drop(columns='c'), plant_char_class
+
 #%% ===========================================================================
 ### --- PROCEDURE ---
 ### ===========================================================================
@@ -183,11 +224,11 @@ winddata.loc[winddata['tech'].str.contains('ONSHORE'),'tech'] = 'wind-ons'
 winddata.loc[winddata['tech'].str.contains('OFFSHORE'),'tech'] = 'wind-ofs'
 winddata['i'] = reeds.techs.get_tech_class_name(
     winddata['tech'], winddata['class'], reeds.techs.get_collapsed_techs(inputs_case))
-## Technologies whose classes share one name keep one row per year
-winddata = winddata.drop_duplicates(subset=['i','t','cf_mult','capcost','fom','vom'])
-if winddata.duplicated(subset=['i','t']).any():
-    raise ValueError('Costs differ across resource classes that share a technology name')
-wind_stack = winddata[['t','i','capcost','fom','vom']].copy()
+## GAMS reads cf_mult by name and year only, so every class of a name needs the same value
+## (otherwise pivot_table below would average them)
+if winddata.drop_duplicates(subset=['i','t','cf_mult']).duplicated(subset=['i','t']).any():
+    raise ValueError('cf_mult differs across resource classes that share a technology name')
+wind_stack = winddata[['t','i','class','capcost','fom','vom']].rename(columns={'class':'c'})
 
 #%%#######################
 #    -- Geothermal --    #
@@ -197,7 +238,7 @@ geodata = pd.read_csv(os.path.join(inputs_case,'plantchar_geo.csv'))
 geodata.columns = ['tech','class','depth','t','capcost','fom','vom']
 geodata['i'] = geodata['tech'] + '_' + geodata['depth'] + '_' + geodata['class'].astype(str)
 geodata = deflate_func(geodata, sw.plantchar_geo)
-geo_stack = geodata[['t','i','capcost','fom','vom']].copy()
+geo_stack = geodata[['t','i','class','capcost','fom','vom']].rename(columns={'class':'c'})
 
 
 #%%################
@@ -285,6 +326,8 @@ alldata['fom_energy'] = (alldata['fom_energy'].fillna(0)).round(0).astype(int)
 alldata['vom'] = alldata['vom'].round(4)
 alldata['heatrate'] = alldata['heatrate'].round(4)
 
+alldata, plant_char_class = split_class_costs(alldata)
+
 # Fill empty values with 0, melt to long format
 outdata = (
 	alldata.fillna(0)
@@ -301,7 +344,7 @@ outdata = outdata.loc[outdata.variable.isin(['capcost', 'capcost_energy',
 #    -- Wind Capacity Factors --    #
 #####################################
 
-windcfmult = winddata[['t','i','cf_mult']].set_index(['i','t'])['cf_mult']
+windcfmult = winddata[['t','i','cf_mult']].drop_duplicates().set_index(['i','t'])['cf_mult']
 windcfmult = windcfmult.round(6)
 outwindcfmult = windcfmult.reset_index().pivot_table(index='t',columns='i', values='cf_mult')
 
@@ -519,6 +562,7 @@ elif int(sw.GSw_UpgradeCost_Mult) == 5:
 
 print('writing plant data to:', os.getcwd())
 outdata.to_csv(os.path.join(inputs_case,'plantcharout.csv'), index=False)
+plant_char_class.to_csv(os.path.join(inputs_case,'plant_char_class.csv'), index=False)
 upv.cf_improvement.round(3).to_csv(os.path.join(inputs_case,'pv_cf_improve.csv'), header=False)
 outwindcfmult.to_csv(os.path.join(inputs_case,'windcfmult.csv'))
 ccsflex_perf.to_csv(os.path.join(inputs_case,'ccsflex_perf.csv'))
