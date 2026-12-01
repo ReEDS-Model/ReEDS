@@ -1080,7 +1080,7 @@ eq_growthlimit_relative(i,st,t)$[sum{r$[r_st(r,st)], valinv_irt(i,r,t) }
 
 * ---------------------------------------------------------------------------
 
-eq_growthbin_limit(gbin,st,tg,t)$[sum{i$tg_i(tg,i), valinv_irt_tg(i,r,t)}
+eq_growthbin_limit(gbin,st,tg,t)$[sum{(i,r)$[tg_i(tg,i)$r_st(r,st)], valinv_irt_tg(i,r,t) }
                                  $tmodel(t)
                                  $stfeas(st)
                                  $Sw_GrowthPenalties
