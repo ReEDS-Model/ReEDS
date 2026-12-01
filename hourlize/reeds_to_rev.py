@@ -337,9 +337,7 @@ def get_capacity_check_data(run_folder, tech):
     df_cap_chk = pd.read_csv(
         cap_chk, low_memory=False, names=["tech", "class", "region", "year", "MW"], header=0
     )
-    df_cap_chk["tech_cat"] = df_cap_chk["tech"].map(
-        lambda i: reeds.techs.TECH_FAMILY.get(i, i.rsplit("_", 1)[0])
-    )
+    df_cap_chk["tech_cat"] = df_cap_chk["tech"].map(lambda i: reeds.techs.TECH_FAMILY.get(i, i))
     df_cap_chk = df_cap_chk[df_cap_chk["tech_cat"] == tech].copy()
     df_cap_chk = df_cap_chk[["year", "region", "class", "MW"]].dropna(subset=["class"])
     df_cap_chk["class"] = df_cap_chk["class"].astype("int")
