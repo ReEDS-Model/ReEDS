@@ -249,9 +249,11 @@ capture_rate,,,,,1
 cf_adj_t,,,,,1
 cf_hyd,,,,,1
 cost_cap,,,,,1
+cost_cap_class_mult,,,,,1
 cost_cap_energy,,,,,1
 cost_cap_fin_mult,,,,,1
 cost_cap_fin_mult_noITC,,,,,1
+cost_fom_class_mult,,,,,1
 cost_hurdle,,,,,1
 cost_scale,,,,,1
 cost_vom,,,,,1

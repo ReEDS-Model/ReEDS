@@ -3665,7 +3665,7 @@ cost_fom(i,newv,r,t)$[upgrade(i)$Sw_Upgrades$valcap(i,newv,r,t)] =
 * --- Plant Costs by Resource Class ---
 *=========================================
 
-* Class costs apply only to new vintages of rsc_i technologies
+* Class costs apply only to new vintages of rsc_i technologies, and not to refurbishment capital costs
 * Existing capacity is assumed to be in the reference (lowest) class
 set classcost(i) "technologies whose capital or fixed O&M costs differ across their resource classes" ;
 classcost(i)$[sum{(c,allt,plantcat), plant_char_class(i,c,allt,plantcat) }$(not ban(i))] = yes ;

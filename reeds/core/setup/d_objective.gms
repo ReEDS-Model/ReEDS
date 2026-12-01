@@ -113,12 +113,6 @@ eq_ObjFn_inv(t)$tmodel(t)..
                       cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * INV_REFURB(i,c,v,r,t)
                       }
 
-                  + sum{(i,c,v,r)$[valinv_class(i,c,v,r,t)$Sw_Refurb$refurbtech(i)$classcost(i)
-                                   $(cost_cap_class_mult(i,c,t) <> 1)],
-                      cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * (cost_cap_class_mult(i,c,t) - 1)
-                      * INV_REFURB(i,c,v,r,t)
-                      }
-
 * --- cost of interzonal AC transmission---
                   + sum{(r,rr,tscbin)$[routes_inv(r,rr,"AC",t)$tsc_binwidth(r,rr,tscbin)],
                         trans_cost_cap_fin_mult(t) * TRAN_CAPEX_BINS(r,rr,tscbin,t) }
