@@ -3021,6 +3021,18 @@ $offdelim
 $onlisting
 / ;
 
+* plant_char0 holds the reference (lowest cost) class, and plant_char_class holds every class
+$onempty
+parameter plant_char_class(i,c,allt,plantcat) "--units vary-- plant characteristics by resource class"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%plant_char_class.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
+
 parameter
   winter_cap_ratio(i,v,r) "--scalar-- ratio of winter capacity to summer capacity"
   winter_cap_frac_delta(i,v,r) "--scalar-- fractional change in winter compared to summer capacity"
@@ -3648,6 +3660,28 @@ cost_fom(i,initv,r,t)$[upgrade(i)$Sw_Upgrades$ccs(i)$Sw_UpgradeFOM_Nems$unitspec
 *of the plant that it is being upgraded to
 cost_fom(i,newv,r,t)$[upgrade(i)$Sw_Upgrades$valcap(i,newv,r,t)] =
       sum{ii$upgrade_to(i,ii), cost_fom(ii,newv,r,t) } ;
+
+*=========================================
+* --- Plant Costs by Resource Class ---
+*=========================================
+
+* Class costs apply only to new vintages of rsc_i technologies
+* Existing capacity is assumed to be in the reference (lowest) class
+set classcost(i) "technologies whose capital or fixed O&M costs differ across their resource classes" ;
+classcost(i)$[sum{(c,allt,plantcat), plant_char_class(i,c,allt,plantcat) }$(not ban(i))] = yes ;
+
+parameter
+  cost_cap_class_mult(i,c,t) "--fraction-- capital cost of resource class c relative to cost_cap"
+  cost_fom_class_mult(i,c,v) "--fraction-- fixed O&M cost of resource class c relative to cost_fom, new vintages only"
+;
+
+cost_cap_class_mult(i,c,t)$[classcost(i)$i_c(i,c)$plant_char0(i,t,"capcost")] =
+  plant_char_class(i,c,t,"capcost") / plant_char0(i,t,"capcost") ;
+
+* averaged over each vintage's years, as cost_fom is
+cost_fom_class_mult(i,c,newv)$[classcost(i)$i_c(i,c)$sum{t$ivt(i,newv,t), plant_char(i,newv,t,"fom") }] =
+  sum{t$ivt(i,newv,t), plant_char_class(i,c,t,"fom") }
+  / sum{t$ivt(i,newv,t), plant_char(i,newv,t,"fom") } ;
 
 *====================
 * --- Heat Rates ---
