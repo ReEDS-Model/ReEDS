@@ -128,6 +128,8 @@ def cluster_profiles(profiles_fitperiods, sw, forceperiods_yearperiod):
     period_szn - day indices of each cluster center
     """
     ###### Run the clustering
+    fit_using_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
+    profiles_keepyears = profiles_fitperiods.loc[fit_using_years]
     print(f"Performing {sw.GSw_HourlyClusterAlgorithm} clustering")
     if (
         sw['GSw_HourlyClusterAlgorithm'].startswith('hierarchical')
@@ -135,19 +137,19 @@ def cluster_profiles(profiles_fitperiods, sw, forceperiods_yearperiod):
     ):
         ### Generate the fits
         cluster_assignment = reeds.timeseries.get_clusters(
-            profiles_fitperiods,
+            profiles_keepyears,
             GSw_HourlyClusterAlgorithm=sw.GSw_HourlyClusterAlgorithm,
             GSw_HourlyNumClusters=int(sw.GSw_HourlyNumClusters),
         )
         ### Get nearest period to each centroid
         centroids = pd.DataFrame(
             sklearn.neighbors.NearestCentroid()
-            .fit(profiles_fitperiods, cluster_assignment).centroids_,
-            columns=profiles_fitperiods.columns,
+            .fit(profiles_keepyears, cluster_assignment).centroids_,
+            columns=profiles_keepyears.columns,
         )
         nearest_period = {
             i:
-            profiles_fitperiods.loc[:,cluster_assignment==i,:].apply(
+            profiles_keepyears.loc[:,cluster_assignment==i,:].apply(
                 lambda row: scipy.spatial.distance.euclidean(row, centroids.loc[i]),
                 axis=1
             ).nsmallest(1).index[0]
@@ -155,7 +157,7 @@ def cluster_profiles(profiles_fitperiods, sw, forceperiods_yearperiod):
         }
 
         period_szn = pd.DataFrame({
-            'period': profiles_fitperiods.index.values,
+            'period': profiles_keepyears.index.values,
             'szn': [f"y{i[0]}{sw['GSw_HourlyType'][0]}{i[1]:>03}"
                        for i in pd.Series(cluster_assignment).map(nearest_period)]
         ### Add the force-include periods to the end of the list of seasons
@@ -170,13 +172,11 @@ def cluster_profiles(profiles_fitperiods, sw, forceperiods_yearperiod):
         ]).sort_values('period').set_index('period').szn
 
     elif sw['GSw_HourlyClusterAlgorithm'] in ['opt','optimized','optimize']:
-        fit_using_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
-        profiles_period_mean = profiles_fitperiods.loc[fit_using_years]
         fit_to_years = [int(y) for y in sw.GSw_HourlyMatchYears.split('_')]
         target_feature_mean = profiles_fitperiods.loc[fit_to_years].mean()
         ### Optimize the weights of representative days
         iweights, weights = reeds.timeseries.optimize_period_weights(
-            profiles_period_mean=profiles_period_mean,
+            profiles_period_mean=profiles_keepyears,
             target_feature_mean=target_feature_mean,
             GSw_HourlyNumClusters=int(sw['GSw_HourlyNumClusters']),
         )
@@ -186,7 +186,7 @@ def cluster_profiles(profiles_fitperiods, sw, forceperiods_yearperiod):
             'bestfirst': reeds.timeseries.match_act2rep_bestfirst,
         }[sw.get('GSw_HourlyClusterMapMethod', 'milp')]
         a2r = mapfunc(
-            profiles_period_mean=profiles_period_mean.round(4),
+            profiles_period_mean=profiles_keepyears.round(4),
             iweights=iweights,
         )
 
