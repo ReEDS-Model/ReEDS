@@ -34,7 +34,7 @@ zone_label_offset = {
 }
 
 ### List of stress technology mix metrics for plotting
-STRESS_MIX_METRICS = [
+DEFAULT_STRESS_MIX_METRICS = [
     'cap',
     'rep_mean',
     'stress_mean',
@@ -1475,14 +1475,10 @@ def plot_max_imports(
 
         if _draw_limit:
             ## Fraction
-            try:
-                firm_import_limit = (
-                    reeds.io.read_input(c, 'firm_import_limit')
-                    .rename(columns={'allt':'t'}).set_index(['transreg','t']).squeeze(1)
-                )
-            except FileNotFoundError:
-                print("firm_import_limit.csv not found, so it won't be plotted")
-                _draw_limit = False
+            firm_import_limit = (
+                reeds.io.read_input(c, 'firm_import_limit')
+                .rename(columns={'allt':'t'}).set_index(['transreg','t']).squeeze(1)
+            )
 
         net_import_h_stress_agg = (
             (flow.loc[flow[level] != flow[levell]])
@@ -5616,7 +5612,7 @@ def plot_cap_rep_stress_mix(
     year=2050,
     level='transreg',
     units='GW',
-    metrics=STRESS_MIX_METRICS,
+    metrics=DEFAULT_STRESS_MIX_METRICS,
     drawpeak=True,
     drawgrid=True,
 ):

@@ -792,7 +792,7 @@ if not int(sw.GSw_PRM_CapCredit):
 
     try:
         level = 'transreg'
-        metrics = reedsplots.STRESS_MIX_METRICS
+        metrics = reedsplots.DEFAULT_STRESS_MIX_METRICS
         for units in ['percent', 'GW']:
             plt.close()
             f, ax, dictout = reedsplots.plot_cap_rep_stress_mix(
