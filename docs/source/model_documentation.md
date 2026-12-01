@@ -433,7 +433,7 @@ Various methods are used for representative period selection in the literature (
 ReEDS includes options based on hierarchical clustering, *k*-means and *k*-medoids clustering, and an interregional optimization approach described by {cite}`brownInterregionalOptimizationApproach2025`.
 The optimization approach is used by default and is briefly described here.
 
-The optimized method considers three "features" (wind capacity factor, solar capacity factor, and electricity demand)
+The optimized method considers three "features" (land-based wind capacity factor, solar capacity factor, and electricity demand)
 and their daily average values over a user-specified number of regions.
 The 18 planning subregions shown in {numref}`figure-spatial_layers_zones` are used by default, resulting in 3 × 18 = 54 combinations of features and regions.
 The two-step optimization method is illustrated graphically in {numref}`figure-temporal-repdays`.
@@ -444,6 +444,15 @@ The weights are truncated to a user-specified number of representative days (35 
 then rescaled and rounded to integers ({numref}`figure-temporal-repdays`**b**),
 giving the number of times each representative day is to be used over the modeled weather year(s).
 (In this example, December 23 is used 29 times, September 8 is used 3 times, and so on.)
+
+The example in {numref}`figure-temporal-repdays`a--b uses weighted days from a single "basis year" (2012) to match the annual average values over the same "match year" (2012).
+But the basis year and match year need not be the same;
+days from one year, if weighted appropriately, can be used to reproduce the annual average weather metrics from a different year, or from a group of weather years.
+By default, we use 2023 as the basis year (meaning that all modeled representative days within ReEDS are, by default, from 2023)
+and the 15 years spanning 2007--2013 + 2016--2023 as the match years.
+This approach controls problem size and solve time
+by capturing the impact of interannual wind/solar variability on average resource quality
+while limiting the number of dispatch days required in the ReEDS linear optimization.
 
 Because some aspects of system operations are modeled with interday constraints (discussed below),
 each actual day must then be mapped to one of the modeled representative days,
@@ -493,8 +502,8 @@ Some of the most important switches related to temporal resolution are briefly o
 - `GSw_HourlyChunkLengthRep` (default `3`) and `GSw_HourlyChunkLengthStress` (default `3`): Length of time steps (in hours) used within representative and stress periods, respectively.
   - `GSw_HourlyChunkAggMethod` (default `mean`): How to aggregate hourly data within the chunks specified by the `GSw_HourlyChunkLength` switches.
   If using `GSw_HourlyChunkLengthRep = 3`, setting `GSw_HourlyChunkAggMethod` to `mean` will average over the 3 hours in each chunk; `mid` will take the hourly value in the middle (second) hour; 1, 2, or 3 will take the hourly value in the first, second, or third hour.
-- `GSw_HourlyMatchYears` (default 2007-2013 + 2016-2023): Weather years to average to define the regional average CF/load profiles to try to match via representative period weighting.
-The default setting (2007-2013 + 2016-2023) represents a 15-year average capacity factor for variable resources.
+- `GSw_HourlyMatchYears` (default 2007--2013 + 2016--2023): Weather years to average to define the regional average CF/load profiles to try to match via representative period weighting.
+The default setting (2007--2013 + 2016--2023) represents a 15-year average capacity factor for variable resources.
 - `GSw_HourlyWeatherYears` (default `2023`): Weather years from which to select representative periods.
 Multiple years can be used by passing a `_`-delimited string; for example, to select representative periods from 2011 to 2013, set the value to `2011_2012_2013`.
 - `GSw_HourlyClusterAlgorithm` (default `optimized`): Algorithm used to select representative periods.
