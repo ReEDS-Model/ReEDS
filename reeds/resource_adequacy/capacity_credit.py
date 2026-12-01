@@ -457,8 +457,6 @@ def reeds_cc(t, tnext, casedir):
         pd.concat(dict_net_load, axis=0)
         .reset_index().drop(['level_2'], axis=1)
         .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'MW':'value'})
-        ### Rename seasons to match ReEDS convention and add year index
-        .replace({'winter':'wint', 'spring':'spri', 'summer':'summ'})
         .assign(t=str(tnext))
         .sort_values(['ccreg','hour'])
     )
@@ -469,8 +467,6 @@ def reeds_cc(t, tnext, casedir):
         pd.concat(dict_net_load_2012, axis=0)
         .reset_index().drop(['level_2'], axis=1)
         .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'MW':'value'})
-        ### Rename seasons to match ReEDS convention and add year index
-        .replace({'winter':'wint', 'spring':'spri', 'summer':'summ'})
         .assign(t=str(tnext))
         .sort_values(['ccreg','hour'])
     )
