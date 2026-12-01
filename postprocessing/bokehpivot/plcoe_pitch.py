@@ -13,7 +13,7 @@ import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 from scipy.optimize import curve_fit
 from scipy.stats import linregress
-from report_switches import (dollar_year, lcoe_base_dollar_year, start_year,
+from report_switches import (dollar_year, lcoe_base_dollar_year, first_year,
                              tech_display_names)
 
 # User inputs
@@ -955,7 +955,7 @@ def capacity_credit_by_scenario(techs=None):
             d['new_gw'] = d['year'].map(built)
             d['cap_gw'] = d['year'].map(cap)
             d['cap_peak'] = d['year'].map(cap / peak)
-            d = d[(d['new_gw'] >= cc_scenario_min_new_gw) & (d['year'] >= start_year)]
+            d = d[(d['new_gw'] >= cc_scenario_min_new_gw) & (d['year'] >= first_year(sc['name']))]
             rows.append(d.assign(tech=tech, scenario=sc['name'],
                                  forced_tech=forced.get(sc['name'], None)))
     if not rows:
@@ -1329,7 +1329,7 @@ def grouped_capacity_credit(run_dir, prefix='battery', level=None):
         rows.append(g)
     g = pd.concat(rows, ignore_index=True)
     g['penetration'] = g['cap_mw'] / g['peak_mw']
-    g = g[g['year'] >= start_year]
+    g = g[g['year'] >= first_year(prefix)]
     return g.rename(columns={'grp': level})[[level, 'year', 'new_mw', 'cap_mw', 'peak_mw',
                                              'penetration', 'capacity_credit']]
 
@@ -1466,7 +1466,7 @@ def grouped_value_factor(run_dir, prefix='battery', level=None):
         shares.append(ga[ga['i'].str.lower().str.startswith(prefix)].groupby(['grp', 't'])['gen'].sum() / tot)
     g = g.join(pd.concat(shares).rename('gen_frac_reg'), on=['grp', 't'])
     g = g.rename(columns={'grp': level, 't': 'year'})
-    return g[g['year'] >= start_year][[level, 'year', 'new_mw', 'value_factor', 'vf_comp_energy',
+    return g[g['year'] >= first_year(prefix)][[level, 'year', 'new_mw', 'value_factor', 'vf_comp_energy',
                                        'vf_comp_resmarg', 'lvoe', 'lvoc', 'gen_frac_reg']]
 
 
@@ -1697,7 +1697,7 @@ def plot_storage_sensitivity(valcostfac_core_path, output_path, scenario, label,
               (scenario, label, '#C0392B', 's', '--')]
     rows = []
     for scen, label, *_ in series:
-        d = full[(full['tech'] == tech) & (full['scenario'] == scen) & (full['year'] >= start_year)]
+        d = full[(full['tech'] == tech) & (full['scenario'] == scen) & (full['year'] >= first_year(scen))]
         d = d[['year', 'gen_frac', 'value_factor', 'vf_comp_energy', 'vf_comp_resmarg', 'cost_factor',
                'value_cost_factor', 'value_factor_perkw', 'cost_factor_perkw',
                'value_cost_factor_perkw', 'lvoe', 'lvoe_perkw', 'benchmark_price',
@@ -2058,17 +2058,17 @@ def battery_stress_arbitrage(run_dir, prefix='battery'):
     return pd.DataFrame(rows)
 
 
-def plot_battery_stress_arbitrage(run_dir, output_path, prefix='battery', start_year=start_year):
+def plot_battery_stress_arbitrage(run_dir, output_path, prefix='battery'):
     """Two panels: the prices storage buys and sells at inside the stress periods, and the credit
     those prices produce.
 
-    Years before start_year are dropped: the fleet is a few gigawatts then and the ratios are
+    Years before first_year(prefix) are dropped: the fleet is a few gigawatts then and the ratios are
     dominated by a handful of region-hours.
     """
     d = battery_stress_arbitrage(run_dir, prefix)
     if d.empty:
         return None, d
-    d = d[d['year'] >= start_year].sort_values('year')
+    d = d[d['year'] >= first_year(prefix)].sort_values('year')
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(10.4, 4.3))
     ax1.fill_between(d['year'], d['price_charge'], d['price_discharge'],
                      color='#CFE4EE', alpha=0.8, lw=0)
@@ -2146,7 +2146,7 @@ def load_full_range(valcostfac_core_path, core):
     full = pd.read_csv(full_path)
     scen = core.groupby('tech')['scenario'].first()
     keep = full['tech'].map(scen).eq(full['scenario'])
-    out = full[keep & (full['core'] == 1) & (full['year'] >= start_year)].copy()
+    out = full[keep & (full['core'] == 1) & (full['year'] >= full['scenario'].map(first_year))].copy()
     #Derived columns the figures read. The _adj family is deliberately absent: it is normalised
     #against the conventional techs' means computed after the cap, so it exists only in the core
     #file and only the figures that stay on the core file use it.

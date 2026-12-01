@@ -55,7 +55,7 @@ for fname in ['report_switches.py', 'plcoe_pitch.py', 'reeds_vs_rev.py', 'lvoe_v
 #Edit these in report_switches.py, which plcoe_pitch.py, reeds_vs_rev.py and lvoe_vs_lcoe.py import
 #as well so the figures and the data they plot cannot drift apart.
 from report_switches import (
-    dollar_year, lcoe_base_dollar_year, start_year, share_basis, gen_frac_max, vcf_min,
+    dollar_year, lcoe_base_dollar_year, first_year, share_basis, gen_frac_max, vcf_min,
     stor_report_techs, storage_techs, metrics_subreg,
 )
 
@@ -88,7 +88,7 @@ print('Read in value factors')
 df = pd.read_excel(f'{output_dir}/report.xlsx', sheet_name='vf')
 df = df.rename(columns={'vf_num': 'value_factor'})
 df = df[df['tech'].isin(df_forcetech_map['tech'])].copy()
-df = df[df['year']>=start_year].copy() #First endogenous year (also without prescribed builds).
+df = df[df['year']>=df['scenario'].map(first_year)].copy() #First year of results for each scenario (report_switches.first_year).
 
 print('Merge with vf components')
 df_vf_energy = pd.read_excel(f'{output_dir}/report.xlsx', sheet_name='vf_energy').rename(columns={'vf_load_num':'vf_energy'})
@@ -360,7 +360,7 @@ for plot in plots + plots_core:
 print('Read in vf_full for transreg and interconnect calcs') #Eventually I should use vf_full for everything I think
 df_full = pd.read_excel(f'{output_dir}/report.xlsx', sheet_name='vf_full')
 df_full = df_full[df_full['tech'].isin(df_forcetech_map['tech'].tolist() + ['benchmark'])].copy()
-df_full = df_full[df_full['year']>=start_year].copy() #First endogenous year (also without prescribed builds).
+df_full = df_full[df_full['year']>=df_full['scenario'].map(first_year)].copy() #First year of results for each scenario (report_switches.first_year).
 df_full['val_tot'] = df_full['val_tot'] * report_usd_mult #Into dollar_year, so vcf below is comparable to lcoe_base.
 subregs = ['transreg','interconnect']
 dfs_subreg = {}
