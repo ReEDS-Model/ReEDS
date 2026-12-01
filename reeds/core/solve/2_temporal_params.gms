@@ -760,6 +760,7 @@ $onlisting
 load_exog(r,allh,t) = 0 ;
 load_exog(r,h,t) = load_allyear(r,h,t) ;
 
+$onempty
 parameter prm_year(r) "--fraction-- planning reserve margin for the current solve year"
 / 
 $offlisting
@@ -768,6 +769,7 @@ $include inputs_case%ds%stress%stress_year%%ds%prm.csv
 $offdelim
 $onlisting
 / ;
+$offempty
 prm(r,t)$tmodel(t) = prm_year(r) ;
 
 * Stress-period load is scaled up by PRM
@@ -892,6 +894,14 @@ gasprice_adj_cendiv(cendiv,h)$(Sw_GasPriceAdjMethod = 1) = szn_adj_gas(h) ;
 * If GSw_GasPriceAdjMethod = 0, nullify the price adjustments
 gasprice_adj_r(r,h)$(Sw_GasPriceAdjMethod = 0) = 1 ;
 gasprice_adj_cendiv(cendiv,h)$(Sw_GasPriceAdjMethod = 0) = 1 ;
+
+
+*=============================================
+* ----- ReEDS-FINITO temporal parameters -----
+*=============================================
+$ifthene.linked_finito_temporal_params %GSw_FINITO_Link% == 1
+$include finito%ds%model%ds%linked_finito_temporal_params.gms
+$endif.linked_finito_temporal_params
 
 
 *=============================================
