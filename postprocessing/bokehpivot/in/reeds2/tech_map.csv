@@ -96,9 +96,9 @@ dr_shed*,DR Shed
 evmc_storage*,EVMC_Storage
 evmc_shape*,EVMC_Shape
 hyd*,Hydropower
-egs_allkm_*,Geothermal
-geohydro_allkm_*,Geothermal
-egs_nearfield_*,Geothermal
+egs_allkm*,Geothermal
+geohydro_allkm*,Geothermal
+egs_nearfield*,Geothermal
 gas-cc_*,Gas-CC
 gas-cc-ccs_mod_*,Gas-CC-CCS
 gas-cc-ccs_max_*,Gas-CC-CCS
