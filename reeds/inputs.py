@@ -1020,6 +1020,15 @@ def get_ngprice_cendiv(case:str|Path) -> pd.DataFrame:
         .tolist()
     )
 
+    dollaryear = reeds.io.read_input(case, 'dollaryear_fuel')
+    deflator = reeds.io.read_input(case, 'deflator')
+    dollaryear = dollaryear.merge(
+        deflator,
+        left_on="Dollar.Year",
+        right_on="*Dollar.Year",
+        how="left"
+    )
+
     ngprice_cendivs = {}
     for scen, sw in sw_scen.items():
         fpath = Path(
@@ -1039,6 +1048,12 @@ def get_ngprice_cendiv(case:str|Path) -> pd.DataFrame:
             columns='year',
             values='value'
         )
+        # Adjust prices to 2004$
+        deflate = (
+            dollaryear.loc[dollaryear['Scenario'] == sw['ngscen'],'Deflator']
+            .values[0]
+        )
+        df = df * deflate
 
         ngprice_cendivs[scen] = df
 

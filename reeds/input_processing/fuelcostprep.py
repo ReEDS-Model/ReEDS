@@ -383,10 +383,7 @@ if __name__ == '__main__':
     #    -- Natural Gas --    #
     ###########################
     ngprice_cendiv = reeds.inputs.get_ngprice_cendiv(reeds.io.standardize_case(inputs_case))
-
-    # Adjust prices to 2004$
-    deflate = dollaryear.loc[dollaryear['Scenario'] == sw.ngscen,'Deflator'].values[0]
-    ngprice_cendiv = (ngprice_cendiv * deflate).round(6)
+    ngprice_cendiv = ngprice_cendiv.round(6)
 
     # Map census regions to model regions
     ngprice = pd.melt(ngprice_cendiv.transpose(), ignore_index=False)
