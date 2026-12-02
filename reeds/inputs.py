@@ -928,12 +928,11 @@ def validate_zoneset(GSw_ZoneSet):
 
 def get_queue_capacity(
     county2zone:pd.Series|None=None,
-    case:str|Path|None=None,
 ) -> pd.DataFrame:
     """
     Get the IA Executed and All Active interconnection queue capacity [MW] by (tg, r)
     from inputs/capacity_exogenous/interconnection_queues.csv.
-    If county2zone (indexed by 'p'+FIPS) is provided, or can be read from case,
+    If county2zone (indexed by 'p'+FIPS) is provided,
     counties are aggregated to zones and counties outside the map are dropped.
     The file stores the All Active capacity in mw_requested and the IA Executed part of
     it in mw_ia_executed; a (tg, r) pair that is not in the file has zero queue capacity.
@@ -959,9 +958,6 @@ def get_queue_capacity(
         [['ia_executed', 'all_active']]
     )
     ### Map counties to zones
-    if (county2zone is None) and (case is not None):
-        county2zone = reeds.io.get_county2zone(case)
-        county2zone.index = 'p' + county2zone.index
     if county2zone is not None:
         queue_capacity = queue_capacity.reset_index()
         queue_capacity['r'] = queue_capacity['r'].map(county2zone)

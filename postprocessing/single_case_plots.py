@@ -126,22 +126,18 @@ try:
 except Exception:
     print(traceback.format_exc())
 
-### Penalty costs, dropped/excess load, and interconnection queue
-### (limits, input data by IA status, violations, and penalties)
+### Penalty costs and interconnection queue (limits and violations)
 validation_plots = [
-    ('validate_penalty_cost.png', reedsplots.plot_penalty_cost, {}),
-    ('validate_dropped_excess_load.png', reedsplots.map_dropped_excess_load, {}),
+    ('validate_penalty_cost.png', reedsplots.plot_penalty_cost),
 ]
 if int(sw.GSw_QueueConstraintYears):
     validation_plots += [
-        ('validate_queue.png', reedsplots.map_queue, {'what':'limit'}),
-        ('validate_queue_status.png', reedsplots.map_queue, {'what':'status'}),
-        ('validate_queue_violation.png', reedsplots.map_queue_violation, {}),
-        ('validate_queue_penalty.png', reedsplots.plot_queue_penalty, {}),
+        ('validate_queue.png', reedsplots.map_queue),
+        ('validate_queue_violation.png', reedsplots.map_queue_violation),
     ]
-for savename, func, kwargs in validation_plots:
+for savename, func in validation_plots:
     try:
-        f, ax, df = func(case=case, **kwargs)
+        f, ax, df = func(case=case)
         if f is None:
             continue
         if write:

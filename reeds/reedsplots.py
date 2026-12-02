@@ -7098,20 +7098,15 @@ def map_tg_rows(
     return f, ax, dfvalues
 
 
-def map_queue(
-    case=None, figscale=2, vmax=None, cmap=cmocean.cm.rain, what='limit',
-):
+def map_queue(case=None, figscale=2, vmax=None, cmap=cmocean.cm.rain):
     """
-    Map interconnection queue capacity [GW] by technology group (columns) and
-    year or queue category (rows).
+    Map the interconnection queue capacity limit [GW] by technology group (columns) and
+    year (rows).
 
     Inputs
     ------
     case: ReEDS case. If None, map the county-level input data
         (inputs/capacity_exogenous/interconnection_queues.csv) using the default switches.
-    what: 'limit' to map the annual queue capacity limit (queue_limit) built from the
-        input data for the constraint window; 'status' to map the IA Executed and
-        All Active queue capacity from the input data.
     """
     ### Get inputs
     if case is None:
@@ -7121,35 +7116,20 @@ def map_queue(
             queue_capacity.index.levels[1].str.replace('p',''), level='r')
         dfzones = reeds.spatial.get_map('county', 'tiger')
         dfstates = reeds.spatial.get_map('state', 'census')
-        if what == 'limit':
-            dfqueue = reeds.inputs.get_queue_limit(
-                queue_capacity, sw, reeds.io.get_scalars())
-            rows = sorted(set(dfqueue.index.get_level_values('allt')))
+        dfqueue = reeds.inputs.get_queue_limit(
+            queue_capacity, sw, reeds.io.get_scalars())
+        rows = sorted(set(dfqueue.index.get_level_values('allt')))
     else:
         dfmap = reeds.io.get_dfmap(case)
         dfzones = dfmap['r']
         dfstates = dfmap['st']
-        if what == 'limit':
-            dfqueue = (
-                reeds.io.read_input(case, 'queue_limit')
-                .astype({'allt':int}).set_index(['tg','r','allt']).Value
-            )
-            modelyears = reeds.io.read_input(case, 'tmodel_new').squeeze(1).tolist()
-            rows = [y for y in modelyears if y in dfqueue.index.get_level_values('allt')]
-    if what == 'limit':
-        dfqueue = dfqueue.rename_axis(['tg','r','t'])
-    elif what == 'status':
-        if case is not None:
-            queue_capacity = reeds.inputs.get_queue_capacity(case=case)
-        rows = ['IA Executed', 'All Active']
         dfqueue = (
-            queue_capacity
-            .rename(columns={'ia_executed':rows[0], 'all_active':rows[1]})
-            .rename_axis(columns='status').stack()
+            reeds.io.read_input(case, 'queue_limit')
+            .astype({'allt':int}).set_index(['tg','r','allt']).Value
         )
-    else:
-        raise ValueError(f"what must be 'limit' or 'status' but is {what}")
-    dfqueue = (dfqueue / 1e3).rename('GW')
+        modelyears = reeds.io.read_input(case, 'tmodel_new').squeeze(1).tolist()
+        rows = [y for y in modelyears if y in dfqueue.index.get_level_values('allt')]
+    dfqueue = (dfqueue.rename_axis(['tg','r','t']) / 1e3).rename('GW')
     return map_tg_rows(
         dfqueue, dfzones, dfstates, rows=rows, figscale=figscale, vmax=vmax, cmap=cmap)
 
@@ -7170,45 +7150,11 @@ def map_queue_violation(
     dfmap = reeds.io.get_dfmap(case)
     dfvalues = (
         reeds.io.read_output(case, param).astype({'t':int})
+        .assign(tg=lambda x: x.tg.str.lower())
         .set_index(['tg','r','t']).Value / 1e3
     ).rename('GW')
     return map_tg_rows(
         dfvalues, dfmap['r'], dfmap['st'], figscale=figscale, vmax=vmax, cmap=cmap)
-
-
-def plot_queue_penalty(case, figsize=(7,3)):
-    """
-    Plot the capacity penalized for exceeding the interconnection queue limit [GW] and
-    the resulting queue violation penalty [billion 2004$, model-year value] by
-    technology group and modeled year.
-    """
-    dfcap = (
-        reeds.io.read_output(case, 'cap_above_limit_penalized').astype({'t':int})
-        .groupby(['t','tg']).Value.sum().unstack('tg').fillna(0) / 1e3
-    )
-    dfcost = (
-        reeds.io.read_output(case, 'queue_penalty_cost').astype({'t':int})
-        .groupby(['t','tg']).Value.sum().unstack('tg').fillna(0) / 1e9
-    )
-    plt.close()
-    f, ax = plt.subplots(1, 2, figsize=figsize, gridspec_kw={'wspace':0.5})
-    for _ax, df, ylabel in zip(
-        ax,
-        [dfcap, dfcost],
-        ['Capacity penalized for\nexceeding queue limit [GW]',
-         'Queue violation penalty\n[billion 2004$]'],
-    ):
-        if len(df):
-            df.plot.bar(ax=_ax, stacked=True, width=0.8, legend=False)
-        _ax.set_ylabel(ylabel)
-        _ax.set_xlabel('')
-        _ax.set_ylim(0)
-        plots.despine(_ax)
-    if len(dfcost):
-        ax[1].legend(
-            loc='upper left', bbox_to_anchor=(1,1), frameon=False, title='tg',
-        )
-    return f, ax, {'cap_above_limit_penalized':dfcap, 'queue_penalty_cost':dfcost}
 
 
 def plot_penalty_cost(case, figsize=(4,3)):
@@ -7232,24 +7178,6 @@ def plot_penalty_cost(case, figsize=(4,3)):
     ax.axhline(0, c='k', lw=0.5)
     plots.despine(ax)
     return f, ax, dfcost
-
-
-def map_dropped_excess_load(case, figscale=2, vmax=None, cmap=cmocean.cm.rain):
-    """
-    Map annual dropped and excess load [TWh] (columns) by modeled year (rows).
-    """
-    dfmap = reeds.io.get_dfmap(case)
-    hours = pd.read_csv(
-        os.path.join(case, 'inputs_case', 'rep', 'numhours.csv'),
-        header=0, names=['h','hours'], index_col='h').squeeze(1)
-    dfvalues = pd.concat({
-        'Dropped load': reeds.io.read_output(case, 'dropped_load'),
-        'Excess load': reeds.io.read_output(case, 'excess_load'),
-    }, names=['slack']).reset_index('slack').astype({'t':int})
-    dfvalues['TWh'] = dfvalues.Value * dfvalues.h.map(hours) / 1e6
-    dfvalues = dfvalues.groupby(['slack','r','t']).TWh.sum()
-    return map_tg_rows(
-        dfvalues, dfmap['r'], dfmap['st'], figscale=figscale, vmax=vmax, cmap=cmap)
 
 
 def validate_regional_capacity(
