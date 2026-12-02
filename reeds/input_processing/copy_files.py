@@ -414,11 +414,7 @@ def subset_to_valid_regions(
     full_path = full_path.format(**sw)
     ## Filename conditions
     if filename.startswith('supplycurve'):
-        df = reeds.io.assemble_supplycurve(
-            full_path,
-            case=os.path.dirname(os.path.normpath(inputs_case)),
-            agg=agg,
-        ).reset_index()
+        df = reeds.io.get_supplycurve(full_path, case=inputs_case)
     elif filename == 'techs_banned.csv':
         df, nuclear_ban_regions = read_banned_tech_file(
             full_path,
@@ -943,6 +939,25 @@ def write_miscellaneous_files(
         optfile = reeds.io.get_optfile(case, GSw_gopt=sw.GSw_gopt_mga)
         shutil.copy(Path(reeds_path, 'reeds', 'solver', optfile), case)
 
+    ### Model years
+    solveyears = reeds.inputs.parse_yearset(sw['yearset'])
+    if int(sw['startyear']) not in solveyears:
+        solveyears.append(int(sw['startyear']))
+        solveyears = sorted(solveyears)
+    solveyears = [y for y in solveyears if (y >= int(sw['startyear'])) and (y <= int(sw['endyear']))]
+    pd.DataFrame(columns=solveyears).to_csv(
+        os.path.join(inputs_case,'modeledyears.csv'), index=False)
+    reeds.io.write_to_inputs_h5(
+        pd.Series(solveyears, name='allt'), 'tmodel_new', inputs_case, gamstype='set',
+        comment='years to run the model',
+    )
+
+    t = pd.Series(range(int(sw.startyear), int(sw.endyear)+1), name='allt')
+    reeds.io.write_to_inputs_h5(
+        pd.Series(t, name='allt'), 't', inputs_case, gamstype='set',
+        comment='full set of years',
+    )
+
     ### Parsed switches
     pd.DataFrame(
         {'*pvb_type': [f'pvb{i}' for i in sw['GSw_PVB_Types'].split('_')],
@@ -1013,14 +1028,14 @@ def write_miscellaneous_files(
     )
     
     # Add this_year to years_until_endogenous to generate the tech-specific firstyear parameter
-    scalars = reeds.io.get_scalars(full=True)
+    scalars = reeds.io.get_scalars()
     firstyear = (
         pd.read_csv(
             # years_until_endogenous created using function write_non_region_files
             os.path.join(inputs_case, 'years_until_endogenous.csv'),
             index_col=0,
         ).squeeze(1)
-        + int(scalars.loc['this_year','value'])
+        + int(scalars.this_year)
     )
     reeds.io.write_to_inputs_h5(
         firstyear, 'firstyear', inputs_case, gamstype='parameter',
@@ -1045,45 +1060,23 @@ def write_miscellaneous_files(
         gwp_ch4, gwp_n2o = [float(i.split('_')[1]) for i in sw['GSw_GWP'].split('/')]
         gwp_write = pd.Series({'CO2':1, 'CH4':gwp_ch4, 'N2O':gwp_n2o})
 
-    gwp_write['H2'] = scalars.loc['h2_gwp','value'].copy()
+    gwp_write['H2'] = scalars.h2_gwp
 
     reeds.io.write_to_inputs_h5(
         gwp_write, 'gwp', inputs_case, gamstype='parameter',
         comment='--metric ton CO2-equivalents-- global warming potential',
     )
 
-    # Calculate CO2 cap based on GSw_Region chosen (national or sub-national regions)
-    # Read in national co2 cap
-    co2_cap = (
-        pd.read_csv(
-            os.path.join(reeds_path, 'inputs', 'emission_constraints', 'co2_cap.csv'),
-            index_col='t',
-        )
-        .loc[sw['GSw_AnnualCapScen']]
-        .rename_axis('allt')
-        .rename('tonne_per_year')
-    )
-
-    # Read in 2022 CO2 emission share by county calculated from 2022 eGrid emission data:
-    em_share = pd.read_csv(
-        os.path.join(
-            reeds_path,'inputs','emission_constraints','county_co2_share_egrid_2022.csv'),
-        index_col=0)
-
-    # Merge emission share by county with the counties in GSw_Region and calculate emission share of GSw_Region
-    region_em_share = (
-        em_share.reindex(county2zone.index)
-        .fillna(0)
-        ['share']
-        .sum()
-    )
-
-    # Apply the emission share to national cap to get the emission cap trajectory of GSw_Region
-    co2_cap *= region_em_share
-
+    emit_cap = reeds.inputs.get_emit_cap(reeds.io.standardize_case(inputs_case))
     reeds.io.write_to_inputs_h5(
-        co2_cap, 'co2_cap', inputs_case, gamstype='parameter',
-        comment='--metric tons-- CO2 emissions cap used when Sw_AnnualCap is on',
+        emit_cap, 'emit_cap', inputs_case, gamstype='parameter',
+        units='metric tons per year', comment='Annual CO2 or CO2e emissions cap',
+    )
+
+    emit_capped = reeds.inputs.get_capped_pollutants(reeds.io.standardize_case(inputs_case))
+    reeds.io.write_to_inputs_h5(
+        emit_capped, 'emit_capped', inputs_case, gamstype='set',
+        comment='Pollutants that are included in emission cap depending on GSw_AnnualCap',
     )
 
     # CO2 tax
@@ -1093,24 +1086,6 @@ def write_miscellaneous_files(
     reeds.io.write_to_inputs_h5(
         co2_tax, 'co2_tax', inputs_case, gamstype='parameter',
         comment='--$/metric ton-- CO2 tax used when Sw_CarbTax is on',
-    )
-
-    solveyears = reeds.inputs.parse_yearset(sw['yearset'])
-    if int(sw['startyear']) not in solveyears:
-        solveyears.append(int(sw['startyear']))
-        solveyears = sorted(solveyears)
-    solveyears = [y for y in solveyears if (y >= int(sw['startyear'])) and (y <= int(sw['endyear']))]
-    pd.DataFrame(columns=solveyears).to_csv(
-        os.path.join(inputs_case,'modeledyears.csv'), index=False)
-    reeds.io.write_to_inputs_h5(
-        pd.Series(solveyears, name='allt'), 'tmodel_new', inputs_case, gamstype='set',
-        comment='years to run the model',
-    )
-
-    t = pd.Series(range(int(sw.startyear), int(sw.endyear)+1), name='allt')
-    reeds.io.write_to_inputs_h5(
-        pd.Series(t, name='allt'), 't', inputs_case, gamstype='set',
-        comment='full set of years',
     )
 
     gen_mandate_trajectory = pd.read_csv(
@@ -1198,14 +1173,26 @@ def write_miscellaneous_files(
         prm_initial.xs(t, 0, 't').to_csv(os.path.join(stresspath, 'prm.csv'))
 
     # Add capacity deployment limits based on interconnection queue data
-    cap_queue = pd.read_csv(
+    queue_limit = pd.read_csv(
         os.path.join(reeds_path,'inputs','capacity_exogenous','interconnection_queues.csv'))
+    # Only keep the next GSw_QueueConstraintYears
+    keepyears = [
+        i for i in queue_limit.set_index(['r','tg']).columns
+        if int(i) < scalars.this_year + int(sw.GSw_QueueConstraintYears)
+    ]
+    if len(keepyears):
+        print(f"Applying interconnection queue cap in {','.join(keepyears)}")
+    queue_limit = queue_limit[['r','tg']+keepyears].copy()
     # Map counties to zones
-    cap_queue['r'] = cap_queue['r'].map(county2zone)
-    cap_queue = cap_queue.dropna(subset='r')
+    queue_limit['r'] = queue_limit['r'].map(county2zone)
+    queue_limit = queue_limit.dropna(subset='r')
 
-    cap_queue = cap_queue.groupby(['tg','r'],as_index=False).sum()
-    cap_queue.to_csv(os.path.join(inputs_case,'cap_limit.csv'), index=False)
+    queue_limit = queue_limit.groupby(['tg', 'r']).sum().stack().rename_axis(['tg', 'r', 'allt'])
+    reeds.io.write_to_inputs_h5(
+        queue_limit, 'queue_limit', inputs_case, gamstype='parameter', units='MW',
+        comment='capacity deployment limit by region and technology based on interconnection queues',
+    )
+    queue_limit.to_csv(Path(inputs_case, 'queue_limit.csv'))
     # ----  Miscelanous files in non_region_files or region_files (in this case we are overwriting them)
     # Expand i (technologies) set if modeling water use. Overwrite originals.
     if int(sw['GSw_WaterMain']):
@@ -1222,6 +1209,17 @@ def write_miscellaneous_files(
             techs, 'i', inputs_case, gamstype='set', comment='generation technologies',
             overwrite=True,
         )
+
+    ## Scenario names and probabilities (only used for stochastic optimization)
+    s = pd.Series(reeds.stochastic.get_scenarios(inputs_case))
+    reeds.io.write_to_inputs_h5(
+        s, 's', inputs_case, gamstype='set', comment='scenario name (for stochastic optimization)',
+    )
+    scenario_probability = pd.Series(reeds.stochastic.get_probabilities(inputs_case)).rename_axis('s')
+    reeds.io.write_to_inputs_h5(
+        scenario_probability, 'scenario_probability', inputs_case, gamstype='parameter',
+        comment='scenario probability (for stochastic optimization)',
+    )
 
     ## Unit sizes for ReEDS2PRAS
     fpath_out = os.path.join(inputs_case, 'unitsize.csv')

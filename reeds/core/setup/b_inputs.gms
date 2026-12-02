@@ -946,7 +946,8 @@ set tmodel(t) "years to include in the model",
     tfix(t) "years to fix variables over when summing over previous years",
     tprev(t,tt) "previous modeled tt from year t",
     stfeas(st) "states to include in the model",
-    tsolved(t) "years that have solved" ;
+    tsolved(t) "years that have solved",
+    tfinito_all(t) "years to run with linkage to FINITO" ;
 
 *following parameters get re-defined when the solve years have been declared
 parameter mindiff(t) "minimum difference between t and all other tt that are in tmodel(t)" ;
@@ -959,7 +960,7 @@ tfix(t) = no ;
 stfeas(st) = no ;
 tprev(t,tt) = no ;
 tsolved(t) = no ;
-
+tfinito_all(t) = no ;
 
 *==============================
 * Year specification
@@ -973,6 +974,7 @@ tlast(t)$[ord(t) = smax{tt$tmodel_new(tt), ord(tt) }] = yes ;
 tprev(t,tt)$[tmodel_new(t)$tmodel_new(tt)$(tt.val<t.val)] = yes ;
 mindiff(t)$tmodel_new(t) = smin{tt$tprev(t,tt), t.val-tt.val} ;
 tprev(t,tt)$[tmodel_new(t)$tmodel_new(tt)$(t.val-tt.val<>mindiff(t))] = no ;
+
 
 * In order to fill all necessary dimensions of upgrade techs parameters, we require
 * Sw_UpgradeYear in ban(i) to be a modeled year and thus we compute as either
@@ -1223,6 +1225,21 @@ $offdelim
 $onlisting
 ;
 
+*created by reeds/input_processing/writehintage.py
+*Existing classes made up of combined heat and power (CHP) units. CHP units are only
+*binned separately from non-CHP units (resulting in this set being populated) when
+*Sw_MingenCHP > 0 or Sw_CHPNoRetire = 1.
+$onempty
+set chp_ivr(i,v,r) "existing (initv) classes made up of combined heat and power units"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%chp_hintage.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
+
 * if not updating heat rate on upgrades, change to the default value
 if((not Sw_UpgradeHeatRateAdj),
   hintage_data(i,initv,r,t,"wCCS_Retro_HR")$hintage_data(i,initv,r,t,"wCCS_Retro_HR")
@@ -1415,9 +1432,6 @@ $onlisting
 / ;
 
 **rsc_dat adjustments (see additional adjustments to m_rsc_dat further below)
-
-*need to adjust units for pumped hydro costs from $ / KW to $ / MW
-rsc_dat("pumped-hydro",r,"cost",rscbin) = rsc_dat("pumped-hydro",r,"cost",rscbin) * 1000 ;
 
 *need to adjust units for hydro costs from $ / KW to $ / MW
 rsc_dat(i,r,"cost",rscbin)$hydro(i) = rsc_dat(i,r,"cost",rscbin) * 1000 ;
@@ -1863,28 +1877,6 @@ prescription_check(i,newv,r,t)$[prescribed_build(i,newv,r,t)
 *Only enable for bin1 if there is no resource in any bins to keep parameter size down.
 m_rscfeas(r,i,"bin1")$[sum{(newv,t)$[tmodel_new(t)], prescribed_build(i,newv,r,t) }$rsc_i(i)$(not bannew(i))$(sum{rscbin, rsc_dat(i,r,"cap",rscbin) }=0)] = yes ;
 
-*==========================================================
-*--- Interconnection queues (Capacity deployment limit) ---
-*==========================================================
-$onempty
-table cap_limit(tg,r,allt) "--MW-- capacity deployment limit by region and technology based on interconnection queues"
-$offlisting
-$ondelim
-$include inputs_case%ds%cap_limit.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-
-parameter cap_penalty(tg) "--per MW-- cost penalty for capacity deployment above cap limit"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%cap_penalty.csv
-$offdelim
-$onlisting
-/ ;
 
 *=============================================
 * -- Explicit spur-line capacity (if used) --
@@ -2755,7 +2747,7 @@ set routes(r,rr,trtype,t)     "final conditional on transmission feasibility"
     opres_routes(r,rr,t)      "final conditional on operating reserve flow feasibility"
 ;
 
-* Specify the transmission types that are limited by Sw_TransCapMax and Sw_TransCapMaxTotal
+* Specify the transmission types that are limited by Sw_TransCapMaxEachType and Sw_TransCapMaxAllTypes
 set trtypemax(trtype) "trtypes to limit" ;
 trtypemax(trtype)$[(Sw_TransCapMaxTypes=0)] = no ;
 trtypemax(trtype)$[(Sw_TransCapMaxTypes=1)] = yes ;
@@ -2921,7 +2913,7 @@ $onlisting
 / ;
 $offempty
 
-* Assign hurdle rates to chosen GSw_TransHurdLevel
+* Assign hurdle rates to chosen GSw_TransHurdleLevel1 and GSw_TransHurdleLevel2
 * define hurdle rates across international lines
 * first determine whether the regions are of different countries..
 cost_hurdle_regiongrp1(r,rr,t)$[sum{country$r_country(r,country),ord(country) }
@@ -3476,7 +3468,7 @@ $offempty
 
 *Written in copy_files.py
 $onempty
-table fom_dr_shed(i,r,allt) "--$/MWh-- dr_shed vom costs over time"
+table fom_dr_shed(i,r,allt) "--$/MW-yr-- dr_shed fom costs over time"
 $offlisting
 $ondelim
 $include inputs_case%ds%plantchar_dr_shed_fom.csv
@@ -3996,6 +3988,17 @@ $offdelim
 $onlisting
 / ;
 
+*CHP capacity that is upgraded (e.g., CCS retrofit or H2 conversion) is still CHP
+chp_ivr(i,v,r)$[upgrade(i)$sum{ii$upgrade_from(i,ii), chp_ivr(ii,v,r) }] = yes ;
+chp_ivr(i,v,r)$[not valcap_ivr(i,v,r)] = no ;
+
+*Combine the technology-level fixed minimum generation level with the minimum
+*generation level for CHP classes
+parameter mingen_fixed_ivr(i,v,r) "--fraction-- minimum generation level across all hours by technology, class, and region" ;
+mingen_fixed_ivr(i,v,r)$[Sw_MingenFixed$mingen_fixed(i)$valcap_ivr(i,v,r)] = mingen_fixed(i) ;
+mingen_fixed_ivr(i,v,r)$[(Sw_MingenCHP > 0)$chp_ivr(i,v,r)] =
+    max(mingen_fixed_ivr(i,v,r), Sw_MingenCHP) ;
+
 *=========================================
 *              --- Load ---
 *=========================================
@@ -4193,8 +4196,8 @@ prod_emit_rate("process",e,i,t)
 
 parameter
     emit_rate(etype,eall,i,v,r,t) "--metric tons per MWh-- emissions rate"
-    emit_r_tc(r,t)  "--metric tons-- CO2 emissions, regional"
-    emit_nat_tc(t)  "--metric tons-- CO2 emissions, national"
+    emit_r_tc(s,r,t)  "--metric tons-- CO2 emissions, regional"
+    emit_nat_tc(s,t)  "--metric tons-- CO2 emissions, national"
 ;
 
 emit_rate(etype,e,i,v,r,t)$[emit_rate_fuel(i,etype,e)$valcap(i,v,r,t)]
@@ -4227,10 +4230,10 @@ emit_rate("process",e,i,v,r,t)
 emit_rate("process","H2",i,v,r,t)$[upgrade(i)] = sum{ii$upgrade_to(i,ii), emit_rate("process","H2",ii,v,r,t) } ;
 
 * CO2(e) emissions rate (used in postprocessing only)
-emit_rate(etype,"CO2e",i,v,r,t)$[Sw_AnnualCap=2]
+emit_rate(etype,"CO2e",i,v,r,t)$[not Sw_GWPH2]
   = round(sum{e, emit_rate(etype,e,i,v,r,t) * gwp(e)$[(not sameas(e, "H2"))]},10) ;
 
-emit_rate(etype,"CO2e",i,v,r,t)$[Sw_AnnualCap<>2]
+emit_rate(etype,"CO2e",i,v,r,t)$[Sw_GWPH2]
   = round(sum{e, emit_rate(etype,e,i,v,r,t) * gwp(e)},10) ;
 
 * calculate emissions capture rates (same logic as emissions calc above)
@@ -4241,11 +4244,11 @@ capture_rate(e,i,v,r,t)$[upgrade(i)$capture_rate_fuel(i,e)] = round(heat_rate(i,
 
 * Regional emissions rate
 parameter
-    co2_emit_rate_r(r,t) "--metric tons per MWh-- CO2 emissions rate by ReEDS region, for use in state carbon caps"
-    co2_emit_rate_regional(%GSw_StateCO2ImportLevel%,t) "--metric tons per MWh-- CO2 regional emissions rate, for use in state carbon caps"
+    co2_emit_rate_r(s,r,t) "--metric tons per MWh-- CO2 emissions rate by ReEDS region, for use in state carbon caps"
+    co2_emit_rate_regional(s,%GSw_StateCO2ImportLevel%,t) "--metric tons per MWh-- CO2 regional emissions rate, for use in state carbon caps"
 ;
-co2_emit_rate_r(r,t) = 0 ;
-co2_emit_rate_regional(%GSw_StateCO2ImportLevel%,t) = 0 ;
+co2_emit_rate_r(s,r,t) = 0 ;
+co2_emit_rate_regional(s,%GSw_StateCO2ImportLevel%,t) = 0 ;
 
 * ===========================================================================
 * Regional emissions rate limit (currently unused)
@@ -4994,24 +4997,14 @@ rep_bio_price_unused(r)$[sum{usda_region, 1$r_usda(r,usda_region) }] =
 * Emissions cap and tax
 *======================
 
-parameter emit_cap(eall,t)    "--metric tons per year-- annual CO2 emissions cap",
-          yearweight(t)       "--unitless-- weights applied to each solve year for the banking and borrowing cap - updated in e_solveprep.gms",
+parameter yearweight(t)       "--unitless-- weights applied to each solve year for the banking and borrowing cap - updated in e_solveprep.gms",
           emit_tax(e,r,t)     "--$ per metric ton-- tax applied to emissions" ;
 
-emit_cap(e,t) = 0 ;
 emit_tax(e,r,t) = 0 ;
 
 yearweight(t) = 0 ;
 yearweight(t)$tmodel_new(t) = sum{tt$tprev(tt,t), yeart(tt) } - yeart(t) ;
 yearweight(t)$tlast(t) = 1 + smax{yearafter, yearafter.val } ;
-
-if(Sw_AnnualCap = 1,
-    emit_cap("CO2",t) = co2_cap(t) ;
-) ;
-
-if(Sw_AnnualCap > 1,
-    emit_cap("CO2e",t) = co2_cap(t) ;
-) ;
 
 * set the carbon tax based on switch arguments
 if(Sw_CarbTax = 1,
@@ -5020,43 +5013,37 @@ emit_tax("CO2",r,t) = co2_tax(t) ;
 
 * All emissions are included in reported, but not all emissions need to be modeled
 * This set captures only the emissions that need to be included in the model
-set emit_modeled(e,r,t) "set of emissions that are necessary to include in the model" ;
+set emit_modeled(s,e,r,t) "set of emissions that are necessary to include in the model" ;
 
 * CO2 for RGGI regions and years
-emit_modeled("CO2",r,t)$[
+emit_modeled(s,"CO2",r,t)$[
   (yeart(t)>=RGGI_start_yr)
   $RGGI_r(r)
   $Sw_RGGI] = yes ;
 
 * CO2 for state cap regions and years
-emit_modeled("CO2",r,t)$[
+emit_modeled(s,"CO2",r,t)$[
   (yeart(t)>=state_cap_start_yr)
   $sum{(tt,st)$r_st(r,st), state_cap(st,tt) }
   $Sw_StateCap] = yes ;
 
 * Emissions with an emission rate limit constraint
-emit_modeled(e,r,t)$emit_rate_con(e,r,t) = yes ;
+emit_modeled(s,e,r,t)$emit_rate_con(e,r,t) = yes ;
 
 * Model all emissions with global warming potential
-emit_modeled(e,r,t)$gwp(e) = yes ;
+emit_modeled(s,e,r,t)$gwp(e) = yes ;
 
 * Emissions associated with bankbarrowcap
-emit_modeled(e,r,t)$[
+emit_modeled(s,e,r,t)$[
   Sw_BankBorrowCap
-  $sum{tt, emit_cap(e,tt) }] = yes ;
+  $sum{tt, emit_cap(s,e,tt) }] = yes ;
 
 * Emissions subject to an emissions tax
-emit_modeled(e,r,t)$emit_tax(e,r,t) = yes ;
+emit_modeled(s,e,r,t)$emit_tax(e,r,t) = yes ;
 
 * Remove years not modeled
-emit_modeled(e,r,t)$[not tmodel_new(t)] = no ;
+emit_modeled(s,e,r,t)$[not tmodel_new(t)] = no ;
 
-* Set of emissions that are being capped
-set emit_capped(e) "set of emissions that are included in emission cap depending on Sw_AnnualCap setting" ;
-emit_capped(e)$[Sw_AnnualCap=0] = no ;
-emit_capped("CO2")$[Sw_AnnualCap=1] = yes ;
-emit_capped(e)$[gwp(e)$(not sameas(e, "H2"))$(Sw_AnnualCap=2)] = yes ;
-emit_capped(e)$[gwp(e)$(Sw_AnnualCap=3)] = yes ;
 
 *====================================
 * --- Endogenous Retirements ---
@@ -5101,6 +5088,11 @@ retiretech(i,initv,r,t)$[(yeart(t) < sum{st$r_st(r,st), nuclear_subsidies(st) })
 if(Sw_NukeNoRetire = 1,
          retiretech(i,v,r,t)$[nuclear(i)$(yeart(t)<=Sw_NukeNoRetireYear)] = no ;
 ) ;
+
+* if Sw_CHPNoRetire is enabled, do not allow CHP classes to retire endogenously
+* (their economics depend on their thermal output, which ReEDS does not represent)
+* Scheduled retirements from the unit database still apply
+retiretech(i,v,r,t)$[Sw_CHPNoRetire$chp_ivr(i,v,r)] = no ;
 
 
 *Do not allow retirements before they are allowed
@@ -5371,12 +5363,14 @@ cost_co2_spurline_cap(r,cs,t) =  %GSw_CO2_CostAdj% * cost_co2_spurline_cap(r,cs,
 * Parameter tracking for sequential solve
 parameter
     m_capacity_exog0(i,v,r,t) "--MW-- original value of m_capacity_exog used to make sure upgraded capacity isnt forced into retirement"
-    z_rep(t)      "--$-- objective function value by year"
-    z_rep_inv(t)  "--$-- investment component of objective function by year"
-    z_rep_op(t)   "--$-- operation component of objective function by year"
+    z_rep(t)                  "--$-- objective function value by year"
+    z_rep_inv(t)              "--$-- investment component of objective function by year"
+    z_rep_op(s,t)             "--$-- operation component of objective function by year"
+    z_rep_finito(t)           "--$-- FINITO component of objective function by year"
 ;
 z_rep_inv(t) = 0 ;
-z_rep_op(t) = 0 ;
+z_rep_op(s,t) = 0 ;
+z_rep_finito(t) = 0 ;
 
 *====================================
 *     --- Employment Factors ---

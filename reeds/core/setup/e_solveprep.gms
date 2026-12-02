@@ -87,7 +87,8 @@ gasmultterm(cendiv,t)$gasmultterm(cendiv,t) = round(gasmultterm(cendiv,t),3) ;
 heat_rate(i,v,r,t)$heat_rate(i,v,r,t) = round(heat_rate(i,v,r,t),2) ;
 m_capacity_exog(i,v,r,t)$[valcap(i,v,r,t)$(not sameas(i,"smr"))] = round(m_capacity_exog(i,v,r,t),3) ;
 m_capacity_exog_energy(i,v,r,t)$[valcap(i,v,r,t)] = round(m_capacity_exog_energy(i,v,r,t),3) ;
-m_rsc_dat(r,i,rscbin,"cap")$m_rsc_dat(r,i,rscbin,"cap") = round(m_rsc_dat(r,i,rscbin,"cap"),3) ;
+* Round up (not round) so rounding can never leave the supply curve short of prescribed builds
+m_rsc_dat(r,i,rscbin,"cap")$m_rsc_dat(r,i,rscbin,"cap") = ceil(m_rsc_dat(r,i,rscbin,"cap") * 1000) / 1000 ;
 m_rsc_dat(r,i,rscbin,"cost")$m_rsc_dat(r,i,rscbin,"cost") = round(m_rsc_dat(r,i,rscbin,"cost"),2) ;
 m_rsc_dat(r,i,rscbin,"cost_trans")$m_rsc_dat(r,i,rscbin,"cost_trans") = round(m_rsc_dat(r,i,rscbin,"cost_trans"),2) ;
 prm(r,t)$prm(r,t) = round(prm(r,t),3) ;
@@ -165,13 +166,13 @@ $ifthen.int %timetype%=="int"
 set cciter "placeholder for iteration number for tracking CC" /0*20/ ;
 parameter cap_iter(i,v,r,t,cciter)                      "--MW-- Power apacity by iteration"
           cap_energy_iter(i,v,r,t,cciter)               "--MWh-- Energy capacity by iteration"
-          gen_iter(i,v,r,t,cciter)                      "--MWh-- Annual uncurtailed generation by iteration"
+          gen_iter(s,i,v,r,t,cciter)                      "--MWh-- Annual uncurtailed generation by iteration"
           cap_firm_iter(i,v,r,ccseason,t,cciter)        "--MW-- VRE Firm capacity by iteration"
           cap_energy_firm_iter(i,v,r,ccseason,t,cciter) "--MWh-- VRE Firm energy capacity by iteration"
 ;
 cap_iter(i,v,r,t,cciter) = 0 ;
 cap_energy_iter(i,v,r,t,cciter) = 0 ;
-gen_iter(i,v,r,t,cciter) = 0 ;
+gen_iter(s,i,v,r,t,cciter) = 0 ;
 
 
 *Assign csp3 and csp4 to use the same initial values as csp2_1
