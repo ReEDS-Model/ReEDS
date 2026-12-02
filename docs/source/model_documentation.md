@@ -1537,7 +1537,7 @@ These minimum growth sizes are shown in {numref}`min-growth-size-per-tech` and a
 ```
 
 #### Interconnection queues
-To incentivize near-term capacity deployments to be more aligned with the current grid interconnection queues {cite}`randUSInterconnectionQueue2025`,
+To incentivize near-term capacity deployments to be more aligned with the current grid interconnection queues {cite}`randQueued2026Edition2026`,
 ReEDS includes a constraint that limits cumulative capacity deployment and refurbishment since `interconnection_start` (the year after the queue data vintage; 2026 by default) by technology group and ReEDS region.
 The queue input (`inputs/capacity_exogenous/interconnection_queues.csv`) gives the active queue capacity by county and technology group in two categories from the LBNL queue data:
 "IA Executed" capacity (active requests with an executed interconnection agreement) and "All Active" capacity (all active requests, including those with a missing agreement status).
