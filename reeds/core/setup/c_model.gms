@@ -1379,6 +1379,7 @@ eq_interconnection_queues(tg,r,t)
     $(yeart(t)>=interconnection_start+1)
     $(yeart(t)<interconnection_start+1+Sw_QueueConstraintYears)
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
+    $(not sameas(tg,'dr_shed'))
     $Sw_QueueConstraintYears
     $(not Sw_PCM)]..
 
@@ -1410,6 +1411,7 @@ eq_interconnection_queues_inc(tg,r,t)
     $(yeart(t)>=interconnection_start+1)
     $(yeart(t)<interconnection_start+1+Sw_QueueConstraintYears)
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
+    $(not sameas(tg,'dr_shed'))
     $Sw_QueueConstraintYears
     $(not Sw_PCM)]..
 
