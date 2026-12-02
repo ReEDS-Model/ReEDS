@@ -328,6 +328,35 @@ def parse_cases(
     return dfcases_out
 
 
+Model_solve_switch = [
+    'GSw_Canada',
+    'GSw_ClimateHydro',
+    'GSw_ClimateWater',
+    'GSw_gopt',
+    'GSw_gopt_mga',
+    'GSw_HourlyChunkLengthRep',
+    'GSw_HourlyChunkLengthStress',
+    'GSw_HourlyType',
+    'GSw_HourlyWrapLevel',
+    'GSw_MGA_CostDelta',
+    'GSw_MGA_Direction',
+    'GSw_MGA_RV_runs',
+    'GSw_PVB_Dur',
+    'GSw_SkipRAyear',
+    'GSw_StateCO2ImportLevel',
+    'GSw_StartMarkets',
+    'GSw_ValStr',
+    'GSw_FINITO_Link',
+    'FINITO_first_year',
+    'FINITO_dollaryear',
+    'solver',
+    'debug',
+    'startyear',
+    'diagnose',
+    'diagnose_year'
+]
+
+
 def solvestring_sequential(
         batch_case, caseSwitches,
         cur_year, next_year, prev_year, restartfile,
@@ -356,33 +385,40 @@ def solvestring_sequential(
         + f" --prev_year={prev_year}"
         + f" --stress_year={_stress_year}"
         + f" --temporal_inputs={temporal_inputs}"
-        + ''.join([f" --{s}={caseSwitches[s]}" for s in [
-            'GSw_Canada',
-            'GSw_ClimateHydro',
-            'GSw_ClimateWater',
-            'GSw_gopt',
-            'GSw_gopt_mga',
-            'GSw_HourlyChunkLengthRep',
-            'GSw_HourlyChunkLengthStress',
-            'GSw_HourlyType',
-            'GSw_HourlyWrapLevel',
-            'GSw_MGA_CostDelta',
-            'GSw_MGA_Direction',
-            'GSw_MGA_RV_runs',
-            'GSw_PVB_Dur',
-            'GSw_SkipRAyear',
-            'GSw_StateCO2ImportLevel',
-            'GSw_StartMarkets',
-            'GSw_ValStr',
-            'GSw_FINITO_Link',
-            'FINITO_first_year',
-            'FINITO_dollaryear',
-            'solver',
-            'debug',
-            'startyear',
-            'diagnose',
-            'diagnose_year'
-        ]])
+        + ''.join([f" --{s}={caseSwitches[s]}" for s in Model_solve_switch])
+        + '\n'
+    )
+
+    return out
+
+
+def solvestring_intertemporal(
+        batch_case, caseSwitches, niter, restartfile,
+        toLogGamsString=' logOption=4 logFile=gamslog.txt appendLog=1 ',
+        hpc=0, stress_year='alli0', temporal_inputs='rep',
+    ):
+    """
+    Typical inputs:
+    * restartfile: batch_case if first iteration else {batch_case}_{niter-1}
+    * caseSwitches: loaded from {batch_case}/inputs_case/switches.csv
+    """
+    savefile = f"{batch_case}_{niter}"
+    out = (
+        f"gams {Path('reeds','core','solve','3_solve_allyears.gms')}"
+        + (" license=gamslice.txt" if hpc else '')
+        + " o=" + os.path.join("lstfiles", f"{savefile}.lst")
+        + " r=" + os.path.join("g00files", restartfile)
+        + " gdxcompress=1"
+        + " xs=" + os.path.join("g00files", savefile)
+        + toLogGamsString
+        + f" --case={batch_case}"
+        + f" --niter={niter}"
+        + " --timetype=int"
+        # All years are solved at once, so year-specific setup uses the first year
+        + f" --cur_year={caseSwitches['startyear']}"
+        + f" --stress_year={stress_year}"
+        + f" --temporal_inputs={temporal_inputs}"
+        + ''.join([f" --{s}={caseSwitches[s]}" for s in Model_solve_switch])
         + '\n'
     )
 

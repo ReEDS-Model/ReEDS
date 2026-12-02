@@ -672,6 +672,17 @@ def main(
                 stress_period_szn.loc[[t]].to_csv(
                     os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
 
+    #%% All years are solved together in intertemporal mode, so they share the same stress periods
+    if sw['timetype'] == 'int':
+        szns = stressperiods_seed.szn.drop_duplicates().str.strip('s')
+        os.makedirs(os.path.join(inputs_case, 'stressalli0'), exist_ok=True)
+        pd.DataFrame({
+            'rep_period': szns,
+            'year': szns.str.strip('y').str[:4].astype(int),
+            'yperiod': szns.str[-3:].astype(int),
+            'actual_period': szns,
+        }).to_csv(os.path.join(inputs_case, 'stressalli0', 'period_szn.csv'), index=False)
+
     return period_szn_write
 
 
@@ -728,7 +739,7 @@ if __name__ == '__main__':
     #%% Write timeseries data for stress periods
     modelyears = pd.read_csv(
         os.path.join(inputs_case, 'modeledyears.csv')).columns.astype(int)
-    for t in modelyears:
+    for t in list(modelyears) + (['all'] if sw['timetype'] == 'int' else []):
         print(f'Writing seed stress periods for {t}')
         hourly_writetimeseries.main(
             sw=sw, reeds_path=reeds_path, inputs_case=inputs_case,

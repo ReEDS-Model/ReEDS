@@ -1192,6 +1192,11 @@ def write_miscellaneous_files(
         stresspath = os.path.join(inputs_case, f'stress{t}i0')
         os.makedirs(stresspath, exist_ok=True)
         prm_initial.xs(t, 0, 't').to_csv(os.path.join(stresspath, 'prm.csv'))
+    ## Intertemporal solves share one stress folder, so PRM keeps its year index
+    if sw['timetype'] == 'int':
+        stresspath = os.path.join(inputs_case, 'stressalli0')
+        os.makedirs(stresspath, exist_ok=True)
+        prm_initial.to_csv(os.path.join(stresspath, 'prm.csv'))
 
     # Add capacity deployment limits based on interconnection queue data
     queue_limit = pd.read_csv(
