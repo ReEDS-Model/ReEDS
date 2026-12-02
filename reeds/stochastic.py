@@ -107,6 +107,18 @@ def validate_config(case):
                     + '\n  '.join(SUPPORTED_SWITCHES)
                 )
                 raise ValueError(err)
+    ## Scenario probabilities must exceed 0
+    zero_probability_scenarios = []
+    for scen, probability in config['scenario_probability'].items():
+        if probability == 0:
+            zero_probability_scenarios.append(scen)
+    if len(zero_probability_scenarios):
+        err = (
+            'The following scenarios have 0 probability.\n'
+            'Remove them from the stochastic optimization config:\n{}\n'
+            .format('\n'.join(zero_probability_scenarios))
+        )
+        raise ValueError(err)
 
 
 def get_config(case) -> dict:
