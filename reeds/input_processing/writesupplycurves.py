@@ -1021,9 +1021,17 @@ def main(
             .unstack(['i', 'r', 'rscbin'])
             .reindex(years).ffill()
             .stack(['i', 'r', 'rscbin'], future_stack=True)
-            .dropna(subset=['cost'])
             .reorder_levels(['i', 'r', 'rscbin', 't']).sort_index()
         )
+        # A bin with capacity but no cost would be dropped, leaving that capacity unavailable
+        missing_cost = der_ftm_sc.loc[(der_ftm_sc.cap > 0) & der_ftm_sc.cost.isna()]
+        if len(missing_cost):
+            raise ValueError(
+                'Missing cost in der_ftm_supplycurve.csv for bins with capacity '
+                '(first year without a cost shown for each bin):\n'
+                f'{missing_cost.reset_index().groupby(["i", "r", "rscbin"]).t.min()}'
+            )
+        der_ftm_sc = der_ftm_sc.dropna(subset=['cost'])
         # Bin capacity is cumulative, so it cannot decrease over time
         cap_change = der_ftm_sc['cap'].groupby(['i', 'r', 'rscbin']).diff()
         if (cap_change < 0).any():

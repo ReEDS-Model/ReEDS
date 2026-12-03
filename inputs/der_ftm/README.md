@@ -99,7 +99,8 @@ Rows in the prescribed builds and supply curve files for technologies that `GSw_
     `der_ftm_{der_ftm_scen}` in `inputs/supply_curve/dollaryear.csv`. It can be zero or negative.
     For `der-ftm-shape` it is the full capital cost.
   - Values are filled forward from each `t` until the next `t` in the file; bins are unavailable before their first `t`.
-    Every zone with prescribed builds needs a bin1 cost in or before its first year with prescribed builds.
+    Every zone with prescribed builds needs a bin1 cost in or before its first year with prescribed builds,
+    and every other bin needs a cost in or before its first year with capacity.
 - **`der_ftm_min_output_{der_ftm_scen}.h5`**: Minimum combined net output [MW] of the FTM PV and battery technologies
   in each zone (generation minus battery charging).
   Index: (`year`, `hour`), where `year` is the model year and `hour` is the hour of the year (1–8760, Central Standard Time);
