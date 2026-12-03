@@ -117,6 +117,7 @@ Costs are in the dollar year listed for that scenario in `dollaryear.csv` and ar
   - `hydro_ATB_2019_mid.csv`: Mid cost scenario
 
 - `maxage.csv`: Maximum age [years] allowed for each technology
+  - Also sets the retirement year for existing plants that do not have one
 
 - `maxdailycf.csv`: Maximum capacity factor [fraction] within each representative period, by technology
   - Enforced per technology and zone when `Sw_MaxDailyCF` is on: fleet generation may not exceed capacity x available hours x `maxdailycf`
