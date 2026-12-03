@@ -347,7 +347,7 @@ At the start of each run, `process_unitdata.py` gives those plants a retirement 
 
 A plant's lifetime ends at its `LifeStartYear` (from the unit database) plus its lifetime in `inputs/plant_characteristics/maxage.csv`.
 
-If a plant has a lifetime that ends before or during the waiting period, then the lifetime is extended in equal steps until it falls outside the waiting period.
+If an operating plant without an announced retirement date has a lifetime that ends before or during the waiting period, then the lifetime is extended in equal steps until it falls outside the waiting period.
 
 The waiting period starts in `this_year` (from `inputs/scalars.csv`).
 
