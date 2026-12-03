@@ -1069,6 +1069,21 @@ def main(
             der_ftm_bin1_cap.reorder_levels(['i', 'r', 't'])
             .reindex(der_ftm_sc.loc[is_bin1].index.droplevel('rscbin')).fillna(0).values
         )
+        # Load shape capacity in a zone with no profile would cost money but not change load
+        if int(sw.GSw_DER_FTM) in [1, 3]:
+            der_ftm_profile = reeds.io.read_file(
+                os.path.join(inputs_case, 'der_ftm_profile_change.h5'))
+            is_shape = der_ftm_sc.index.get_level_values('i') == 'der-ftm-shape'
+            shape_zones = der_ftm_sc.loc[is_shape & (der_ftm_sc.cap > 0)].index.get_level_values('r')
+            no_profile = sorted(
+                set(shape_zones)
+                - set(der_ftm_profile.columns[der_ftm_profile.notna().any()])
+            )
+            if no_profile:
+                raise ValueError(
+                    'Zones with der-ftm-shape capacity (prescribed or in the supply curve) '
+                    f'have no der_ftm_profile_change profile: {no_profile}'
+                )
         # Optional bins must not be cheaper than bin1, or prescribed builds would not fill bin1
         cost_wide = der_ftm_sc['cost'].unstack('rscbin')
         bins = sorted(cost_wide.columns, key=lambda b: int(b.replace('bin', '')))
