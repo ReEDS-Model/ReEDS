@@ -347,7 +347,7 @@ def reeds_cc(t, tnext, casedir):
             )
             dict_mean_forced_outage_rate[ccreg, ccseason] = calc_mean_forced_outage_rate(
                 net_load_ccreg_ccseason, forced_outage_rate_ccreg,
-                int(sw['GSw_PRM_CapCreditHours']), timeindex,
+                hours_considered, timeindex,
             )
             #Save top n hrs of net load for ccreg and ccseason across all years, and for 2012 alone
             net_load_out_numhrs = 500
