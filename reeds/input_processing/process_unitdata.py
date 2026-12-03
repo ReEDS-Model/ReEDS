@@ -4,6 +4,7 @@
 import os
 import sys
 import datetime
+import numpy as np
 import pandas as pd
 import geopandas as gpd
 from pathlib import Path
@@ -12,6 +13,16 @@ import argparse
 # Local Imports
 sys.path.append(os.path.abspath(os.path.join(os.path.dirname(os.path.realpath(__file__)),'..','..')))
 import reeds
+
+# Units on standby or out of service still count as operating
+OPERATING_STATUS = [
+    '(OP) Operating',
+    '(OS) Out of service and NOT expected to return to service in next calendar year',
+    '(OA) Out of service but expected to return to service in next calendar year',
+    '(SB) Standby/Backup: available for service but not normally used',
+]
+# RetireYear of units without an announced retirement year
+NO_RETIRE_YEAR = 9999
 
 #%% ===========================================================================
 ### --- General Read Functions---
@@ -103,6 +114,70 @@ def assign_gids_to_unitdata(sw, unitdata, offland_gdf, land_gdf):
     return df_rev
 
 
+def get_lifetimes(techs, inputs_case):
+    """
+    Return a dictionary of the lifetime (years) of each tech. Each tech uses the exact name
+    in maxage.csv if there is one; otherwise it uses the first name that contains it
+    (e.g. 'upv' -> 'upv_1*upv_10').
+    """
+    maxage = pd.read_csv(
+        Path(inputs_case, 'maxage.csv'), header=None, names=['tech','lifetime'])
+    maxage['tech'] = maxage['tech'].str.lower()
+    # These techs use the lifetime of another tech
+    same_lifetime_as = {
+        'csp-ns': 'upv',
+        'pvb_pv': 'upv',
+        'pvb_battery': 'upv',
+        'geohydro_allkm': 'geothermal',
+    }
+
+    lifetimes = {}
+    for tech in techs:
+        name = same_lifetime_as.get(tech.lower(), tech.lower())
+        match = maxage.loc[maxage['tech'] == name, 'lifetime']
+        if match.empty:
+            match = maxage.loc[maxage['tech'].str.contains(name, regex=False), 'lifetime']
+        if match.empty:
+            raise ValueError(f"No lifetime found for tech '{tech}'. Add it to maxage.csv.")
+        lifetimes[tech] = match.iloc[0]
+    return lifetimes
+
+
+def fill_retire_years(unitdata, lifetimes, this_year, wait_years, extension_years):
+    """
+    Return the RetireYear column of unitdata with a year for every unit without an
+    announced retire year:
+        * Planned and under-construction units retire when their lifetime ends.
+        * Operating units do not retire until wait_years after this_year. If their lifetime
+          ends before then, it is extended in steps of extension_years until it does not.
+
+    Example with this_year=2026, wait_years=8, extension_years=10: a unit whose lifetime ends
+    in 2019 is extended to 2029 and then to 2039.
+    """
+    if wait_years < 0 or extension_years < 1:
+        raise ValueError(
+            'GSw_RetireLifetimeWait must be at least 0 and '
+            'GSw_RetireLifetimeExtension must be at least 1'
+        )
+    if 'LifeStartYear' not in unitdata:
+        raise ValueError(
+            'The unit database has no LifeStartYear column. Use a database built with '
+            'a version of ReEDS_Input_Processing that includes it.'
+        )
+
+    unannounced = unitdata['RetireYear'] == NO_RETIRE_YEAR
+    operating = unitdata['status'].isin(OPERATING_STATUS)
+    life_end = unitdata['LifeStartYear'] + unitdata['tech'].map(lifetimes)
+    years_short = (this_year + wait_years - life_end).clip(lower=0).where(operating, 0)
+    extensions = np.ceil(years_short / extension_years)
+    retire_year = unitdata['RetireYear'].where(
+        ~unannounced, life_end + extensions * extension_years)
+
+    if retire_year.isna().any() or (retire_year == NO_RETIRE_YEAR).any():
+        raise ValueError('Some units in the unit database have no retire year')
+    return retire_year.astype(int)
+
+
 #%% ===========================================================================
 ### --- PROCEDURE ---
 ### ===========================================================================
@@ -113,7 +188,16 @@ def main(inputs_case):
 
     # Read unitdata
     unitdata = pd.read_csv(os.path.join(inputs_case, 'unitdata_orig.csv'))
-    
+
+    # Set retire years of units without an announced retire year
+    unitdata['RetireYear'] = fill_retire_years(
+        unitdata=unitdata,
+        lifetimes=get_lifetimes(unitdata['tech'].unique(), inputs_case),
+        this_year=int(reeds.io.get_scalars(inputs_case)['this_year']),
+        wait_years=int(sw.GSw_RetireLifetimeWait),
+        extension_years=int(sw.GSw_RetireLifetimeExtension),
+    )
+
     ## Assign sc_point_gids and pv, wind capacity factors, and geothermal resource temperature to NEMS unit
     # Using 'EPSG:5070' projection for nearest distance calculation
     crs = 'EPSG:5070'
@@ -167,13 +251,8 @@ def main(inputs_case):
     # Update RetireYear column based on nukeretscen for operating nuclear units
     # (unit Diablo Canyon with PID=6099 is exempted from this rule since its units 
     # are set to retire in 2029 and 2030
-    # Operating units are assumed to include both operating and standby/out of service status
-    operating_cat = ['(OP) Operating',
-                     '(OS) Out of service and NOT expected to return to service in next calendar year',
-                     '(OA) Out of service but expected to return to service in next calendar year',
-                     '(SB) Standby/Backup: available for service but not normally used']
     unitdata.loc[(unitdata['tech']=='nuclear') & 
-                 (unitdata['status'].isin(operating_cat)) &
+                 (unitdata['status'].isin(OPERATING_STATUS)) &
                  ((unitdata['T_PID']!='6099') & (unitdata['T_PID']!=6099)), 
                  'RetireYear'] = unitdata['StartYear'] + int(sw['nukeretscen'])
 
