@@ -114,7 +114,8 @@ Rows in the prescribed builds and supply curve files for technologies that `GSw_
   Same format as the minimum-output file.
 - **`der_ftm_profile_change_{der_ftm_scen}.h5`**: Change in end-use load per MW of `der-ftm-shape` capacity [MW/MW];
   positive values are load increases and negative values are load reductions.
-  The change in end-use load is this profile × capacity. Same format as the minimum-output file.
+  The change in end-use load is this profile × capacity. Values must be between -1 and 1; input processing stops
+  with an error otherwise. Same format as the minimum-output file.
 
 For all profiles, each model year uses the data for the latest `year` at or before it
 (or the earliest `year` if all are after it). When modeled timeslices aggregate several hours,

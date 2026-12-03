@@ -439,6 +439,15 @@ def get_der_ftm_profiles(
         if dfin.columns.empty:
             profiles[ptype] = pd.DataFrame(columns=['r', 'h', 't', 'value']).astype({'value': float})
             continue
+        ## A load change larger than 1 MW per MW of capacity usually means the profile has the wrong units
+        if ptype == 'der_ftm_profile_change':
+            out_of_range = dfin.columns[(dfin.abs() > 1).any()]
+            if len(out_of_range):
+                raise ValueError(
+                    'der_ftm_profile_change must be between -1 and 1 [MW/MW]; '
+                    'min and max for zones with values outside that range:\n'
+                    f'{dfin[out_of_range].agg(["min", "max"]).T}'
+                )
         datayears = sorted(dfin.index.get_level_values('year').unique())
         dfout = {}
         for t in modeledyears:
