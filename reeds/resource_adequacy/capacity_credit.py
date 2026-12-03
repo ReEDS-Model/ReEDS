@@ -101,8 +101,9 @@ def load_evmc_data(csv_path,inputs_case,h_dt_szn,
 
 def calc_mean_forced_outage_rate(net_load, forced_outage_rate, top_hours_n, timeindex):
     """Average forced outages over the highest net-load hours, using actual timestamps."""
-    top_hours = net_load.nlargest(top_hours_n, 'MW')['hour'].to_numpy()
-    timestamps = timeindex[top_hours - 1]
+    ## The 'hour' index starts at 1, so subtract 1 to look up the corresponding timestamp
+    hour_indices = net_load.nlargest(top_hours_n, 'MW')['hour'].to_numpy() - 1
+    timestamps = timeindex[hour_indices]
     return forced_outage_rate.loc[timestamps].mean()
 
 
