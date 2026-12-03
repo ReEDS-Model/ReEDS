@@ -6,6 +6,7 @@ import sys
 import logging
 import shutil
 import datetime
+import warnings
 import pandas as pd
 import numpy as np
 from pathlib import Path
@@ -402,8 +403,8 @@ def get_der_ftm_profiles(
     """
     Extract the front-of-the-meter (FTM) DER operating profiles for the modeled periods.
     The input profiles are indexed by (year, hour of year) and are applied to every weather year.
-    Each modeled year uses the profile for the latest input year at or before it
-    (or the earliest input year if all input years are after it).
+    Each modeled year uses the profile for the latest input year at or before it;
+    modeled years before the first input year have no profile.
 
     Returns a dict of dataframes with columns [r, h, t, value] for
     'der_ftm_min_output' (minimum combined net output of FTM DER [MW]),
@@ -429,6 +430,25 @@ def get_der_ftm_profiles(
         'der_ftm_profile_change': der_ftm_shape,
     }
 
+    ## First year with FTM DER capacity that each profile applies to, by zone
+    ## (prescribed capacity is in bin1); profiles are checked only once, for the representative periods
+    der_ftm_firstyear = {}
+    if (periodtype == 'rep') and any(profile_used.values()):
+        der_ftm_cap = pd.read_csv(os.path.join(inputs_case, 'der_ftm_rsc.csv'))
+        der_ftm_cap = der_ftm_cap.loc[(der_ftm_cap.sc_cat == 'cap') & (der_ftm_cap.value > 0)]
+        pv_battery = der_ftm_cap.i.isin(['der-ftm-pv', 'der-ftm-battery_li'])
+        prescribed = der_ftm_cap.rscbin == 'bin1'
+        applies = {
+            'der_ftm_min_output': pv_battery & prescribed,
+            'der_ftm_max_output': pv_battery,
+            'der_ftm_battery_nocharge': (der_ftm_cap.i == 'der-ftm-battery_li') & prescribed,
+            'der_ftm_profile_change': der_ftm_cap.i == 'der-ftm-shape',
+        }
+        der_ftm_firstyear = {
+            ptype: der_ftm_cap.loc[applies[ptype]].groupby('*r').t.min()
+            for ptype in DER_FTM_PROFILES
+        }
+
     profiles = {}
     for ptype in DER_FTM_PROFILES:
         if not profile_used[ptype]:
@@ -448,15 +468,51 @@ def get_der_ftm_profiles(
                     'min and max for zones with values outside that range:\n'
                     f'{dfin[out_of_range].agg(["min", "max"]).T}'
                 )
+        firstyear = der_ftm_firstyear.get(ptype, pd.Series(dtype=int))
+        hours = dfin.index.get_level_values('hour').unique()
+        missing_profile = []
         datayears = sorted(dfin.index.get_level_values('year').unique())
         dfout = {}
         for t in modeledyears:
-            datayear = max([y for y in datayears if y <= int(t)], default=datayears[0])
+            datayear = max([y for y in datayears if y <= int(t)], default=None)
+            ## No profile (and so no load change or limit) before the first input year
+            dfyear = (
+                pd.DataFrame(index=hours) if datayear is None
+                else dfin.xs(datayear, level='year')
+            )
+            zones_with_cap = firstyear.index[firstyear <= int(t)]
+            ## Missing load shape hours would become zero load change, so zones with der-ftm-shape
+            ## capacity need every hour; for the limits, missing values mean no limit by design,
+            ## so only years before the first input year are flagged
+            if ptype == 'der_ftm_profile_change':
+                dfyear_allhours = dfyear.reindex(hours)
+                missing_profile += [
+                    (int(t), datayear, r) for r in zones_with_cap
+                    if (r not in dfyear_allhours) or dfyear_allhours[r].isna().any()
+                ]
+            elif datayear is None:
+                missing_profile += [(int(t), r) for r in zones_with_cap]
+            if datayear is None:
+                continue
             dfout[int(t)] = (
-                dfin.xs(datayear, level='year')
+                dfyear
                 .reindex(h2yearhour.values)
                 .set_axis(h2yearhour.index)
             )
+        if missing_profile and (ptype == 'der_ftm_profile_change'):
+            raise ValueError(
+                'der_ftm_profile_change has missing hours for these (t, data year, zone) '
+                'with der-ftm-shape capacity (data year None means there is no data year at or before t):\n'
+                f'{missing_profile}'
+            )
+        elif missing_profile:
+            warnings.warn(
+                f'{ptype} starts in {datayears[0]}, so it does not apply in these (t, zone) '
+                f'with FTM DER capacity it would otherwise apply to:\n{missing_profile}'
+            )
+        if not dfout:
+            profiles[ptype] = pd.DataFrame(columns=['r', 'h', 't', 'value']).astype({'value': float})
+            continue
         ## copy_files.py fills the profile with NaN for each modeled zone if none of the
         ## input zones is modeled, so drop missing values
         profiles[ptype] = (

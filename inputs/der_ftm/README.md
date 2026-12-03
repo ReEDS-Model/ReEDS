@@ -114,11 +114,15 @@ Rows in the prescribed builds and supply curve files for technologies that `GSw_
   Same format as the minimum-output file.
 - **`der_ftm_profile_change_{der_ftm_scen}.h5`**: Change in end-use load per MW of `der-ftm-shape` capacity [MW/MW];
   positive values are load increases and negative values are load reductions.
-  The change in end-use load is this profile × capacity. Values must be between -1 and 1; input processing stops
-  with an error otherwise. Same format as the minimum-output file.
+  The change in end-use load is this profile × capacity. Values must be between -1 and 1, and every zone with
+  `der-ftm-shape` capacity (prescribed or in the supply curve) needs a profile with every hour filled in, for the
+  profile year used by each model year from its first year with capacity; input processing stops with an error otherwise. Same format as the minimum-output file.
 
-For all profiles, each model year uses the data for the latest `year` at or before it
-(or the earliest `year` if all are after it). When modeled timeslices aggregate several hours,
+For all profiles, each model year uses the data for the latest `year` at or before it.
+Model years before the first `year` have no profile: no load shape change, no minimum or maximum output,
+and no charging restrictions. Input processing stops with an error if a zone has `der-ftm-shape` capacity in such a year,
+and warns if a zone has FTM PV or battery capacity that the minimum-output, maximum-output, or no-charge profile
+would otherwise apply to. When modeled timeslices aggregate several hours,
 the profiles are averaged over the hours in the timeslice
 (so a timeslice in which charging is restricted for half of the hours allows charging at up to half of the power capacity).
 For the maximum-output profile, the average is taken over the hours in the timeslice that have a value.
