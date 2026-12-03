@@ -1028,6 +1028,7 @@ def get_ngprice_cendiv(case:str|Path) -> pd.DataFrame:
         right_on="*Dollar.Year",
         how="left"
     )
+    deflation_factors = dollaryear.set_index("Scenario")['Deflator']
 
     ngprice_cendivs = {}
     for scen, sw in sw_scen.items():
@@ -1049,11 +1050,7 @@ def get_ngprice_cendiv(case:str|Path) -> pd.DataFrame:
             values='value'
         )
         # Adjust prices to 2004$
-        deflate = (
-            dollaryear.loc[dollaryear['Scenario'] == sw['ngscen'],'Deflator']
-            .values[0]
-        )
-        df = df * deflate
+        df = df * deflation_factors[sw['ngscen']]
 
         ngprice_cendivs[scen] = df
 
