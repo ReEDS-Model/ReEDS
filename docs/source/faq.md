@@ -135,6 +135,8 @@ ReEDS is a big model with limitations and caveats. Higher-level limitations are 
 - Hydrogen production tax credit
   - One of the requirements of the hydrogen production tax credit is that the generation capacity must be no more than 3 years older than the electrolyzer to satisfy the "incrementality" or "additionality" condition.
   - To avoid comparing vintages of the generator and the electrolyzer and increasing computational intensity, we make a simplifying assumption that all new clean generators (2024 and onwards) satisfy the incrementality condition.
+- Front-of-the-meter DER operating limits
+  - The minimum-output, maximum-output, and no-charge limits on FTM PV and batteries (`GSw_DER_FTM >= 2`) apply in stress periods but are ignored in the capacity credit formulation of the planning reserve margin (`GSw_PRM_CapCredit=1`), so FTM PV and batteries get the same capacity credit as they would without the limits. PRAS also does not model the limits when selecting stress periods. See `inputs/der_ftm/README.md`.
 
 #### Input data and processing
 

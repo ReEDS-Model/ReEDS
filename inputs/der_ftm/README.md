@@ -44,6 +44,13 @@ technologies in a zone, plus the operating reserves they provide, cannot exceed 
 This limit applies to all FTM PV and battery capacity (prescribed and optional) in every zone, hour, and year
 where the profile has a value, including values of zero; hours without a value have no limit.
 
+The minimum-output, maximum-output, and no-charge limits apply in stress periods, so they affect the planning reserve
+margin in the stress-period formulation (`GSw_PRM_CapCredit=0`, the default).
+In the capacity credit formulation (`GSw_PRM_CapCredit=1`), they are ignored: FTM PV and batteries get the same
+capacity credit as they would without the limits.
+PRAS also does not model the limits, so it may treat FTM PV and batteries as more available than they are
+when selecting stress periods.
+
 ### Costs
 
 FTM DER use the costs and performance of the corresponding utility-scale technologies
