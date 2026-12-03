@@ -20,6 +20,9 @@ $onMultiR
 $include reeds%ds%core%ds%solve%ds%2_temporal_params.gms
 $offMulti
 
+*** Calculate financial multipliers
+$include reeds%ds%core%ds%solve%ds%2_financials.gms
+
 $if not set niter $setglobal niter 0
 $eval previter %niter%-1
 

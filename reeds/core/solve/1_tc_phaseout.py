@@ -120,42 +120,46 @@ def calc_tc_phaseout_mult(year, case, use_historical=use_historical):
     )
 
     if year > GSw_TCPhaseout_start:
-        most_recent_year = max(yearset[yearset<year])
-
-        # Read in the latest emit data
-        gdx_filename = os.path.join(
-            tc_file_dir, 'emit_for_tc_phaseout_calc_%s.gdx' % most_recent_year)
-        emit_nat = gdxpds.to_dataframes(gdx_filename)['emit_nat_tc']
-        if '*' in emit_nat.columns:
-            emit_nat.rename(columns={'*':'t'}, inplace=True)
-        emit_nat['t'] = emit_nat['t'].astype(int)
-        emit_nat = emit_nat.set_index('t').rename(columns={'Value':'emit_nat'})
-        emit_nat['emit_nat'] = emit_nat['emit_nat'].astype(float)
-
-        # Interpolate the emissions and calc the fraction of the reference year's emissions
-        df = pd.DataFrame(index=np.arange(startyear, max(yearset), 1))
-        df['emit_nat'] = emit_nat
-        df['emit_nat'] = df['emit_nat'].interpolate()
-        # Get historical emissions if desired
-        if use_historical:
-            scalars = reeds.io.get_scalars(case)
-            ref_emissions = scalars['co2_emissions_2022'] * 1e6
-        # Otherwise use modeled emissions
+        # A forced trigger year does not depend on modeled emissions, so skip reading them
+        if GSw_TCPhaseout_forceyear:
+            df_qual = pd.DataFrame()
         else:
-            ref_emissions = df.loc[GSw_TCPhaseout_ref_year, 'emit_nat']
+            most_recent_year = max(yearset[yearset<year])
 
-        # Calculate fraction of reference emissions
-        df['emit_f'] = df['emit_nat'] / ref_emissions
+            # Read in the latest emit data
+            gdx_filename = os.path.join(
+                tc_file_dir, 'emit_for_tc_phaseout_calc_%s.gdx' % most_recent_year)
+            emit_nat = gdxpds.to_dataframes(gdx_filename)['emit_nat_tc']
+            if '*' in emit_nat.columns:
+                emit_nat.rename(columns={'*':'t'}, inplace=True)
+            emit_nat['t'] = emit_nat['t'].astype(int)
+            emit_nat = emit_nat.set_index('t').rename(columns={'Value':'emit_nat'})
+            emit_nat['emit_nat'] = emit_nat['emit_nat'].astype(float)
 
-        print(f'ref_emissions: {ref_emissions}')
-        print('emit_nat / ref_emissions:')
-        print(df['emit_f'])
+            # Interpolate the emissions and calc the fraction of the reference year's emissions
+            df = pd.DataFrame(index=np.arange(startyear, max(yearset), 1))
+            df['emit_nat'] = emit_nat
+            df['emit_nat'] = df['emit_nat'].interpolate()
+            # Get historical emissions if desired
+            if use_historical:
+                scalars = reeds.io.get_scalars(case)
+                ref_emissions = scalars['co2_emissions_2022'] * 1e6
+            # Otherwise use modeled emissions
+            else:
+                ref_emissions = df.loc[GSw_TCPhaseout_ref_year, 'emit_nat']
 
-        # Identify which years fall below the trigger value
-        df_qual = df.loc[
-            (df['emit_f'] <= GSw_TCPhaseout_trigger_f)
-            & (df.index >= int(sw['GSw_StartMarkets']))
-        ].copy()
+            # Calculate fraction of reference emissions
+            df['emit_f'] = df['emit_nat'] / ref_emissions
+
+            print(f'ref_emissions: {ref_emissions}')
+            print('emit_nat / ref_emissions:')
+            print(df['emit_f'])
+
+            # Identify which years fall below the trigger value
+            df_qual = df.loc[
+                (df['emit_f'] <= GSw_TCPhaseout_trigger_f)
+                & (df.index >= int(sw['GSw_StartMarkets']))
+            ].copy()
 
         # If at least one year fell below the trigger value,
         # identify it and find each tech's tc_phaseout_mult
@@ -206,6 +210,24 @@ def calc_tc_phaseout_mult(year, case, use_historical=use_historical):
 
     data = {'tc_phaseout_mult_t':tc_phaseout_mult[['i', 't', 'tc_phaseout_mult']]}
     gdxpds.to_gdx(data, os.path.join(tc_file_dir, f'tc_phaseout_mult_{year}.gdx'))
+    return data['tc_phaseout_mult_t']
+
+
+def calc_tc_phaseout_mult_allyears(case, use_historical=use_historical):
+    '''
+    Intertemporal solves read every modeled year at once, so also write all years to one file
+    '''
+    yearset = pd.read_csv(
+        os.path.join(case, 'inputs_case', 'modeledyears.csv')
+    ).columns.astype(int).values
+    tc_phaseout_mult = pd.concat(
+        [calc_tc_phaseout_mult(year, case, use_historical=use_historical) for year in yearset],
+        ignore_index=True,
+    )
+    gdxpds.to_gdx(
+        {'tc_phaseout_mult_t': tc_phaseout_mult},
+        os.path.join(case, 'outputs', 'tc_phaseout_data', 'tc_phaseout_mult_allyears.gdx'),
+    )
 
 
 #############
@@ -213,7 +235,7 @@ def calc_tc_phaseout_mult(year, case, use_historical=use_historical):
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description="Running 1_tc_phaseout.py")
-    parser.add_argument("year", help="ReEDS solve year", type=int)
+    parser.add_argument("year", help="ReEDS solve year, or 'all' for every modeled year")
     parser.add_argument("case", help="filepath for ReEDS case")
     args = parser.parse_args()
     year = args.year
@@ -226,5 +248,8 @@ if __name__ == '__main__':
     )
 
     print(f'starting 1_tc_phaseout.py for {year}')
-    calc_tc_phaseout_mult(year, case, use_historical=use_historical)
+    if year == 'all':
+        calc_tc_phaseout_mult_allyears(case, use_historical=use_historical)
+    else:
+        calc_tc_phaseout_mult(int(year), case, use_historical=use_historical)
     print(f'finished 1_tc_phaseout.py for {year}')

@@ -310,7 +310,7 @@ def setup_sequential(
 
 def setup_intertemporal(
         caseSwitches, startiter, ccworkers, hpc,
-        solveyears, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
+        solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
     ):
     ### first save file from e_solveprep is just the case name
     savefile = batch_case
@@ -335,7 +335,9 @@ def setup_intertemporal(
         big_comment(f'Iteration: {i}', OPATH)
         ## call the intertemporal solve
         savefile = batch_case + "_" + str(i)
-
+        ## create tcphaseout multiplier files for all solve years
+        OPATH.writelines(f"python {Path('reeds','core','solve','1_tc_phaseout.py')} all {casedir}\n")
+        OPATH.writelines(writescripterrorcheck("1_tc_phaseout.py_all"))
         OPATH.writelines(
             reeds.inputs.solvestring_intertemporal(
                 batch_case, caseSwitches, i, restartfile, toLogGamsString, hpc,
@@ -989,7 +991,7 @@ def write_batch_script(
         elif caseSwitches['timetype'] == 'int':
             setup_intertemporal(
                 caseSwitches, startiter, ccworkers, hpc,
-                solveyears, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
+                solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
             )
         elif caseSwitches['timetype'] == 'win':
             setup_window(

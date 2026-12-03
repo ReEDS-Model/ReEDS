@@ -1,5 +1,22 @@
 * --- Ingest tax credit phaseout mult --- *
 
+* Intertemporal solves read every modeled year from one file
+$ifthen.tcint "%timetype%" == "int"
+
+$gdxin outputs%ds%tc_phaseout_data%ds%tc_phaseout_mult_allyears.gdx
+$loaddcr tc_phaseout_mult_t_load = tc_phaseout_mult_t
+$gdxin
+
+tc_phaseout_mult_t(i,t)$tmodel(t) = tc_phaseout_mult_t_load(i,t) ;
+
+* Only vintages not yet buildable in each year get that year's multiplier
+if(Sw_TCPhaseout > 0,
+tc_phaseout_mult(i,v,t)$[tmodel(t)$(firstyear_v(i,v)>=yeart(t))] =
+    tc_phaseout_mult_t(i,t) ;
+);
+
+$else.tcint
+
 $gdxin outputs%ds%tc_phaseout_data%ds%tc_phaseout_mult_%cur_year%.gdx
 $loaddcr tc_phaseout_mult_t_load = tc_phaseout_mult_t
 $gdxin
@@ -18,6 +35,8 @@ tc_phaseout_mult(i,v,t)$[tload(t)$(firstyear_v(i,v)>=%cur_year%)] =
     tc_phaseout_mult_t(i,t) ;
 );
 
+
+$endif.tcint
 
 * --- Start calculations of cost_cap_fin_mult family of parameters --- *
 

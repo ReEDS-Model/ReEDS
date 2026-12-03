@@ -200,6 +200,12 @@ def check_compatibility(sw):
                 "(DR shed profiles are year-specific but stress periods are shared); "
                 "set GSw_DRShed=0"
             )
+        if not int(sw['GSw_TCPhaseout_forceyear']):
+            raise NotImplementedError(
+                "timetype=int does not yet support GSw_TCPhaseout_forceyear=0 "
+                "(the emissions-based trigger needs emissions from a previous solve); "
+                "set GSw_TCPhaseout_forceyear to a year"
+            )
 
     for bir in sw['GSw_PVB_BIR'].split('_'):
         if not (float(bir) >= 0):
