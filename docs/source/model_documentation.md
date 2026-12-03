@@ -30,6 +30,7 @@ National Laboratory of the Rockies. ({{ cite_date_last_updated }}). *Model docum
 | CCS | carbon capture and storage |
 | CES | clean energy standard |
 | CF | capacity factor |
+| CHP | combined heat and power |
 | CO<sub>2</sub> | carbon dioxide |
 | CO<sub>2</sub>e | carbon dioxide equivalent |
 | CONUS | contiguous United States |
@@ -593,7 +594,7 @@ If set to multiple `_`-delimited years, H<sub>2</sub> storage levels are modeled
 As a linear optimization problem, ReEDS does not directly model unit commitment.
 For a subset of technologies for which unit startup costs are expected to significantly affect aggregate fleetwide operations, two approximation methods are used by default:
 
-- Nuclear generation technologies are modeled with a fixed minimum generation level, set to 70% for conventional nuclear and 40% for small modular reactors (SMRs).
+- Nuclear generation and CHP technologies are modeled with a fixed minimum generation level, set to 70% for conventional nuclear, 40% for small modular reactors (SMRs), and 40% for CHP units.
 (Forced and scheduled outages, discussed in the [Outage Rates](#outage-rates) section, still occur and are not subject to the minimum-generation constraint.)
 - For coal and CCS (both gas-CCS and coal-CCS), a linearized startup cost is applied based on the difference in dispatched generation between each pair of consecutive time chunks, including pairs of time chunks between different actual (not representative) periods.
 For example, in {numref}`figure-temporal-repdays`**c**, the 6/18 representative day has a weight of 5 and is followed by another 6/18 representative day three times, by 5/5 one time, and by 5/16 one time.
@@ -608,8 +609,9 @@ Example national dispatch profiles for gas CCS and nuclear in illustrative low-c
 ```
 
 ```{admonition} Unit startup considerations
-Two switches control unit startup considerations:
+Three switches control unit startup considerations:
 - `GSw_MingenFixed` (default `1`): Turn on (if `1`) or off (if `0`) the minimum generation constraint for the technologies included in `inputs/plant_characteristics/mingen_fixed.csv` (affects only nuclear by default).
+- `GSw_MingenCHP` (default `0.4`): Fixed minimum generation level [fraction of available capacity] applied in all hours to existing combined heat and power (CHP) classes. If a CHP class also has a technology-level minimum from `GSw_MingenFixed`, the larger of the two is used.
 - `GSw_StartCost` (default `3`): Specifies generation technologies for which to apply startup costs.
 Startup costs are found in `inputs/plant_characteristics/startcost.csv`.
 The available options for this switch are:
@@ -1442,6 +1444,19 @@ The user specifies a maximum number of bins and a minimum deviation across unit 
 Any two plants are eligible to form separate bins if the difference between their heat rates is greater than the minimum deviation parameter.
 The number of bins formed is then equal to the smaller of the maximum bin number parameter and the number of units after applying the minimum deviation criteria.
 For each bin, the assigned heat rate is equal to the capacity-weighted average of the heat rates for the units inside the bin.
+
+Combined heat and power (CHP) units are identified separately in the unit database to allow them to be given specific treatment.
+CHP plants are not allowed to be retired endogenously because the model is not explicitly representing the value they receive by providing heat in addition to the electricity.
+Additionally, CHP plants have a fixed minimum generation level of 40%, which is used to approximate CHP operations as reported by EIA-923 from 2019-2025.
+CHP-specific treatment only applies to CHP plants that are online before the model start year.
+CHP plants coming online after the start year are treated as non-CHP plants.
+
+```{admonition} Combined heat and power switches
+To disable the requirement that CHP plants cannot retire, turn off `GSw_CHPNoRetire`.
+The fixed minimum generation level for CHP plants is controlled by `GSw_MingenCHP`.
+When either of these switches are active, CHP units are binned separately from non-CHP units, with vintage names of init-chp-1, init-chp-2, etc.
+```
+
 <!--
 TODO: This figure is out of date; the x axis is "Ventyx heat rate" but we don't use Ventyx for the unit database anymore.
 
@@ -1562,14 +1577,26 @@ These minimum growth sizes are shown in {numref}`min-growth-size-per-tech` and a
 ```
 
 #### Interconnection queues
-To incentivize near-term capacity deployments to be more aligned with the current grid interconnection capacity queues as of the end of 2024 {cite}`randUSInterconnectionQueue2025`,
-ReEDS includes a constraint that limits capacity deployment and refurbishment by technology and ReEDS region,
-starting in by default in 2025 and ending in 2030.
-The 2026 limits are based on plants with a signed interconnection agreement, and the 2030 limits are based on the total amount of capacity seeking interconnection.
-Values between years are interpolated based on the 2026 and 2030 points.
-The limits are applied regionally by technology.
+To incentivize near-term capacity deployments to be more aligned with the current grid interconnection queues {cite}`randUSInterconnectionQueue2025`,
+ReEDS includes a constraint that limits cumulative capacity deployment and refurbishment since `interconnection_start` (the year after the queue data vintage; 2026 by default) by technology group and ReEDS region.
+The queue input (`inputs/capacity_exogenous/interconnection_queues.csv`) gives the active queue capacity by county and technology group in two categories from the LBNL queue data:
+"IA Executed" capacity (active requests with an executed interconnection agreement) and "All Active" capacity (all active requests, including those with a missing agreement status).
+The annual limit is built within ReEDS from these two values:
+the limit equals the IA Executed capacity in the first anchor year (2 years after the queue data year; 2027 for the 2025 data) and the All Active capacity in the second anchor year (5 years after the queue data year; 2030),
+with linear interpolation between the anchor years and the All Active capacity held constant afterward.
+The constraint is applied for `GSw_QueueConstraintYears` (default 3) calendar years starting from the first anchor year (2027–2029 by default), so the second anchor year is only constrained if the window reaches it; setting `GSw_QueueConstraintYears = 0` turns the constraint off.
+Because the window is defined in calendar years, the constraint is only enforced in modeled years that fall inside it; with sparse model years (for example 5-year steps) it may apply in fewer years or not at all (with the default `yearset` of 5-year steps and `GSw_QueueConstraintYears = 3` it is inactive; setting `GSw_QueueConstraintYears = 4` applies it in 2030 with the All Active capacity as the limit).
 
-To avoid infeasibility, the constraint allows a technology to be built over the capacity limits with a penalty of $10,000/kW.
+Because the limit only applies to power capacity, `GSw_QueueBatteryDurationLimit` (off by default) can additionally limit the duration of batteries invested since `interconnection_start` to `maxbatteryduration` (4 hours by default) in the constrained years.
+
+To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty (`inputs/financials/cap_penalty.csv`).
+The default penalty of \$300,000/MW (\$300/kW, 2024\$) is a provisional modeling proxy for sensitivity testing rather than an empirically established cost of exceeding a queue limit;
+it is informed by the average interconnection costs of about \$194/kW for completed, \$294/kW for active, and \$671/kW for withdrawn projects in non-ISO balancing authorities reported by {cite}`seelGeneratorInterconnectionCosts2026`,
+and it can be scaled with the `queue_penalty_multiplier` scalar.
+The penalty is charged on increases in the running maximum of capacity above the limit across consecutive constrained modeled years, so persistent excess capacity is not charged again in later years.
+The `cap_above_limit` output and its map show this running maximum, not the current-year excess; if the queue limit increases and the excess falls, the previously penalized amount is retained and only excess beyond that amount incurs another penalty.
+The penalty is a modeling penalty rather than a system cost: it is reported separately (`queue_penalty_cost`) and is not included in the reported system costs.
+Note that ReEDS already represents interconnection costs for new capacity through spur-line and network-reinforcement costs for wind and solar and the intra-zone network reinforcement cost (`GSw_TransIntraCost`) for all technologies, so the queue penalty should be interpreted as an additional premium for capacity deployed ahead of the queue rather than as the interconnection cost itself.
 
 
 ### Regional Parameter Variations and Adjustments
@@ -2867,7 +2894,7 @@ The emission output files will include both upstream and process emissions regar
 - If setting `GSw_AnnualCap = 0` (model default): There are no emission caps for both CO<sub>2 and CO<sub>2</sub>e.
 - If setting `GSw_AnnualCap = 1`: Only CO<sub>2</sub> emission is capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv` (can be both upstream + process or just process depending on `GSw_Upstream` setting).
 - If setting `GSw_AnnualCap = 2`: CO<sub>2</sub>e emission is capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv` (can be both upstream + process or just combustion depending on `GSw_Upstream` setting).
-- If setting `GSw_AnnualCap = 3`: H<sub>2</sub> leakage from H<sub>2</sub> production, by SMR, SMR-CC and electrolyzer as well as electricity production from H<sub>2</sub> combustion plants and fuel cells, is also included in CO<sub>2</sub>e emissions, which are capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv`.
+  - If `GSw_GWPH2 = 1`, H<sub>2</sub> leakage from H<sub>2</sub> production, by SMR, SMR-CC and electrolyzer as well as electricity production from H<sub>2</sub> combustion plants and fuel cells, is also included in CO<sub>2</sub>e emissions, which are capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv`.
 ```
 
 ### SO<sub>2</sub> and NO<sub>x</sub>
@@ -2891,15 +2918,6 @@ This section primarily focuses on existing policies, but additional frameworks t
 
 
 ### Federal and State Emission Standards
-
-#### Clean Air Act
-ReEDS represents EPA's greenhouse gas emissions standards for power plants under Section 111 of the Clean Air Act {cite}`epaNewSourcePerformance2024`.
-For existing coal plants, ReEDS models an emissions rate-based compliance mechanism, enforced at the state level.
-This mechanism is enforced in 2032 and beyond, and requires that the CO<sub>2</sub> emissions from the state's coal fleet must be no greater than what it would be if each coal unit captured 90% of its CO<sub>2</sub> stack emissions.
-This enables some unabated coal plants to remain online after 2032 if that state also has coal-CCS plants with higher capture rates that stay online and generate, because those plants would emit less than their own allowance.
-Also starting in 2032, new gas plants must either retrofit with CCS or operate below a 40% capacity factor.
-Existing gas plants fall outside the scope of this rule.
-
 
 #### Cross-State Air Pollution Rule
 
@@ -3157,7 +3175,7 @@ For example, when evaluating whether to build a gas-CC unit 5 years before the s
 
 ### Storage Mandates
 
-Ten state storage mandates are represented in ReEDS and are summarized in {numref}`energy-storage-mandates`.
+Eleven state storage mandates are represented in ReEDS and are summarized in {numref}`energy-storage-mandates`.
 The mandates are required to be met with battery storage, and any duration of storage qualifies.
 
 ```{table} Energy storage mandates, with required capacity listed in MW.
@@ -3167,7 +3185,7 @@ The mandates are required to be met with battery storage, and any duration of st
 |----|:--:|:--:|:--:|
 | CA | 1,325 | 2,325 | 2,325 |
 | IL |   | 1,038 | 3,000 |
-| MA | 50 | 50 | 50 |
+| MA | 50 | 3,500 | 3,500 |
 | MD |   | 2,102 | 3,000 |
 | MI |   | 2,500 | 2,500 |
 | NJ | 600 | 2,000 | 2,000 |
@@ -3175,10 +3193,10 @@ The mandates are required to be met with battery storage, and any duration of st
 | NY | 500 | 3,000 | 3,000 |
 | OR | 2.5 | 2.5 | 2.5 |
 | RI |   | 195 | 195 |
-| VA | 42.7 | 1,350 | 3,100 |
+| VA | 42.7 | 4,260 | 16,780 |
 ```
 
-Note: The required capacity in Illinois increases to 3,000 MW in 2031. 
+Note: The required capacity in Illinois increases to 3,000 MW in 2031.
 
 ### Nuclear Power Plant Policies
 
@@ -3218,6 +3236,18 @@ Users can restrict negative emissions technologies to offset emissions only from
 - **Alternative ITC and PTC Schedules:** In addition to the ITC and PTC schedules described in the [Federal and State Tax Incentives](#federal-and-state-emission-standards) section, the ITC and PTC can be modified to apply for any number of years and to any technology.
 
 - **Alternative Financing Measures:** Policy-related financing impacts such as MACRS or the under-construction provisions for the ITC and PTC can be modified as specified by the user.
+
+- **Clean Air Act, Section 111:**
+ReEDS can represent EPA's greenhouse gas emissions standards for power plants under Section 111 of the Clean Air Act {cite}`epaNewSourcePerformance2024`.
+For existing coal plants, ReEDS models an emissions rate-based compliance mechanism, enforced at the state level.
+This mechanism is enforced in 2032 and beyond, and requires that the CO<sub>2</sub> emissions from the state's coal fleet must be no greater than what it would be if each coal unit captured 90% of its CO<sub>2</sub> stack emissions.
+This enables some unabated coal plants to remain online after 2032 if that state also has coal-CCS plants with higher capture rates that stay online and generate, because those plants would emit less than their own allowance.
+Also starting in 2032, new gas plants must either retrofit with CCS or operate below a 40% capacity factor.
+Existing gas plants fall outside the scope of this rule.
+
+```{admonition} Clean Air Act settings
+The Section 111 standards are turned off by default but can be turned on in `cases.csv` by setting `GSw_Clean_Air_Act` to 1.
+```
 
 
 ## Capital Financing, System Costs, and Economic Metrics
@@ -3791,8 +3821,8 @@ $$\text{PresentValueDepr} = \sum_t{\frac{1}{\left(1 + d_n\right)^t} \cdot f_t^\t
 $$\text{PresentValueDepr} \left(1 - \frac{\text{ITC}_\text{eff}}{2} \right)$$
 
 **Investment Tax Credit:** The value of the ITC is reduced by the fractional cost of monetizing it ($m_\text{ITC}$).
-The effective investment tax credit value (${ITC}_{eff}$) reduces the tax burden of the investments.
-It includes the domestic content bonus ($\text{ITC}_\text{DC}$) and the energy community bonus ($\text{ITC}_\text{EC}$), the latter of which is scaled by the share of a region that belongs to energy communities ($s_r$):
+The effective investment tax credit value ($\text{ITC}_\text{eff}$) reduces the tax burden of the investments.
+It includes the domestic content bonus ($\text{ITC}_\text{DC}$) and the energy community bonus ($\text{ITC}_\text{EC}$), the latter of which is scaled by the share of counties within a region that belongs to energy communities ($s_r$):
 
 $$\text{ITC}_\text{eff} = \left(\text{ITC} + \text{ITC}_\text{DC} + \text{ITC}_\text{EC} \cdot s_r\right) \cdot \left(1 - m_\text{ITC}\right)$$
 
