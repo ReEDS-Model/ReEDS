@@ -1,4 +1,4 @@
-,Default Value,USA_st_DRShed,shed_miso_5pctDRgrowth_1$permw_1pctcostdecline,shed_miso_5pctDRgrowth_10$permw_1pctcostdecline,shed_miso_5pctDRgrowth_100$permw_1pctcostdecline,shed_miso_5pctDRgrowth_1000$permw_1pctcostdecline,shed_miso_5pctDRgrowth_10000$permw_1pctcostdecline
+,Default Value,USA_st_DRShed,shed_miso_5pctDRgrowth_1permw_1pctcostdecline,shed_miso_5pctDRgrowth_10$permw_1pctcostdecline,shed_miso_5pctDRgrowth_100$permw_1pctcostdecline,shed_miso_5pctDRgrowth_1000$permw_1pctcostdecline,shed_miso_5pctDRgrowth_10000$permw_1pctcostdecline
 ignore,1,1,0,1,1,1,1
 endyear,,2040,2040,2040,2040,2040,2040
 yearset,2010_2015_2020..2050..3,2010_2015_2020..2050..5,2010_2015_2020..2050..5,2010_2015_2020..2050..5,2010_2015_2020..2050..5,2010_2015_2020..2050..5,2010_2015_2020..2050..5
@@ -20,4 +20,4 @@ GSw_DRShed,,1,1,1,1,1,1
 GSw_DRShape,,,,,,,
 GSw_DRShift,,,,,,,
 GSw_PRM_StressIterateMax,,,,,,,
-dr_shedscen,,,shed_miso_5pctDRgrowth_1$permw_1pctcostdecline,shed_miso_5pctDRgrowth_10$permw_1pctcostdecline,shed_miso_5pctDRgrowth_100$permw_1pctcostdecline,shed_miso_5pctDRgrowth_1000$permw_1pctcostdecline,shed_miso_5pctDRgrowth_10000$permw_1pctcostdecline
+dr_shedscen,,,shed_miso_5pctDRgrowth_1permw_1pctcostdecline,shed_miso_5pctDRgrowth_10$permw_1pctcostdecline,shed_miso_5pctDRgrowth_100$permw_1pctcostdecline,shed_miso_5pctDRgrowth_1000$permw_1pctcostdecline,shed_miso_5pctDRgrowth_10000$permw_1pctcostdecline
