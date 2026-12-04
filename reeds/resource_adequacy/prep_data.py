@@ -200,7 +200,7 @@ def main(t, casedir, iteration=0):
 
     #%%### Nameplate capacity
     cap_ivr_realvint = (
-        gdxreeds['cap_ivrt'].loc[gdxreeds['cap_ivrt'].t==t].drop('t', axis=1)
+        gdxreeds['cap_icvrt'].loc[gdxreeds['cap_icvrt'].t==t].drop('t', axis=1)
         .groupby(['i','c','v','r'], as_index=False).Value.sum()
     )
     ### Reset the vintages of all storage units to 'new1' to reduce model size
