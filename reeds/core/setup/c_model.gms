@@ -1779,8 +1779,8 @@ eq_reserve_margin(s,r,ccseason,t)
 *used in rolling window and full intertemporal solve (otherwise cc_int = 0)
     + sum{(i,c,v)$[(vre(i) or storage(i))$valcap_class(i,c,v,r,t)$(not forced_retire(i,r,t))],
           cc_int(i,c,v,r,ccseason,t)
-          * (CAP_CLASS(i,c,v,r,t)$cf_tech(i)
-             + CAP(i,v,r,t)$(not cf_tech(i)))
+          * (CAP_CLASS(i,c,v,r,t)$class_cap(i)
+             + CAP(i,v,r,t)$(not class_cap(i)))
          }
 
 *[plus] excess capacity credit
