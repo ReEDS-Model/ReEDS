@@ -33,7 +33,6 @@ def get_historical_units(inputs_case):
     tech_name_map = {
         'csp-ns': 'csp1',
         'dupv': 'upv',
-        'geohydro_allkm': 'geohydro_allkm_1',
         'hyded': 'hydnd',
         'hydend': 'hydnd',
         'pvb': 'upv',

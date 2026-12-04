@@ -688,19 +688,21 @@ def main(inputs_case):
     rsc_wsc = create_rsc_wsc(gdb_use, TECH=TECH, startyear=startyear)
 
     # Create geoexist.csv and copy to inputs_case
+    # All existing geothermal is assigned to geohydro_allkm class 1
+    geoexist_i = reeds.techs.get_tech_class_name('geohydro_allkm', '1', collapsed)
     geoexist = gdb_use.loc[(gdb_use['tech'].isin(['geohydro_allkm','egs_allkm'])) &
                        (gdb_use['StartYear'] < startyear) &
                        (gdb_use['RetireYear'] > startyear)
                        ].copy()
-    geoexist['i'] = 'geohydro_allkm_1'
+    geoexist['i'] = geoexist_i
     geoexist['c'] = '1'
     onlineyear_units.append(geoexist[ONLINEYEAR_COLUMNS])
-    geoexist = (geoexist[['tech','r','summer_power_capacity_MW']]
+    geoexist = (geoexist[['tech','c','r','summer_power_capacity_MW']]
                 .rename(columns={'tech':'i','summer_power_capacity_MW':'MW'})
                 )
-    geoexist = geoexist.groupby(['i','r']).sum().reset_index()
-    # Rename generic geothermal tech category to geohydro_allkm_1
-    geoexist['i'] = 'geohydro_allkm_1'
+    geoexist = geoexist.groupby(['i','c','r']).sum().reset_index()
+    # Rename generic geothermal tech category to its class-1 technology name
+    geoexist['i'] = geoexist_i
 
     #%%###################################
     #    -- RSC Exogenous Capacity --    #

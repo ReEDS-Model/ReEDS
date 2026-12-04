@@ -552,7 +552,9 @@ def main(
             spurout_list.append(
                 geo[s]
                 .reset_index()
-                .assign(i=f"{s}_allkm_" + geo[s].reset_index()["class"].astype(str))
+                .assign(i=reeds.techs.get_tech_class_name(
+                    pd.Series(f"{s}_allkm", index=geo[s].reset_index().index),
+                    geo[s].reset_index()["class"], collapsed))
                 .assign(c=geo[s].reset_index()["class"].astype(str))
                 .assign(rscbin="bin" + geo[s].reset_index()["bin"].astype(str))
                 .rename(columns={"region": "r"})
@@ -1007,7 +1009,7 @@ def main(
             geohydro_rsc.loc[geohydro_rsc.sc_cat == "cost", "value"] *= deflate[
                 "geo_rsc_{}".format(geohydrosupplycurve)
             ]
-            geohydro_rsc["c"] = geohydro_rsc["*i"].str.rsplit("_", n=1).str[1]
+            geohydro_rsc["c"] = geohydro_rsc["c"].astype(str)
             geohydro_rsc["rscbin"] = "bin1"
             alloutm = pd.concat([alloutm, geohydro_rsc])
 
@@ -1021,7 +1023,7 @@ def main(
             egs_rsc.loc[egs_rsc.sc_cat == "cost", "value"] *= deflate[
                 "geo_rsc_{}".format(egssupplycurve)
             ]
-            egs_rsc["c"] = egs_rsc["*i"].str.rsplit("_", n=1).str[1]
+            egs_rsc["c"] = egs_rsc["c"].astype(str)
             egs_rsc["rscbin"] = "bin1"
             alloutm = pd.concat([alloutm, egs_rsc])
 
@@ -1036,7 +1038,7 @@ def main(
         egsnearfield_rsc.loc[egsnearfield_rsc.sc_cat == "cost", "value"] *= deflate[
             "geo_rsc_{}".format(egsnearfieldsupplycurve)
         ]
-        egsnearfield_rsc["c"] = egsnearfield_rsc["*i"].str.rsplit("_", n=1).str[1]
+        egsnearfield_rsc["c"] = egsnearfield_rsc["c"].astype(str)
         egsnearfield_rsc["rscbin"] = "bin1"
         alloutm = pd.concat([alloutm, egsnearfield_rsc])
 
@@ -1118,7 +1120,9 @@ def main(
     if use_geohydro_rev_sc:
         sitemap_geohydro = (
             geoin["geohydro"]
-            .assign(i="geohydro_allkm_" + geoin["geohydro"]["class"].astype(str))
+            .assign(i=reeds.techs.get_tech_class_name(
+                pd.Series("geohydro_allkm", index=geoin["geohydro"].index),
+                geoin["geohydro"]["class"], collapsed))
             .assign(c=geoin["geohydro"]["class"].astype(str))
             .assign(rscbin="bin" + geoin["geohydro"]["bin"].astype(str))
             .assign(x="i" + geoin["geohydro"]["sc_point_gid"].astype(str))
@@ -1135,7 +1139,8 @@ def main(
     if use_egs_rev_sc:
         sitemap_egs = (
             geoin["egs"]
-            .assign(i="egs_allkm_" + geoin["egs"]["class"].astype(str))
+            .assign(i=reeds.techs.get_tech_class_name(
+                pd.Series("egs_allkm", index=geoin["egs"].index), geoin["egs"]["class"], collapsed))
             .assign(c=geoin["egs"]["class"].astype(str))
             .assign(rscbin="bin" + geoin["egs"]["bin"].astype(str))
             .assign(x="i" + geoin["egs"]["sc_point_gid"].astype(str))

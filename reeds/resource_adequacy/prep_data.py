@@ -169,8 +169,7 @@ def main(t, casedir, iteration=0):
         ))
     else:
         ## Reduce to the resource family, stripping any class or configuration number;
-        ## e.g. "wind-ofs-fixed" -> "wind-ofs", "geohydro_allkm_5" -> "geohydro_allkm",
-        ## "csp2" -> "csp", "pvb1" -> "pvb"
+        ## e.g. "wind-ofs-fixed" -> "wind-ofs", "csp2" -> "csp", "pvb1" -> "pvb"
         techs_vre_simplify = dict(zip(
             techs_vre,
             [

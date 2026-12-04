@@ -39,9 +39,9 @@ biopower,45
 beccs_mod,45
 beccs_max,45
 geothermal,30
-egs_allkm_1*egs_allkm_10,30
-geohydro_allkm_1*geohydro_allkm_10,30
-egs_nearfield_1*egs_nearfield_10,30
+egs_allkm,30
+geohydro_allkm,30
+egs_nearfield,30
 Nuclear,80
 Nuclear-SMR,80
 hydro,300

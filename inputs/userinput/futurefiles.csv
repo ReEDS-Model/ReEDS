@@ -183,7 +183,6 @@ geo_retirements.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 geo_rsc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 geocapcostmult.csv,.csv,0,None,Unnamed: 0,None,1,0,constant,0,None,projection?,linear_5
 geoexist.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-geotech.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 growth_bin_size_mult.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 growth_limit_absolute.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 growth_penalty.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
@@ -233,7 +232,6 @@ i_coolingtech_watersource_link.csv,.csv,1,None,9999,None,9999,0,constant,None,No
 i_coolingtech_watersource_upgrades_link.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 i_coolingtech_watersource_upgrades.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 i_coolingtech_watersource.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-i_geotech.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 i_h2_ptc_gen.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 i_p.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 i_subtech.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
@@ -311,6 +309,7 @@ peakload_transreg.csv,.csv,0,None,t,transreg,0,0,linear_5,None,None,new,
 peakload.csv,.csv,0,None,wide,"level,region",1,0,linear_5,None,None,new,
 period_szn_user.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 pipeline_cost_mult.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
+plant_char_class.csv,.csv,0,None,t,"*i,c,variable",0,0,constant,None,None,new,
 plantcat.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 plantchar_battery.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
 plantchar_beccs.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
@@ -454,7 +453,6 @@ trancap_fut_cat.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 tranloss.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 trans_cost_cap_fin_mult_noITC.csv,.csv,1,None,*t,None,0,0,constant,None,None,handled in calc_financial_inputs.py,constant
 trans_cost_cap_fin_mult.csv,.csv,1,None,*t,None,0,0,constant,None,None,handled in calc_financial_inputs.py,constant
-trans_intra_cost_adder.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 trans_itc_fractions.csv,.csv,1,None,9999,None,9999,0,constant,None,None,constant or expire?,constant
 transmission_distance_cost_500kVac.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 transmission_distance_cost_500kVdc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,

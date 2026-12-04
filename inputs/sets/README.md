@@ -86,7 +86,6 @@
 
 - `gbin.csv`: set of growth bins
 
-- `geotech.csv`: set of geothermal technology categories
 
 - `h2_st.csv`: defines investments needed to store and transport H2
 
@@ -98,7 +97,6 @@
 
 - `i_c.csv`: map from technologies to their resource classes (`c.csv`); a technology listed with several classes (e.g., `wind-ons`) holds all of those classes under one name
 
-- `i_geotech.csv`: crosswalk between an individual geothermal technology and its category
 
 - `i_h2_ptc_gen.csv`: set of technologies which can produce energy for electrolyzers claiming the hydrogen production tax credit due to their low lifecycle carbon emissions
 

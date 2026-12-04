@@ -62,9 +62,9 @@ csp4,p
 dr_shed_1*dr_shed_2,p
 evmc_storage_1*evmc_storage_10,p
 evmc_shape_1*evmc_shape_10,p
-egs_allkm_1*egs_allkm_10,p
-geohydro_allkm_1*geohydro_allkm_10,p
-egs_nearfield_1*egs_nearfield_10,p
+egs_allkm,p
+geohydro_allkm,p
+egs_nearfield,p
 electrolyzer,p
 smr,p
 smr_ccs,p

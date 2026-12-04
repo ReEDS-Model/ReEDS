@@ -53,6 +53,13 @@ eq_ObjFn_inv(t)$tmodel(t)..
                        cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * INV(i,v,r,t)
                       }
 
+* --- capital cost difference of resource classes whose costs differ from cost_cap ---
+                  + sum{(i,c,v,r,rscbin)$[valinv_class(i,c,v,r,t)$classcost(i)$m_rscfeas(r,i,c,rscbin)
+                                          $cost_cap_class_frac_delta(i,c,t)],
+                       cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * cost_cap_class_frac_delta(i,c,t)
+                       * INV_RSC(i,c,v,r,rscbin,t)
+                      }
+
                   + sum{(i,v,r)$[valinv(i,v,r,t)$battery(i)],
                        cost_cap_fin_mult(i,r,t) * cost_cap_energy(i,t) * INV_ENERGY(i,v,r,t) 
                       }
@@ -187,6 +194,11 @@ eq_Objfn_op(s,t)$tmodel(t)..
               + sum{(i,v,r)$[valcap(i,v,r,t)],
                    cost_fom(i,v,r,t) * CAP(i,v,r,t) }
 
+* fixed O&M difference of resource classes whose costs differ from cost_fom
+              + sum{(i,c,v,r)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)
+                               $cost_fom_class_frac_delta(i,c,v)],
+                   cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * CAP_CLASS(i,c,v,r,t) }
+
               + sum{(i,v,r)$[valcap(i,v,r,t)$battery(i)],
                    cost_fom_energy(i,v,r,t) * CAP_ENERGY(i,v,r,t) }
 
@@ -229,6 +241,14 @@ eq_Objfn_op(s,t)$tmodel(t)..
                     - INV(i,v,r,t)$valinv(i,v,r,t)
                     - sum{c$valinv_class(i,c,v,r,t), INV_REFURB(i,c,v,r,t) }$[refurbtech(i)$Sw_Refurb]
                     - UPGRADES(i,v,r,t)$[upgrade(i)$Sw_Upgrades] )
+                   }
+
+              - sum{(i,c,v,r)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)$retiretech(i,v,r,t)$Sw_RetirePenalty
+                               $cost_fom_class_frac_delta(i,c,v)],
+                   cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * retire_penalty(t) *
+                   (CAP_CLASS(i,c,v,r,t)
+                    - sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC(i,c,v,r,rscbin,t) }$valinv_class(i,c,v,r,t)
+                    - INV_REFURB(i,c,v,r,t)$[valinv_class(i,c,v,r,t)$refurbtech(i)$Sw_Refurb] )
                    }
 
 * ---operating reserve costs---
