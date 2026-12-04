@@ -2187,8 +2187,10 @@ def animate_dispatch(
     os.makedirs(framepath, exist_ok=True)
 
     ###### Create the index
+    sw = reeds.io.get_switches(case)
+    wyear = int(sw.GSw_HourlyWeatherYears.split('_')[0])
     fulltimeindex = pd.date_range(
-        '2012-01-01', '2013-01-01',
+        f'{wyear}-01-01', f'{wyear+1}-01-01',
         inclusive='left', freq='h', tz='Etc/GMT+6',
     )[:8760]
     if chunklength == 4:
@@ -4051,7 +4053,7 @@ def plot_stressperiod_days(case, repcolor='k', sharey=False, figsize=(10,5)):
     ### Get shared parameters
     sw = reeds.io.get_switches(case)
     period_days = 5 if sw['GSw_HourlyType'] == 'wek' else 1
-    yplot = 2012
+    yplot = int(sw.GSw_HourlyWeatherYears.split('_')[0])
     timeindex = pd.date_range(
         f'{yplot}-01-01', f'{yplot+1}-01-01', freq='h', tz='Etc/GMT+6')[:8760]
     ### Get rep periods
@@ -5091,9 +5093,7 @@ def plot_seed_stressperiods(
     monthday2val = make_dayofyear_colormap(fmt=fmt)
 
     ### Recalculate peak load days since we dropped duplicates above
-    load_allyears = hourly_repperiods.get_load(
-        os.path.join(case, 'inputs_case'),
-        keep_weatheryears='all').loc[years]
+    load_allyears = hourly_repperiods.get_load(case).loc[years]
     timestamps = pd.read_csv(os.path.join(case, 'inputs_case', 'rep', 'timestamps.csv'))
     resource_adequacy_years = [int(y) for y in sw.resource_adequacy_years.split('_')]
     timestamps = timestamps.loc[timestamps.year.isin(resource_adequacy_years)].copy()
