@@ -128,34 +128,47 @@ def download_remote_files(only=None, force=False, access_token=None):
         cache = {}
     for filename, row in filemap.iterrows():
         url = row.url
-        rawpath = Path(row.rawpath)
-        ## Download it if necessary
-        md5 = _cached_md5sum(rawpath, cache) if rawpath.is_file() else ''
-        if (not rawpath.is_file()) or (md5 != row.md5) or force:
-            download(url, rawpath, access_token=access_token)
-            ## Make sure the downloaded file matches the expected checksum
-            cache.pop(str(rawpath), None)
-            md5 = _cached_md5sum(rawpath, cache)
-            if md5 != row.md5:
-                err = (
-                    f"{rawpath} has checksum {md5}, which does not match the expected "
-                    f"checksum of {row.md5}. Retry the download or check the contents "
-                    "of inputs/remote_files.csv."
-                )
-                raise ValueError(err)
+        ## For local files (record_id=0), rawpath and linkpath are the same
+        if str(row.record_id) == '0':
+            rawpath = Path(row.linkpath)
         else:
-            print(f'local version ok: {filename}')
-        ## Always update the link
+            rawpath = Path(row.rawpath)
+
+        ## Skip remote download for local files (record_id=0 indicates local/not from remote)
+        if str(row.record_id) != '0':
+            ## Download it if necessary
+            md5 = _cached_md5sum(rawpath, cache) if rawpath.is_file() else ''
+            if (not rawpath.is_file()) or (md5 != row.md5) or force:
+                download(url, rawpath, access_token=access_token)
+                ## Make sure the downloaded file matches the expected checksum
+                cache.pop(str(rawpath), None)
+                md5 = _cached_md5sum(rawpath, cache)
+                if md5 != row.md5:
+                    err = (
+                        f"{rawpath} has checksum {md5}, which does not match the expected "
+                        f"checksum of {row.md5}. Retry the download or check the contents "
+                        "of inputs/remote_files.csv."
+                    )
+                    raise ValueError(err)
+            else:
+                print(f'local version ok: {filename}')
+        else:
+            if rawpath.is_file():
+                print(f'local version ok: {filename}')
+            else:
+                print(f'warning: local file not found: {filename}')
+        ## Always update the link (skip for local files where rawpath==linkpath)
         linkpath = Path(row.linkpath)
-        linkpath.unlink(missing_ok=True)
-        try:
-            linkpath.symlink_to(rawpath)
-        except OSError:
-            ## On Windows systems, admin privileges are required to create symlinks,
-            ## so we fall back to a hardlink if the user isn't able to create a symlink.
-            ## Symlinks are otherwise used by default since they cause less confusion
-            ## when estimating file/folder sizes.
-            linkpath.hardlink_to(rawpath)
+        if str(row.record_id) != '0':
+            linkpath.unlink(missing_ok=True)
+            try:
+                linkpath.symlink_to(rawpath)
+            except OSError:
+                ## On Windows systems, admin privileges are required to create symlinks,
+                ## so we fall back to a hardlink if the user isn't able to create a symlink.
+                ## Symlinks are otherwise used by default since they cause less confusion
+                ## when estimating file/folder sizes.
+                linkpath.hardlink_to(rawpath)
     ## Save the updated checksum cache for the next run. Write to a temp file and
     ## fsync/replace atomically so an interrupted process can't leave a truncated,
     ## unparseable cache file behind.
