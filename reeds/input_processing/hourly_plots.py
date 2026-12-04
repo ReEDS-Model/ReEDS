@@ -278,10 +278,13 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
     collapsed = reeds.techs.get_collapsed_techs(inputs_case)
 
     for tech in techs:
-        ### Get supply curve
-        dfsc = pd.read_csv(
-            os.path.join(inputs_case, f'supplycurve_{tech}.csv')
-        ).rename(columns={'region':'r'})
+        ### Get supply curve; skip techs that are switched off or have no sites in the region
+        scpath = Path(inputs_case, f'supplycurve_{tech}.csv')
+        if not scpath.is_file():
+            continue
+        dfsc = pd.read_csv(scpath).rename(columns={'region':'r'})
+        if dfsc.empty:
+            continue
         dfsc['i'] = reeds.techs.get_tech_class_name(
             pd.Series(tech, index=dfsc.index), dfsc['class'], collapsed)
         ### Add geographic and CF information

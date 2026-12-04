@@ -2655,7 +2655,7 @@ eq_REC_Generation(s,RPSCat,i,st,t)$[stfeas(st)$(not tfirst(t))$tmodel(t)
     + sum{(v,r,h)$[valgen(i,v,r,t)$r_st(r,st)$h_rep(h)],
           RPSTechMult(RPSCat,i,st) * hours(h)
           * (GEN(s,i,v,r,h,t) 
-          - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC] 
+          - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)]
           - (STORAGE_IN_GRID(s,i,v,r,h,t) * storage_eff_pvb_g(i,t))$[storage_hybrid(i)$(not csp(i))$Sw_HybridPlant] )
          }
 
@@ -2819,7 +2819,7 @@ eq_REC_launder(s,RPSCat,st,t)$[RecStates(RPSCat,st,t)$(not tfirst(t))$(yeart(t)>
 
 *in-state REC generation
     + sum{(i,v,r,h)$[valgen(i,v,r,t)$RecTech(RPSCat,i,st,t)$r_st(r,st)$h_rep(h)],
-          hours(h) * (GEN(s,i,v,r,h,t) - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC])
+          hours(h) * (GEN(s,i,v,r,h,t) - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)])
          }
 
 *minus ACP_PURCHASES with a 10x multiplier (the multiplier discourages the model from
@@ -2936,7 +2936,7 @@ eq_gasused(s,cendiv,h,t)$[tmodel(t)$(not tfinito_all(t))$((Sw_GasCurve=0) or (Sw
 * gas from each bin needs to less than its capacity
 eq_gasbinlimit(s,cendiv,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=0)]..
 
-    gaslimit(cendiv,gb,t)
+    gaslimit(s,cendiv,gb,t)
 
     =g=
 
@@ -2947,7 +2947,7 @@ eq_gasbinlimit(s,cendiv,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=0)]..
 
 eq_gasbinlimit_nat(s,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=3)]..
 
-   gaslimit_nat(gb,t)
+   gaslimit_nat(s,gb,t)
 
    =g=
 
@@ -2986,7 +2986,7 @@ eq_gasaccounting_national(s,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=1)].
 
 eq_gasbinlimit_regional(s,fuelbin,cendiv,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=1)]..
 
-    Gasbinwidth_regional(fuelbin,cendiv,t)
+    gasbinwidth_regional(s,fuelbin,cendiv,t)
 
     =g=
 
@@ -2997,7 +2997,7 @@ eq_gasbinlimit_regional(s,fuelbin,cendiv,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_
 
 eq_gasbinlimit_national(s,fuelbin,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=1)]..
 
-    Gasbinwidth_national(fuelbin,t)
+    gasbinwidth_national(s,fuelbin,t)
 
     =g=
 
