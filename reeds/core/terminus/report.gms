@@ -182,11 +182,11 @@ parameter
 
 inv_cap_class_diff(i,v,r,t)$[classcost(i)$valinv(i,v,r,t)] =
     sum{(c,rscbin)$[valinv_class(i,c,v,r,t)$m_rscfeas(r,i,c,rscbin)],
-        cost_cap(i,t) * (cost_cap_class_mult(i,c,t) - 1) * INV_RSC.l(i,c,v,r,rscbin,t) } ;
+        cost_cap(i,t) * cost_cap_class_frac_delta(i,c,t) * INV_RSC.l(i,c,v,r,rscbin,t) } ;
 
 inv_fom_class_diff(i,v,r,t)$[classcost(i)$valinv(i,v,r,t)] =
     sum{(c,rscbin)$[valinv_class(i,c,v,r,t)$m_rscfeas(r,i,c,rscbin)],
-        cost_fom(i,v,r,t) * (cost_fom_class_mult(i,c,v) - 1) * INV_RSC.l(i,c,v,r,rscbin,t) } ;
+        cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * INV_RSC.l(i,c,v,r,rscbin,t) } ;
 
 *=========================
 * LCOE
@@ -226,14 +226,14 @@ lcoe(i,c,v,r,t,rscbin)$[i_c(i,c)$valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscf
     (crf(t)
      * (cost_cap_fin_mult(i,r,t) * cost_cap(i,t)
 * Capital cost difference of resource classes whose costs differ from the reference class
-        + (cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * (cost_cap_class_mult(i,c,t) - 1))$classcost(i)
+        + (cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * cost_cap_class_frac_delta(i,c,t))$classcost(i)
 * Spur-line costs embedded in supply curve for techs without explicitly-modeled spurlines
         + m_rsc_dat(r,i,c,rscbin,"cost")$[newv(v)$(not spur_techs(i))]
 * Spur-line costs assuming 1:1 ratio between gen cap and spur cap (i.e. no overbuilding)
         + sum{x$[xfeas(x)$x_r(x,r)$spur_techs(i)], spurline_cost(x) * Sw_SpurCostMult}
      )
      + cost_fom(i,v,r,t)
-     + (cost_fom(i,v,r,t) * (cost_fom_class_mult(i,c,v) - 1))$[classcost(i)$newv(v)]
+     + (cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v))$[classcost(i)$newv(v)]
     ) / gen_rsc(i,c,v,r,t)
 *plus VOM costs
     + cost_vom(i,v,r,t)
@@ -258,13 +258,13 @@ lcoe_nopol(i,c,v,r,t,rscbin)$[i_c(i,c)$valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$
     (crf(t)
      * (cost_cap_fin_mult_noITC(i,r,t) * cost_cap(i,t)
 * Capital cost difference of resource classes whose costs differ from the reference class
-        + (cost_cap_fin_mult_noITC(i,r,t) * cost_cap(i,t) * (cost_cap_class_mult(i,c,t) - 1))$classcost(i)
+        + (cost_cap_fin_mult_noITC(i,r,t) * cost_cap(i,t) * cost_cap_class_frac_delta(i,c,t))$classcost(i)
 * Spur-line costs embedded in supply curve for techs without explicitly-modeled spurlines
         + m_rsc_dat(r,i,c,rscbin,"cost")$newv(v)$(not spur_techs(i)))
 * Spur-line costs assuming 1:1 ratio between gen cap and spur cap (i.e. no overbuilding)
         + sum{x$[xfeas(x)$x_r(x,r)$spur_techs(i)], spurline_cost(x) * Sw_SpurCostMult}
      + cost_fom(i,v,r,t)
-     + (cost_fom(i,v,r,t) * (cost_fom_class_mult(i,c,v) - 1))$[classcost(i)$newv(v)]
+     + (cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v))$[classcost(i)$newv(v)]
     ) / gen_rsc(i,c,v,r,t)
 *plus VOM costs
     + cost_vom(i,v,r,t)
@@ -276,13 +276,13 @@ lcoe_fullpol(i,c,v,r,t,rscbin)$[i_c(i,c)$valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i
     (crf(t)
      * (cost_cap_fin_mult(i,r,t) * cost_cap(i,t)
 * Capital cost difference of resource classes whose costs differ from the reference class
-        + (cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * (cost_cap_class_mult(i,c,t) - 1))$classcost(i)
+        + (cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * cost_cap_class_frac_delta(i,c,t))$classcost(i)
 * Spur-line costs embedded in supply curve for techs without explicitly-modeled spurlines
         + m_rsc_dat(r,i,c,rscbin,"cost")$newv(v)$(not spur_techs(i)))
 * Spur-line costs assuming 1:1 ratio between gen cap and spur cap (i.e. no overbuilding)
         + sum{x$[xfeas(x)$x_r(x,r)$spur_techs(i)], spurline_cost(x) * Sw_SpurCostMult}
      + cost_fom(i,v,r,t)
-     + (cost_fom(i,v,r,t) * (cost_fom_class_mult(i,c,v) - 1))$[classcost(i)$newv(v)])
+     + (cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v))$[classcost(i)$newv(v)])
     / gen_rsc(i,c,v,r,t)
 *plus VOM costs
     + cost_vom(i,v,r,t)
@@ -1369,7 +1369,7 @@ capex_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)] =
                       + UPGRADES.l(i,v,r,t) * (cost_upgrade(i,v,r,t) * cost_cap_fin_mult_no_credits(i,r,t))$[upgrade(i)$Sw_Upgrades]
 * Capital cost difference of resource classes whose costs differ from the reference class
                       + (sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC.l(i,c,v,r,rscbin,t) }
-                         * cost_cap_fin_mult_no_credits(i,r,t) * cost_cap(i,t) * (cost_cap_class_mult(i,c,t) - 1))$classcost(i) ;
+                         * cost_cap_fin_mult_no_credits(i,r,t) * cost_cap(i,t) * cost_cap_class_frac_delta(i,c,t))$classcost(i) ;
 
 *=========================
 * Tech|BA-Level SYSTEM COST: Capital
@@ -1508,7 +1508,7 @@ systemcost_techba(s,"op_fom_costs",i,r,t)$tmodel_new(t)  =
                    cost_fom(i,v,r,t) * sum{c$i_c(i,c), cap_ivrt(i,c,v,r,t) } * ilr(i) }
 *plus fixed O&M difference of resource classes whose costs differ from the reference class
               + sum{(c,v)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)],
-                   cost_fom(i,v,r,t) * (cost_fom_class_mult(i,c,v) - 1) * cap_ivrt(i,c,v,r,t) * ilr(i) }
+                   cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * cap_ivrt(i,c,v,r,t) * ilr(i) }
 *for technologies with only one newv that are not allowed to retire,
 *use the investments rather than the capacity to calculate FOM costs
               + sum{(v,tt)$[inv_cond(i,v,r,t,tt)$one_newv(i)$(not retiretech(i,v,r,tt))],
@@ -1867,7 +1867,7 @@ error_check('z') = (
             cost_fom(i,v,r,t) * retire_penalty(t)
             * (CAP.l(i,v,r,t) - INV.l(i,v,r,t) - sum{c$i_c(i,c), INV_REFURB.l(i,c,v,r,t) }$[refurbtech(i)$Sw_Refurb] - UPGRADES.l(i,v,r,t)$[upgrade(i)$Sw_Upgrades]) }
         - pvf_onm(t) * sum{(i,c,v,r)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)$retiretech(i,v,r,t)$Sw_RetirePenalty],
-            cost_fom(i,v,r,t) * (cost_fom_class_mult(i,c,v) - 1) * retire_penalty(t)
+            cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * retire_penalty(t)
             * (CAP_CLASS.l(i,c,v,r,t)
                - sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC.l(i,c,v,r,rscbin,t) }$valinv_class(i,c,v,r,t)
                - INV_REFURB.l(i,c,v,r,t)$[valinv_class(i,c,v,r,t)$refurbtech(i)$Sw_Refurb]) }
@@ -1883,7 +1883,7 @@ error_check('z') = (
         + pvf_onm(t) * sum{(i,v,r)$[valcap(i,v,r,t)$((not one_newv(i)) or retiretech(i,v,r,t))],
             cost_fom(i,v,r,t) * (CAP.l(i,v,r,t) - sum{c$i_c(i,c), cap_ivrt(i,c,v,r,t) } * ilr(i)) }
         + pvf_onm(t) * sum{(i,c,v,r)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)],
-            cost_fom(i,v,r,t) * (cost_fom_class_mult(i,c,v) - 1)
+            cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v)
             * (CAP_CLASS.l(i,c,v,r,t) - cap_ivrt(i,c,v,r,t) * ilr(i)) }
 * Account for difference in fixed O&M between model (CAP.l(i,v,r,t))
 * and outputs (based on INV.l) for techs with more only one newv that cannot retire

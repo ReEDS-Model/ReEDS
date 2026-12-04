@@ -3021,7 +3021,7 @@ $offdelim
 $onlisting
 / ;
 
-* plant_char0 holds the reference (lowest cost) class, and plant_char_class holds every class
+* plant_char0 holds the reference (lowest-numbered) class, and plant_char_class holds every class
 $onempty
 parameter plant_char_class(i,c,allt,plantcat) "--units vary-- plant characteristics by resource class"
 /
@@ -3671,17 +3671,20 @@ set classcost(i) "technologies whose capital or fixed O&M costs differ across th
 classcost(i)$[sum{(c,allt,plantcat), plant_char_class(i,c,allt,plantcat) }$(not ban(i))] = yes ;
 
 parameter
-  cost_cap_class_mult(i,c,t) "--fraction-- capital cost of resource class c relative to cost_cap"
-  cost_fom_class_mult(i,c,v) "--fraction-- fixed O&M cost of resource class c relative to cost_fom, new vintages only"
+  cost_cap_class_frac_delta(i,c,t) "--fraction-- fractional change in capital cost of resource class c compared to cost_cap"
+  cost_fom_class_frac_delta(i,c,v) "--fraction-- fractional change in fixed O&M cost of resource class c compared to cost_fom, new vintages only"
 ;
 
-cost_cap_class_mult(i,c,t)$[classcost(i)$i_c(i,c)$plant_char0(i,t,"capcost")] =
-  plant_char_class(i,c,t,"capcost") / plant_char0(i,t,"capcost") ;
+cost_cap_class_frac_delta(i,c,t)$[classcost(i)$i_c(i,c)$plant_char0(i,t,"capcost")
+                                  $plant_char_class(i,c,t,"capcost")] =
+  plant_char_class(i,c,t,"capcost") / plant_char0(i,t,"capcost") - 1 ;
 
 * averaged over each vintage's years, as cost_fom is
-cost_fom_class_mult(i,c,newv)$[classcost(i)$i_c(i,c)$sum{t$ivt(i,newv,t), plant_char(i,newv,t,"fom") }] =
+cost_fom_class_frac_delta(i,c,newv)$[classcost(i)$i_c(i,c)$sum{t$ivt(i,newv,t), plant_char(i,newv,t,"fom") }
+                                     $sum{t$ivt(i,newv,t), plant_char_class(i,c,t,"fom") }] =
   sum{t$ivt(i,newv,t), plant_char_class(i,c,t,"fom") }
-  / sum{t$ivt(i,newv,t), plant_char(i,newv,t,"fom") } ;
+  / sum{t$ivt(i,newv,t), plant_char(i,newv,t,"fom") }
+  - 1 ;
 
 *====================
 * --- Heat Rates ---

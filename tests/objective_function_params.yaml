@@ -56,10 +56,13 @@ cost_cap:
   - hydro
   - psh
   - dr_shed
-cost_cap_class_mult:
+cost_cap_class_frac_delta:
   indexsets:
   - valinv_class
   - classcost
+  skip:
+    c:
+    - '1'
 cost_cap_fin_mult:
   indexsets:
   - valinv
@@ -160,11 +163,14 @@ cost_fom:
   excludesets:
   - canada
   - distpv
-cost_fom_class_mult:
+cost_fom_class_frac_delta:
   indexsets:
   - valcap_class
   - classcost
   - newv
+  skip:
+    c:
+    - '1'
 transmission_line_fom:
   indexsets:
   - routes
