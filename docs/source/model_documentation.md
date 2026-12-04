@@ -1421,13 +1421,13 @@ The number of bins formed is then equal to the smaller of the maximum bin number
 For each bin, the assigned heat rate is equal to the capacity-weighted average of the heat rates for the units inside the bin.
 
 Combined heat and power (CHP) units are identified separately in the unit database to allow them to be given specific treatment.
-CHP plants are not allowed to be retired endogenously because the model is not explicitly representing the value they receive by providing heat in addition to the electricity.
+By default, CHP plants are not allowed to be retired endogenously because the model is not explicitly representing the value they receive by providing heat in addition to the electricity.
 Additionally, CHP plants have a minimum annual capacity factor of 40%, which is used to approximate CHP operations as reported by EIA-923 from 2019-2025.
 CHP-specific treatment only applies to CHP plants that are online before the model start year.
 CHP plants coming online after the start year are treated as non-CHP plants.
 
 ```{admonition} Combined heat and power switches
-To disable the requirement that CHP plants cannot retire, turn off `GSw_CHPNoRetire`.
+To adjust the endogenous retirement eligibility of CHP plants, set `GSw_RetireYearCHP` to the first year you want to allow endogenous CHP retirements to occur.
 The minimum annual capacity factor for CHP plants is controlled by `GSw_MinCFCHP`.
 The fixed minimum generation level for CHP plants is controlled by `GSw_MingenCHP`.
 When any of these switches is active, CHP units are binned separately from non-CHP units, with vintage names of `init-chp-1`, `init-chp-2`, etc.
