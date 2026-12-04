@@ -189,6 +189,7 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
  eq_capacity_limit_nd(s,i,v,r,allh,t)            "--MW-- generation limited to available capacity for non-dispatchable resources"
  eq_dhyd_dispatch(s,i,v,r,allszn,t)              "--MWh-- dispatchable hydro seasonal energy constraint (when not allowing seasonal enregy shifting)"
  eq_min_cf(s,i,r,t)                              "--MWh-- minimum capacity factor constraint for each generator fleet, applied to (i,r)"
+ eq_min_cf_chp(s,i,v,r,t)                        "--MWh-- minimum annual capacity factor constraint for each existing combined heat and power (CHP) class"
  eq_max_daily_cf(s,i,r,allszn,t)                 "--MWh-- maximum daily capacity factor constraint for any technology with maxdailycf(i,t) specified"
  eq_mingen_fixed(s,i,v,r,allh,t)                 "--MW-- Generation in each timeslice must be greater than mingen_fixed_ivr * available capacity"
  eq_mingen_lb(s,r,allh,allszn,t)                 "--MW-- lower bound on minimum generation level"
@@ -1328,6 +1329,19 @@ eq_min_cf(s,i,r,t)$[minCF(i,t)$tmodel(t)$valgen_irt(i,r,t)$Sw_MinCF]..
     =g=
 
     sum{v$valgen(i,v,r,t), CAP(i,v,r,t) } * sum{h$h_rep(h), hours(h) } * minCF(i,t)
+;
+
+* ---------------------------------------------------------------------------
+
+*requirement for each existing CHP class to have a minimum annual capacity factor
+eq_min_cf_chp(s,i,v,r,t)$[chp_ivr(i,v,r)$valgen(i,v,r,t)$tmodel(t)
+                         $(Sw_MinCFCHP > 0)$(yeart(t)>=Sw_StartMarkets)]..
+
+    sum{h$h_rep(h), hours(h) * GEN(s,i,v,r,h,t) }
+
+    =g=
+
+    Sw_MinCFCHP * sum{h$h_rep(h), hours(h) } * CAP(i,v,r,t)
 ;
 
 * Maximum allowed daily capacity factor
