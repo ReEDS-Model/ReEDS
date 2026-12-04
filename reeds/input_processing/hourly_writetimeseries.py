@@ -304,6 +304,16 @@ def get_daily_gasprice_multipliers(
 
     return dfout
 
+def get_finito_ng_month_multiplier(inputs_case, hmap_allyrs, hours):
+    """Monthly NG demand multiplier (12 * monthly share) of each hour, from the hour's own date"""
+    shares = pd.read_csv(
+        Path(inputs_case).parent / 'finito' / 'inputs' / 'ng_demand_monthly_shares.csv')
+    month = hmap_allyrs.set_index('actual_h').timestamp.dt.month
+    dfout = pd.DataFrame({'h': list(hours)})
+    dfout['month'] = dfout.h.map(month)
+    dfout = dfout.merge(shares, on='month')
+    dfout['multiplier'] = 12 * dfout.share
+    return dfout[['aeo_sector', 'h', 'multiplier']].sort_values(['aeo_sector', 'h'])
 
 def get_yearly_flexibility(
     sw,
@@ -468,6 +478,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
     # Ensure the GSw_CSP_Types is a list, as hourly_writetimeseries is called in F_stress_periods.py as well
     if not isinstance(sw['GSw_CSP_Types'],list):
         sw['GSw_CSP_Types'] = [int(i) for i in sw['GSw_CSP_Types'].split('_')]
+    ng_seasonality = int(sw.get('GSw_FINITO_Link', 0)) and int(sw.get('GSw_NGDemandSeasonality', 0))
     ## Make outputs path
     outpath = os.path.join(inputs_case, periodtype)
     os.makedirs(outpath, exist_ok=True)
@@ -549,6 +560,8 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             'daily_gasprice_multipliers_r': ['*r','h','multiplier'],
             'daily_gasprice_multipliers_cendiv': ['*cendiv','h','multiplier'],
         }
+        if ng_seasonality:
+            write['finito_ng_month_multiplier'] = ['*aeo_sector', 'h', 'multiplier']
         for f, columns in write.items():
             pd.DataFrame(columns=columns).to_csv(
                 os.path.join(outpath, f+'.csv'), index=False)
@@ -1623,6 +1636,13 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         ],
         "peak_h": [pd.DataFrame(columns=["*r", "h", "t", "MW"]), True, False],
     }
+
+    # monthly profile of the exogenous NG demand in FINITO
+    if ng_seasonality:
+        write['finito_ng_month_multiplier'] = [
+            get_finito_ng_month_multiplier(inputs_case, hmap_allyrs, write['numhours'][0].h),
+            False, False,
+        ]
 
     # Add climate inputs to write dictionary based on GSw_ClimateWater
     if int(sw.GSw_ClimateWater):
