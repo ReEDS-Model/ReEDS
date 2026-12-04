@@ -133,10 +133,11 @@ def check_compatibility(sw):
     if not (0 <= alpha < 1):
         raise ValueError(f"GSw_PRM_CVARalpha must be in [0, 1). Got {alpha}")
 
-    ### CHP minimum generation is a fraction of available capacity
-    mingen_chp = float(sw['GSw_MingenCHP'])
-    if not (0 <= mingen_chp <= 1):
-        raise ValueError(f"GSw_MingenCHP must be in [0, 1]. Got {mingen_chp}")
+    ### CHP minimum generation and minimum capacity factor are fractions
+    for switch in ['GSw_MingenCHP', 'GSw_MinCFCHP']:
+        value = float(sw[switch])
+        if not (0 <= value <= 1):
+            raise ValueError(f"{switch} must be in [0, 1]. Got {value}")
 
     ### GSw_PRM_UpdateMethod 1-3 (static or PRAS-informed PRM update) is computed from the
     ### NEUE-based shortfall, so it requires NEUE to be an active stress metric
