@@ -302,7 +302,7 @@ If the final regulations include a 4-hr year safe harbor (consistent with other 
   - Qualifying clean technologies include: wind, solar PV, nuclear, gas with CCS, geothermal, hydropower
   - These are defined by the set i_h2_ptc_gen(i) and carried through the model as valcap_h2ptc and valgen_h2ptc
 - Electrolyzers must purchase and retire EACs for all MWh used in order to receive the 45V credit
-  - This is accomplished via the new variable CREDIT_H2PTC(i,v,r,allh,t)
+  - This is accomplished via the new variable CREDIT_H2PTC(s,i,v,r,allh,t)
 - Pre-2030 those EACs can be generated at any time within the year the H2 is generated; 2030 and later the EACs must be matched hourly
 - Simplifying assumption used for vintage: generators must have a commercial online date in 2024 or later in order to qualify as an EAC producer
   - Applied by restricting valcap_h2ptc to have firstyear_v(i,v)>=h2_ptc_firstyear
@@ -402,6 +402,7 @@ The cost and length of representative interzonal transmission routes that are st
 This file provides a list of additional transmission lines that can be built.
 The full list of candidate lines is indicated by this file plus `hvdc_planned-baseline.csv` (currently planned additions) plus existing AC and DC interfaces (which can be expanded by default).
 1. `GSw_PRM_hierarchy_level`: Level of hierarchy.csv within which to calculate net load, used for capacity credit. Larger levels indicate more planning coordination between regions.
+1. `GSw_PRM_CapCreditHours`: Number of highest net-load hours per capacity-credit region and season used in seasonal capacity credit calculations. Thermal forced-outage derates are averaged over these hours using their actual weather-year timestamps, not representative-period timestamps.
 1. `GSw_PRMTRADE_level`: Level of hierarchy.csv within which to allow PRM trading. By default it’s set to ‘country’, indicating no limits. If set to ‘r’, no PRM trading is allowed.
 
 
