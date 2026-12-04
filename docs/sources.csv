@@ -75,7 +75,6 @@ RelativeFilePath,RelativeFolderPath,FileName_new,FileExtension,Description_new,I
 /postprocessing/retail_rate_module/inputs/Table_9.8_Average_Retail_Prices_of_Electricity.xlsx,/postprocessing/retail_rate_module/inputs,Table_9.8_Average_Retail_Prices_of_Electricity,.xlsx,Historical EIA861 rates (annual and monthly),,,,,
 /postprocessing/retail_rate_module/inputs_default.csv,/postprocessing/retail_rate_module,inputs_default,.csv,,,,,,
 /postprocessing/retail_rate_module/load_by_state_eia.csv,/postprocessing/retail_rate_module,load_by_state_eia,.csv,End use load by state since 1960,,,,,
-/postprocessing/retail_rate_module/map_i_to_tech.csv,/postprocessing/retail_rate_module,map_i_to_tech,.csv,Maps i to tech with custom coloring for each,,,,,
 /postprocessing/reValue/scenarios.csv,/postprocessing/reValue,scenarios,.csv,,,,,,
 /postprocessing/tableau/tables_to_aggregate.csv,/postprocessing/tableau,tables_to_aggregate,.csv,,,,,,
 /preprocessing/atb_updates_processing/input_files/batt_plant_char_format.csv,/preprocessing/atb_updates_processing/input_files,batt_plant_char_format,.csv,,,,,,
