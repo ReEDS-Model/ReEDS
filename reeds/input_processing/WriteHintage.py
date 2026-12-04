@@ -382,7 +382,11 @@ def main(reeds_path, inputs_case):
     startyear=int(sw.startyear)
     # CHP units only get their own hintage bins when a CHP-specific treatment is on;
     # otherwise they are binned together with non-CHP units
-    separate_chp = (float(sw.GSw_MingenCHP) > 0) or (int(sw.GSw_CHPNoRetire) == 1)
+    separate_chp = (
+        (float(sw.GSw_MingenCHP) > 0)
+        or (float(sw.GSw_MinCFCHP) > 0)
+        or (int(sw.GSw_CHPNoRetire) == 1)
+    )
 
     #%%
     # Inflation factor 1987$ to 2004$
