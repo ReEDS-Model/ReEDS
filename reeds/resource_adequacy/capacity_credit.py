@@ -233,8 +233,6 @@ def reeds_cc(t, tnext, casedir):
     dict_cc_mar = {}
     dict_sdbin_size = {}
     dict_cc_evmc = {}
-    dict_net_load = {}
-    dict_net_load_2012 = {}
     dict_mean_forced_outage_rate = {}
 
     #%% Loop over CCREGs
@@ -349,12 +347,6 @@ def reeds_cc(t, tnext, casedir):
             dict_mean_forced_outage_rate[ccreg, ccseason] = calc_mean_forced_outage_rate(
                 net_load_ccreg_ccseason, forced_outage_rate_ccreg,
                 hours_considered, timeindex,
-            )
-            #Save top n hrs of net load for ccreg and ccseason across all years, and for 2012 alone
-            net_load_out_numhrs = 500
-            dict_net_load[ccreg, ccseason] = net_load_ccreg_ccseason.head(net_load_out_numhrs)
-            dict_net_load_2012[ccreg, ccseason] = (
-                net_load_ccreg_ccseason[net_load_ccreg_ccseason['year']==2012].head(net_load_out_numhrs)
             )
 
             ###### Calculate the storage capacity credit
@@ -471,29 +463,7 @@ def reeds_cc(t, tnext, casedir):
     ### Reorder to match ReEDS convention
     cc_mar = cc_mar.reindex(['i','r','ccreg','ccseason','t','value'], axis=1)
 
-    net_load = (
-        pd.concat(dict_net_load, axis=0)
-        .reset_index().drop(['level_2'], axis=1)
-        .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'MW':'value'})
-        ### Rename seasons to match ReEDS convention and add year index
-        .replace({'winter':'wint', 'spring':'spri', 'summer':'summ'})
-        .assign(t=str(tnext))
-        .sort_values(['ccreg','hour'])
-    )
     ### Reorder to match ReEDS convention
-    net_load = net_load.reindex(['ccreg','ccseason','year','h','hour','t','value'], axis=1)
-
-    net_load_2012 = (
-        pd.concat(dict_net_load_2012, axis=0)
-        .reset_index().drop(['level_2'], axis=1)
-        .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'MW':'value'})
-        ### Rename seasons to match ReEDS convention and add year index
-        .replace({'winter':'wint', 'spring':'spri', 'summer':'summ'})
-        .assign(t=str(tnext))
-        .sort_values(['ccreg','hour'])
-    )
-    ### Reorder to match ReEDS convention
-    net_load_2012 = net_load_2012.reindex(['ccreg','ccseason','year','h','hour','t','value'], axis=1)
 
     mean_forced_outage_rate = (
         pd.concat(dict_mean_forced_outage_rate, names=('ccreg', 'ccseason'))
@@ -522,8 +492,6 @@ def reeds_cc(t, tnext, casedir):
         'cc_old': cc_old,
         'cc_evmc': cc_evmc,
         'sdbin_size': sdbin_size,
-        'net_load': net_load,
-        'net_load_2012': net_load_2012,
         'mean_forced_outage_rate' : mean_forced_outage_rate,
     }
 
