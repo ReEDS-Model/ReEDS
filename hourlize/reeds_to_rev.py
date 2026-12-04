@@ -417,7 +417,7 @@ def get_input_refurbishments(run_folder, tech):
     ----------
     run_folder : str
         Path to the folder containing the ReEDS run of interest. Must contain the
-        following file: outputs/cap_new_ivrt_refurb.csv.
+        following file: outputs/cap_new_icvrt_refurb.csv.
     tech : str
         Technology. Expected values are defined in VALID_TECHS.
 
@@ -429,7 +429,7 @@ def get_input_refurbishments(run_folder, tech):
     """
     # Refurbishments
     # source of Refurbishments by reg/class/bin
-    inv_refurb = os.path.join(run_folder, "outputs", "cap_new_ivrt_refurb.csv")
+    inv_refurb = os.path.join(run_folder, "outputs", "cap_new_icvrt_refurb.csv")
     df_inv_refurb_in = pd.read_csv(
         inv_refurb,
         low_memory=False,
@@ -716,7 +716,7 @@ def prepare_data(run_folder, sc_file, tech, priority_cols, check_results=True):
             - inputs_case/site_bin_map.csv
             - inputs_case/switches.csv
             - outputs/cap_new_bin_out.csv
-            - outputs/cap_new_ivrt_refurb.csv
+            - outputs/cap_new_icvrt_refurb.csv
             - outputs/cap.csv
             - outputs/cap_exog.csv
             - outputs/systemcost.csv
@@ -2036,7 +2036,7 @@ def run(
             - inputs_case/site_bin_map.csv
             - inputs_case/switches.csv
             - outputs/cap_new_bin_out.csv
-            - outputs/cap_new_ivrt_refurb.csv
+            - outputs/cap_new_icvrt_refurb.csv
             - outputs/cap.csv
             - outputs/cap_exog.csv
             - outputs/systemcost.csv

@@ -210,7 +210,7 @@ if verbose:
 
 #%% Get ITC-eligible capex spending
 capex_in = (
-    pd.read_csv(os.path.join(runpath,'outputs','capex_ivrt.csv'))
+    pd.read_csv(os.path.join(runpath,'outputs','capex_icvrt.csv'))
     .rename(columns={'Dim1':'i','Dim2':'v','Dim3':'r','Dim4':'t','Val':'capex'})
 )
 capex_itc = (
