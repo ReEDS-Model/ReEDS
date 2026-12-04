@@ -221,7 +221,7 @@ $endif.linked_load
 
 * DR Shape load modification based on net dr shift charging
 dr_shape_load_mod(s,i,v,r,h,t)$[tcur(t)$dr_shape(i)$hours(h)] =
-    (dr_shape_load(i,r,h,t) - dr_shape_gen(i,r,h,t)) * CAP.l(s,i,v,r,t);
+    (dr_shape_load(i,r,h,t) - dr_shape_gen(i,r,h,t)) * CAP.l(i,v,r,t);
 
 * DR Shift load modification based on net dr shift charging
 dr_shift_load_mod(s,i,v,r,h,t)$[tcur(t)$dr_shift(i)$hours(h)] =
@@ -232,7 +232,7 @@ gen_h_stress_filt(s,i,r,h,t)$[tcur(t)$valgen_irt(i,r,t)$h_stress_t(h,t)] =
                 sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,h,t)};
 
 gen_h_stress_filt(s,i,r,allh,t)$[tcur(t)$valgen_irt(i,r,t)$h_stress_t(allh,t)] =
-  sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,allh,t)}
+  sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,allh,t)};
 
 prod_filt(s,i,v,r,h)$[sum{t$tcur(t), valcap(i,v,r,t)}$consume(i)$hours(h)] =
                 sum{(p,t)$[i_p(i,p)$tcur(t)], PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t) } ;

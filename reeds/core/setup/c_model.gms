@@ -314,8 +314,8 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
  eq_storage_opres(s,i,v,r,allh,t)                   "--MWh-- there must be sufficient energy in the storage to be able to provide operating reserves"
  eq_storage_thermalres(s,i,v,r,allh,t)              "--MW-- thermal storage contribution to operating reserves is store_in only"
  eq_battery_minduration(i,v,r,t)                  "--MWh-- when power capacity is built, energy capacity should have a minimum capacity"
- eq_dr_shift_gen_capacity(i,v,r,allh,t)           "--MW-- storage generation capacity (deferment) for DR shifting resources is limited to a fraction of total capacity"
- eq_dr_shift_storage_in_capacity(i,v,r,allh,t)    "--MW-- storage load capacity (payback) for DR shifting resources is limited to a fraction of total capacity"
+ eq_dr_shift_gen_capacity(s,i,v,r,allh,t)           "--MW-- storage generation capacity (deferment) for DR shifting resources is limited to a fraction of total capacity"
+ eq_dr_shift_storage_in_capacity(s,i,v,r,allh,t)    "--MW-- storage load capacity (payback) for DR shifting resources is limited to a fraction of total capacity"
 
 * hybrid plant equations
  eq_plant_total_gen(s,i,v,r,allh,t)           "--MW-- generation post curtailment = generation from pv (post curtailment) + generation from battery - charging from PV"
@@ -3009,7 +3009,7 @@ eq_biousedlimit(s,bioclass,usda_region,t)$[tmodel(t)$(not tfinito_all(t))]..
 
 *storage use cannot exceed capacity
 *this constraint does not apply to CSP+TES or hydro pump upgrades
-eq_storage_capacity(i,v,r,h,t)
+eq_storage_capacity(s,i,v,r,h,t)
     $[valgen(i,v,r,t)
     $(storage_standalone(i)$(not dr_shift(i))
         or dr_shift(i)$[dr_shift_charge_frac(i,r,h,t)$dr_shift_discharge_frac(i,r,h,t)]
@@ -3025,7 +3025,7 @@ eq_storage_capacity(i,v,r,h,t)
 
 * [plus] Generation from storage, excluding hybrid+storage 
 * scale by time-varying discharge fraction for "generation" from dr shift (CAP*discharge fraction = GEN)
-    GEN(i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i)))
+    GEN(s,i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i)))
         / (1$(not dr_shift(i)) + dr_shift_discharge_frac(i,r,h,t)$dr_shift(i))
 
 * [plus] Generation from battery of hybrid+storage
@@ -3034,7 +3034,7 @@ eq_storage_capacity(i,v,r,h,t)
 * [plus] Storage charging
 * excludes hybrid plant+storage 
 * scale by time-varying charge fraction for "payback" from dr shift (CAP*charge fraction = STORAGE_IN)
-    + STORAGE_IN(i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i)))
+    + STORAGE_IN(s,i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i)))
         / (1$(not dr_shift(i)) + dr_shift_charge_frac(i,r,h,t)$dr_shift(i))
 * hybrid+storage plant: plant generation
     + STORAGE_IN_PLANT(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$dayhours(h)$Sw_HybridPlant]
@@ -3051,7 +3051,7 @@ eq_storage_capacity(i,v,r,h,t)
 * to capacity adjusted for availability fraction
 
 * DR shift resource can only generate when discharge fraction is non-zero
-eq_dr_shift_gen_capacity(i,v,r,h,t)
+eq_dr_shift_gen_capacity(s,i,v,r,h,t)
     $[Sw_DRShift
     $dr_shift(i)
     $valgen(i,v,r,t)
@@ -3063,12 +3063,12 @@ eq_dr_shift_gen_capacity(i,v,r,h,t)
     =g=
 
 * demand shifting deferment
-    GEN(i,v,r,h,t)
+    GEN(s,i,v,r,h,t)
 ;
 
 
 * DR shift resource can only charge when charge fraction is non-zero
-eq_dr_shift_storage_in_capacity(i,v,r,h,t)
+eq_dr_shift_storage_in_capacity(s,i,v,r,h,t)
     $[Sw_DRShift
     $dr_shift(i)
     $valgen(i,v,r,t)
@@ -3080,7 +3080,7 @@ eq_dr_shift_storage_in_capacity(i,v,r,h,t)
     =g=
 
 * demand shifting payback/charging
-    STORAGE_IN(i,v,r,h,t)
+    STORAGE_IN(s,i,v,r,h,t)
 ;
 
 * ---------------------------------------------------------------------------

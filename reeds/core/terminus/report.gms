@@ -721,7 +721,7 @@ gen_h(s,i,r,h,t)$[tmodel_new(t)$valgen_irt(i,r,t)] =
   - sum{(v,p)$[consume(i)$valcap(i,v,r,t)$i_p(i,p)], PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t)}$Sw_Prod
 ;
 * Calculate 'generation' from DR shape resource
-gen_h(i,r,h,t)$[tmodel_new(t)$dr_shape(i)] =
+gen_h(s,i,r,h,t)$[tmodel_new(t)$dr_shape(i)] =
 * minus dr_shape_load loads
  - sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_load(i,r,h,t) * CAP.l(i,v,r,t)}
 * plus dr_shape_gen loads
@@ -754,9 +754,9 @@ gen_h_stress(s,i,r,allh,t)$[tmodel_new(t)$valgen_irt(i,r,t)$h_stress_t(allh,t)] 
 * Calculate stress period 'generation' from DR shape resource
 gen_h_stress(s,i,r,allh,t)$[tmodel_new(t)$dr_shape(i)$h_stress_t(allh,t)] =
 * minus dr_shape_load loads
- - sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_load(s,i,r,allh,t) * CAP.l(s,i,v,r,t)}
+ - sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_load(i,r,allh,t) * CAP.l(i,v,r,t)}
 * plus dr_shape_gen loads
- + sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_gen(s,i,r,allh,t) * CAP.l(s,i,v,r,t)}
+ + sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_gen(i,r,allh,t) * CAP.l(i,v,r,t)}
 ;
 
 gen_h_stress_nat(s,i,allh,t)$[tmodel_new(t)$h_stress_t(allh,t)] = sum{r, gen_h_stress(s,i,r,allh,t) } ;
