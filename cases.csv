@@ -270,7 +270,6 @@ GSw_OpResTradeLevel,hierarchy level within which to allow opres trading,r; nercr
 GSw_OutageScen,Scenario for forced outage rates,static; murphy2019,murphy2019,
 GSw_PRM_CapCredit,Use capacity credit formulation if 1 and stress period formulation if 0,0; 1,0,
 GSw_PRM_CapCreditHours,Number of peak net load hour per ccseason considered in capacity credit calculations,int,20,
-GSw_PRM_CapCreditMulti,Whether capacity credit is for multi-year (1) or 2012 only (0),0; 1,1,
 GSw_PRM_CapCreditSeasons,Season definition to use for capacity credit (2season is hot 4/15-10/14 and cold 10/15-4/14; 4season is meteorological seasons,2season; 4season; 12month,2season,
 GSw_PRM_hierarchy_level,hierarchy level within which to calculate peak demand,r; nercr; transreg; transgrp; cendiv; st; interconnect; country; usda_region,nercr,
 GSw_PRM_NetImportLimit,Turn on (1) or off (0) the eq_firm_transfer_limit constraint on max firm net imports (NOTE: This constraint is only applied during stress periods in ReEDS; it is not applied in PRAS),0; 1,1,
