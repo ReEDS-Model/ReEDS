@@ -1,7 +1,7 @@
 scenario_probability:
-  low: 0.1
-  mid: 0.8
-  high: 0.1
+  low: 1
+  mid: 1
+  high: 1
 
 scenario_switches:
   low:
