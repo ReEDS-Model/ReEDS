@@ -272,7 +272,7 @@ hours_daily(h_stress) = %GSw_HourlyChunkLengthStress% ;
 trans_cap_delta(allh,t) = 0 ;
 trans_cap_delta(h,t) = 
     climate_heuristics_finalyear('trans_summer_cap_delta') * climate_heuristics_yearfrac(t)
-    * sum{quarter$sameas(quarter,"summ"), frac_h_quarter_weights(h,quarter) };
+    * sum{quarter$sameas(quarter,"summer"), frac_h_quarter_weights(h,quarter) };
 
 
 *=============================================
@@ -882,8 +882,8 @@ $offempty
 * If GSw_GasPriceAdjMethod = 1, replace daily regional adjustments with the national wintertime markup
 szn_adj_gas(allh) = 0 ;
 szn_adj_gas(h) = 1 ;
-szn_adj_gas(h)$frac_h_quarter_weights(h,"wint") =
-    szn_adj_gas(h) + frac_h_quarter_weights(h,"wint") * szn_adj_gas_winter ;
+szn_adj_gas(h)$frac_h_quarter_weights(h,"winter") =
+    szn_adj_gas(h) + frac_h_quarter_weights(h,"winter") * szn_adj_gas_winter ;
 * Renormalize so hour-weighted average of szn_adj_gas is 1
 scalar szn_adj_gas_avg "--unitless-- hour-weighted average of natural gas seasonal adjustment" ;
 szn_adj_gas_avg = sum{h, szn_adj_gas(h) * hours(h) } / sum{h, hours(h) } ;

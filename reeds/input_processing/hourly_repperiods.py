@@ -451,7 +451,7 @@ def main(
         month2quarter = pd.read_csv(
             os.path.join(inputs_case, 'month2quarter.csv'),
             index_col='month',
-        ).squeeze(1).map(lambda x: x[:4])
+        ).squeeze(1)
 
         period_szn = pd.Series(
             index=timestamps_myr.drop_duplicates('yperiod').yperiod.values,
