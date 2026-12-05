@@ -230,8 +230,9 @@ def setup_sequential(
         )
         OPATH.writelines(writescripterrorcheck(f"solve.py_{cur_year}"))
 
-        if int(caseSwitches['GSw_ValStr']):
-            OPATH.writelines("python valuestreams.py" + '\n')
+        if int(caseSwitches['GSw_ValStr']) and (cur_year == max(solveyears)):
+            OPATH.writelines(f"python {Path(reeds_path,'postprocessing','valuestreams.py')}\n")
+            OPATH.writelines(writescripterrorcheck('valuestreams.py')+'\n')
 
         if int(caseSwitches['GSw_CheckInputs']):
             ### Run input parameter error checks after the first solve year (since financial
