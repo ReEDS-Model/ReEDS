@@ -2717,7 +2717,7 @@ csapr_group_st("cg2",st)$[sum{t,csapr_cap(st,"budget",t) }$(not csapr_group2_ex(
 *in the spring and fall but the entire season in summer,
 *therefore weighting each seasons emissions accordingly
 parameter quarter_weight_csapr(quarter) "quarter weights for CSAPR ozone season constraints"
-            / spri 0.333, summ 1, fall 0.333 /;
+            / spring 0.333, summer 1, fall 0.333 /;
 
 
 
@@ -3050,11 +3050,11 @@ winter_cap_ratio(i,v,r)$[not valcap_ivr(i,v,r)] = 0 ;
 * having lots of 1 values
 winter_cap_frac_delta(i,v,r)$winter_cap_ratio(i,v,r) = round((winter_cap_ratio(i,v,r) - 1), 3) ;
 * Seasonal capacity fraction delta is zero except in winter
-quarter_cap_frac_delta(i,v,r,quarter,t)$[winter_cap_frac_delta(i,v,r)$sameas(quarter,'wint')] = winter_cap_frac_delta(i,v,r) ;
+quarter_cap_frac_delta(i,v,r,quarter,t)$[winter_cap_frac_delta(i,v,r)$sameas(quarter,'winter')] = winter_cap_frac_delta(i,v,r) ;
 ccseason_cap_frac_delta(i,v,r,ccseason,t)$[winter_cap_frac_delta(i,v,r)$sameas(ccseason,'cold')] = winter_cap_frac_delta(i,v,r) ;
 
 * Apply thermal_summer_cap_delta through seas_cap_frac_delta
-quarter_cap_frac_delta(i,v,r,quarter,t)$[conv(i)$sameas(quarter,'summ')] =
+quarter_cap_frac_delta(i,v,r,quarter,t)$[conv(i)$sameas(quarter,'summer')] =
     climate_heuristics_finalyear('thermal_summer_cap_delta') * climate_heuristics_yearfrac(t)
 ;
 ccseason_cap_frac_delta(i,v,r,ccseason,t)$[conv(i)$sameas(ccseason,'hot')] =
