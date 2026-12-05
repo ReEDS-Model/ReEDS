@@ -385,7 +385,7 @@ def main(reeds_path, inputs_case):
     separate_chp = (
         (float(sw.GSw_MingenCHP) > 0)
         or (float(sw.GSw_MinCFCHP) > 0)
-        or (int(sw.GSw_RetireYearCHP) > 2009)
+        or (int(sw.GSw_RetireYearCHP) >= startyear)
     )
 
     #%%

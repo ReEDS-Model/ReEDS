@@ -1228,7 +1228,7 @@ $onlisting
 *created by reeds/input_processing/writehintage.py
 *Existing classes made up of combined heat and power (CHP) units. CHP units are only
 *binned separately from non-CHP units (resulting in this set being populated) when
-*Sw_MingenCHP > 0, Sw_MinCFCHP > 0, or Sw_RetireYearCHP > 2009.
+*Sw_MingenCHP > 0, Sw_MinCFCHP > 0, or Sw_RetireYearCHP >= the model start year.
 $onempty
 set chp_ivr(i,v,r) "existing (initv) classes made up of combined heat and power units"
 /
