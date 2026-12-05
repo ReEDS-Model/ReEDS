@@ -931,7 +931,7 @@ def main(sw, t, iteration=0, logging=True):
 
     #%% Raise an error if it's the final iteration and metrics still exceed the threshold
     if (
-        ((iteration + 1) == int(sw.GSw_PRM_StressIterateMax))
+        (iteration == int(sw.GSw_PRM_StressIterateMax))
         and (len(failed))
     ):
         err = (
