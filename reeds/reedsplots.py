@@ -2122,10 +2122,10 @@ def plot_interreg_transfer_cap_ratio(
 
 ###### Operations animation
 def animate_dispatch(
-        case, year=2050, chunklength=4, nodeloc='centroid',
-        width=1e5, height=0.5e4, tscale=0.5, figpath=None,
-        overwrite=False,
-    ):
+    case, year=2050, nodeloc='centroid',
+    width=1e5, height=0.5e4, tscale=0.5,
+    overwrite=False,
+):
     """
     # Notes
     * The animation is created with ffmpeg (https://ffmpeg.org/).
@@ -2136,133 +2136,81 @@ def animate_dispatch(
     height: bar height in [meters/GW]
     tscale: transmission linewidth in [points/GW]
     """
+    import shutil
     import subprocess
     from tqdm import tqdm
 
-    ###### Define tech aggregations and colors
-    aggtechs = {
-        **{f'battery_{i}': 'battery' for i in [2,4,6,8,10,12,24,48,72,100]},
-        **{f'wind-ons_{i}': 'wind-ons' for i in range(1,11)},
-        **{f'wind-ofs_{i}': 'wind-ofs' for i in range(1,11)},
-        **{f'upv_{i}': 'pv' for i in range(1,11)},
-        **{
-            'battery_li':'battery',
-            'distpv':'pv',
-            'lfill-gas':'biopower',
-            'Nuclear':'nuclear',
-            'pumped-hydro':'pumped-hydro',
-            'hydND':'hydro',
-            'hydUD':'hydro',
-            'hydUND':'hydro',
-            'hydNPND':'hydro',
-            'hydED':'hydro',
-            'hydEND':'hydro',
-            'H2-CT':'h2',
-            'Gas-CT_H2-CT':'h2',
-            'Gas-CC_H2-CC':'h2',
-        },
-    }
-    try:
-        bokehcolors = pd.read_csv(
-            os.path.join(reeds_path,'bokehpivot','in','reeds2','tech_style.csv'),
-            index_col='order').squeeze(1)
-    except FileNotFoundError:
-        bokehcolors = pd.read_csv(
-            os.path.join(reeds_path,'postprocessing','bokehpivot','in','reeds2','tech_style.csv'),
-            index_col='order').squeeze(1)
-    plotcolors = {
-        'nuclear': bokehcolors['nuclear'],
-        'hydro': bokehcolors['hydro'],
-        'biopower': bokehcolors['biopower'],
-        'h2': bokehcolors['h2-ct'],
-        'wind-ons': bokehcolors['wind-ons'],
-        'wind-ofs': bokehcolors['wind-ofs'],
-        'pv': bokehcolors['upv'],
-        'battery_li': bokehcolors['battery_li'],
-        'pumped-hydro': bokehcolors['pumped-hydro'],
-    }
+    ### Setup
+    figpath = Path(case, 'outputs', 'figures')
+    framepath = Path(figpath, 'animation')
+    framepath.mkdir(exist_ok=True)
 
-    ###### Make the figure path
-    framepath = os.path.join(figpath,'animation')
-    os.makedirs(framepath, exist_ok=True)
+    output_formatting = reeds.io.get_plot_formatting()
+    colors_tech = output_formatting['bokeh_tech_colors'].squeeze(1)
 
-    ###### Create the index
-    fulltimeindex = pd.date_range(
-        '2012-01-01', '2013-01-01',
-        inclusive='left', freq='h', tz='Etc/GMT+6',
-    )[:8760]
-    if chunklength == 4:
-        timeindex = fulltimeindex[2::chunklength]
-    elif chunklength == 3:
-        timeindex = fulltimeindex[1::chunklength] + pd.Timedelta('30min')
-    elif chunklength == 2:
-        timeindex = fulltimeindex[1::chunklength]
-    else:
-        timeindex = fulltimeindex
+    sw = reeds.io.get_switches(case)
+    chunklength = int(sw.GSw_HourlyChunkLengthRep)
 
-    ###### Load the data
-    ##### Map
+    ### Load the data
+    ## Map
     dfmap = reeds.io.get_dfmap(case)
     dfba = dfmap['r']
     rs = dfba.index.values
 
-    ##### Generation
+    ### Generation
     gen = reeds.io.read_output(case, 'gen_h', valname='GW')
     gen = gen.loc[gen.t==year].copy()
     gen.GW /= 1000
-    gen.i = gen.i.map(lambda x: aggtechs.get(x,x))
+    gen.i = reeds.reedsplots.simplify_techs(gen.i)
     gen = gen.groupby(['h','r','i']).GW.sum()
 
-    ##### Demand
-    demand = pd.read_csv(
-        os.path.join(case,'inputs_case','load_h_hourly.csv'),
-        index_col=['h','r']
-    )[str(year)] / 1000
+    ## Demand
+    demand = reeds.io.read_input(case, ('rep', 'load_allyear')).rename(columns={'*r':'r'})
+    demand = demand.loc[demand.t == year].set_index(['h','r']).MW / 1e3
 
-    ##### Transmission capacity
+    ## Transmission capacity
     transcap = reeds.io.read_output(case, 'tran_out', valname='GW')
     transcap = transcap.loc[transcap.t==year].copy()
     transcap.GW /= 1000
     transcap = transcap.groupby(['r','rr']).GW.sum()
 
-    ##### Transmission flow
+    ## Transmission flow
     flow = reeds.io.read_output(case, 'tran_flow_rep', valname='GW')
     flow = flow.loc[flow.t==year].copy()
     flow.GW /= 1000
     flow = flow.groupby(['h','r','rr']).GW.sum()
 
-    ###### Define the plotting function
     def plotframe(h, overwrite=overwrite):
         """
         """
-        savename = os.path.join(framepath,f"h{int(h.strip('h')):0>4}.png")
+        savename = os.path.join(framepath, f'{h}.png')
         if (not overwrite) and os.path.exists(savename):
             return None
-        ###### Inputs
         tpre = 'centroid_' if nodeloc == 'centroid' else ''
 
-        ###### Plot it
-        ### Background map
+        ### Plot it
+        ## Background map
         # https://stackoverflow.com/questions/
         # 28757348/how-to-clear-memory-completely-of-all-matplotlib-plots
         f,ax = plt.subplots(num=1, clear=True, figsize=(10,7))
-        dfba.plot(ax=ax, facecolor='none', edgecolor='k', lw=0.5)
+        dfba.plot(ax=ax, facecolor='none', edgecolor='C7', lw=0.2)
+        dfmap['st'].plot(ax=ax, facecolor='none', edgecolor='k', lw=0.3)
         ax.axis('off')
 
         ### Get limits (for plot placement)
         xmin, xmax = ax.get_xlim()
         ymin, ymax = ax.get_ylim()
 
-        ###### Transmission
+        ### Transmission
         for ((r,rr),GW) in transcap.items():
-            ### Capacity
+            ## Capacity
             ax.plot(
                 [dfba.loc[r,tpre+'x'], dfba.loc[rr,tpre+'x']],
                 [dfba.loc[r,tpre+'y'], dfba.loc[rr,tpre+'y']],
-                lw=GW*tscale, solid_capstyle='butt', c='0.9',#c=plt.cm.tab20(5),#c='0.8',
+                lw=GW*tscale, solid_capstyle='butt', c='0.9',
                 zorder=-10000,
             )
-            ### Flow
+            ## Flow
             if (h,r,rr) in flow:
                 GW = flow[h,r,rr]
             elif (h,rr,r) in flow:
@@ -2284,7 +2232,7 @@ def animate_dispatch(
                 zorder=-9000,
             )
 
-        ###### Generation stacks
+        ### Generation stacks
         for r in rs:
             try:
                 df = gen[h][r].to_frame().T
@@ -2292,21 +2240,21 @@ def animate_dispatch(
                 continue
             if df.empty:
                 continue
-            ### Get coordinates
+            ## Get coordinates
             x0, bottom = dfba.loc[r,['centroid_x','centroid_y']]
-            ### Scale it
+            ## Scale it
             df = (df * height)
             df.index = [x0]
-            ### Plot it
+            ## Plot it
             plots.stackbar(
-                df=df, ax=ax, colors=plotcolors, width=width, net=False,
+                df=df, ax=ax, colors=colors_tech, width=width, net=False,
                 bottom=bottom,
             )
-            ### Zero line
+            ## Zero line
             ax.plot(
                 [x0-width/2,x0+width/2], [bottom]*2,
                 c='k',solid_capstyle='butt',lw=0.8,ls='--')
-            ### Demand
+            ## Demand
             ax.bar(
                 x=[x0], bottom=[bottom], height=demand[h,r]*height, width=width,
                 color='k', alpha=0.2, zorder=10000,
@@ -2315,35 +2263,53 @@ def animate_dispatch(
                 [x0-width/2,x0+width/2], [bottom+demand[h,r]*height]*2,
                 c='k',solid_capstyle='butt',lw=0.8,ls='-')
 
-        ###### Label
+        ### Label
         ax.annotate(
-            timeindex[int(h.strip('h'))-1].strftime('%Y-%m-%d\n%H:%M:00 CST'),
+            reeds.timeseries.h2timestamp(h).strftime('%Y-%m-%d\n%H:%M:00 CST'),
             (-2e6, -1.2e6), ha='left', va='bottom', fontsize=12,
         )
         ax.set_xlim(xmin,xmax)
         ax.set_ylim(ymin,ymax)
-        ###### Save it
+        ### Save it
         plt.savefig(savename)
 
-    ###### Run it
-    hs = [f'h{h+1}' for h in range(len(timeindex))]
+    ### Run it
+    hs = sorted(gen.index.get_level_values('h').unique())
     for h in tqdm(hs):
         plotframe(h)
 
-    ###### Combine the frames into an animation
+    ### Copy each frame with its actual timestamp name
+    # timestamps = reeds.io.read_input(case, ('rep','timestamps.csv'))
+    # wyears = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
+    # timeindex = timestamps.loc[timestamps.year.isin(wyears)].copy()
+    hmap = (
+        reeds.io.read_input(case, ('rep','hmap_myr.csv'))
+        .rename(columns={'*timestamp':'timestamp'}).set_index('timestamp')
+    )
+    chunklength = int(sw.GSw_HourlyChunkLengthRep)
+    hmap = hmap[chunklength-1::chunklength].copy()
+    scratchpath = Path(figpath, 'scratch')
+    scratchpath.mkdir(exist_ok=True)
+    for timestamp, row in hmap.iterrows():
+        shutil.copy(Path(framepath, row.h+'.png'), Path(scratchpath, row.actual_h+'.png'))
+
+    ### Combine the frames into an animation
     command = (
         "ffmpeg "
         "-framerate {fps} "
         "-pattern_type glob "
-        "-i {figpath}{sep}animation{sep}h*.png "
+        "-i {figpath}{sep}scratch{sep}*.png "
         "-c:v libx264 "
         "-pix_fmt yuv420p "
         "-vf crop=trunc(iw/2)*2:trunc(ih/2)*2 "
-        "{figpath}{sep}animation.mp4"
+        "{figpath}{sep}gen_flows_{year}.mp4"
     ).format(
-        fps=24//chunklength, sep=os.sep, figpath=figpath,
+        fps=24//chunklength, sep=os.sep, figpath=figpath, year=year,
     )
     subprocess.call(command.split())
+
+    ### Clean up
+    shutil.rmtree(scratchpath)
 
 
 def map_trans_agg(
