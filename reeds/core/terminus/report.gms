@@ -1756,6 +1756,49 @@ tax_expenditure_ptc(s,t) = systemcost(s,"op_ptc_payments_negative",t)
 raw_inv_cost(s,t) = sum{sys_costs_inv, systemcost(s,sys_costs_inv,t) } ;
 raw_op_cost(s,t) = sum{sys_costs_op, systemcost(s,sys_costs_op,t) } ;
 
+*=========================
+* Interconnection queue
+*=========================
+
+* Capacity above the queue limit that is penalized in each modeled year
+* (the increase in CAP_ABOVE_LIM relative to the previous modeled year)
+cap_above_limit_penalized(tg,r,t)$tmodel_new(t) = CAP_ABOVE_LIM_INC.l(tg,r,t) ;
+
+* Queue violation penalty [2004$, model-year value as for investment costs in systemcost].
+* It is a modeling penalty rather than a system cost, so (like the growth penalties)
+* it is not included in systemcost and is instead removed from the objective in error_check.
+queue_penalty_cost(tg,r,t)$tmodel_new(t) = queue_penalty * cap_above_limit_penalized(tg,r,t) ;
+
+*=========================
+* Penalty costs
+*=========================
+* Modeling penalties in the objective function by type [2004$, model-year value as in systemcost],
+* with the same sign as in the objective (the retirement penalty is negative). They are not
+* included in systemcost; the expressions match the adjustments in error_check below.
+penalty_cost('queue',t)$tmodel_new(t) = sum{(tg,r), queue_penalty_cost(tg,r,t) } ;
+
+penalty_cost('growth',t)$tmodel_new(t) =
+    sum{(gbin,i,st)$[sum{r$[r_st(r,st)], valinv_irt(i,r,t) }$stfeas(st)],
+        cost_growth(i,st,t) * growth_penalty(gbin) * GROWTH_BIN.l(gbin,i,st,t)
+        * (yeart(t) - sum{tt$[tprev(t,tt)], yeart(tt) })
+    }$[(yeart(t)>=model_builds_start_yr)$Sw_GrowthPenalties$(yeart(t)<=Sw_GrowthPenLastYear)] ;
+
+penalty_cost('storage_bin',t)$tmodel_new(t) =
+    sum{(i,v,r,ccseason,sdbin)$[valcap(i,v,r,t)$(storage(i) or hyd_add_pump(i))$(not csp(i))$Sw_PRM_CapCredit$Sw_StorageBinPenalty],
+        bin_penalty(sdbin) * CAP_SDBIN.l(i,v,r,ccseason,sdbin,t) } ;
+
+penalty_cost('retirement',t)$tmodel_new(t) =
+    - sum{(i,v,r)$[valcap(i,v,r,t)$retiretech(i,v,r,t)$Sw_RetirePenalty],
+        cost_fom(i,v,r,t) * retire_penalty(t)
+        * (CAP.l(i,v,r,t) - INV.l(i,v,r,t) - INV_REFURB.l(i,v,r,t)$[refurbtech(i)$Sw_Refurb] - UPGRADES.l(i,v,r,t)$[upgrade(i)$Sw_Upgrades]) } ;
+
+penalty_cost('dropped_excess_load',t)$tmodel_new(t) =
+    sum{(s,r,h)$[(yeart(t)<Sw_StartMarkets) or (Sw_PCM=1)],
+        scenario_probability(s) * (DROPPED.l(s,r,h,t) + EXCESS.l(s,r,h,t)) * hours(h) * cost_dropped_load } ;
+
+penalty_cost('water_capacity_slack',t)$tmodel_new(t) =
+    sum{(wst,r), 1E6 * WATER_CAPACITY_LIMIT_SLACK.l(wst,r,t) }$[Sw_WaterMain$Sw_WaterCapacity] ;
+
 *======================
 * Error Check
 *======================
@@ -1838,8 +1881,8 @@ error_check('z') = (
                   cost_cap(i,t) * INV_REFURB.l(i,v,r,t)
                   * (cost_cap_fin_mult(i,r,t) - cost_cap_fin_mult_out(i,r,t)) }
         )
-* account for penalty paid to deploy capacity beyond interconnection queue limits        
-        + sum{(tg,r), cap_penalty(tg) * CAP_ABOVE_LIM.l(tg,r,t) }  
+* account for penalty paid to deploy capacity beyond interconnection queue limits
+        + cost_scale * pvf_capital(t) * sum{(tg,r), queue_penalty_cost(tg,r,t) }
 * account for costs from FINITO: deflate from FINITO to ReEDS dollar year,
 * remove any FINITO scaling, and then apply ReEDS scaling
 $ifthene.linked_objective Sw_FINITO_Link==1
