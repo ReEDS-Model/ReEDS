@@ -339,6 +339,39 @@ This assumption is enforced by the constraints `eq_h2_ptc_region_balance` and `e
 However, all analyses (both ours and from other research groups) indicate that hydrogen producing facilities will choose to take the H2 PTC so in ReEDS we exclusively model the PTC.
 
 
+## Retirement years of existing plants
+
+The unit database (`inputs/capacity_exogenous/ReEDS_generator_database_final_EIA-NEMS.csv`) holds announced retirement years.
+Plants without one have `RetireYear` = `9999`.
+At the start of each run, `process_unitdata.py` gives those plants a retirement year.
+
+A plant's lifetime ends at its `LifeStartYear` (from the unit database) plus its lifetime in `inputs/plant_characteristics/maxage.csv`.
+
+If an operating plant without an announced retirement date has a lifetime that ends before or during the waiting period, then the lifetime is extended in equal steps until it falls outside the waiting period.
+
+The waiting period starts in `this_year` (from `inputs/scalars.csv`).
+
+Two switches control these years:
+
+| Switch | Default | Meaning |
+| --- | --- | --- |
+| `GSw_RetireLifetimeWait` | 8 | Length of the waiting period, in years (0 or more) |
+| `GSw_RetireLifetimeExtension` | 10 | Length of each lifetime extension, in years (1 or more) |
+
+With the defaults and `this_year` = 2026, plants can retire starting in 2034:
+
+| Lifetime ends | Extensions | Retirement year |
+| --- | --- | --- |
+| 2019 | 2 (to 2029, then to 2039) | 2039 |
+| 2024 | 1 | 2034 |
+| 2033 | 1 | 2043 |
+| 2034 | None | 2034 |
+
+Other settings also affect these years:
+
+- `nukeretscen`: Sets the year for operating nuclear plants, except Diablo Canyon.
+- `GSw_RetireYears_Coal` and `GSw_RetireYears_Thermal`: Shift both announced and lifetime-based years.
+
 ## Supply curves
 
 ### Supply curve switches

@@ -1483,7 +1483,8 @@ One exception to this procedure is hydropower, which---because of assumed nonpow
 | Solar Photovoltaic | 30 | SunShot Vision {cite}`doeSunShotVisionStudy2012` |
 | Concentrating Solar Power | 30 | SunShot Vision {cite}`doeSunShotVisionStudy2012` |
 | Geothermal | 30 | Renewable Electricity Futures Study, Vol. 1 {cite}`maiExplorationHighPenetrationRenewable2012` |
-| Hydropower | 100 | Hydropower: Setting a Course for Our Energy Future {cite}`nrelHydropowerSettingCourse2004` |
+| Hydropower | 300 |  |
+| Pumped Storage Hydropower | 100 |  |
 | Battery | 30 (energy capacity refurbished at 15) | Cole and Karmakar {cite:year}`coleCostProjectionsUtilityScale2023` |
 | Hydrogen Electrolyzer | 20 |  |
 | Hydrogen Steam Methane Reforming and CCS | 25 | |
@@ -1491,6 +1492,7 @@ One exception to this procedure is hydropower, which---because of assumed nonpow
 | Hydrogen Combustion Turbine | 55 |  |
 | Hydrogen Fuel Cell | 40 | Reznicek et al. {cite:year}`reznicekCostAnalysisHeavyDuty2026` |
 | Biopower | 45 | {cite}`abbABBVelocitySuite2018a` |
+| Landfill Gas | 100 |  |
 | Gas Combustion Turbine | 55 | {cite}`abbABBVelocitySuite2018a` |
 | Gas Combined Cycle and CCS | 55 | {cite}`abbABBVelocitySuite2018a` |
 | Natural Gas Fuel Cell | 30 | Hunter et al. {cite:year}`hunterTechnoeconomicAnalysisLongduration2021` |
@@ -1500,11 +1502,16 @@ One exception to this procedure is hydropower, which---because of assumed nonpow
 | Nuclear SMR | 80 | {cite}`abbABBVelocitySuite2018a` |
 ```
 
-Retirement of existing fossil and nuclear capacity in ReEDS is primarily a function of announced retirement dates and technology-specific estimated lifetimes, taken from the AEO 2026 NEMS plant database and EIA 860M.
-Retirement dates of several nuclear and coal plants are further checked and manually updated in case the EIA 860M does not capture the latest retirement dates.
-(e.g., the Diablo Canyon nuclear power plant in California and Monroe coal power plant in Michigan).
+Retirement of existing fossil and nuclear capacity in ReEDS is primarily a function of announced retirement dates, taken from the AEO 2026 NEMS plant database and EIA 860M, and the technology-specific plant lifetimes.
+Retirement dates of several nuclear and coal plants are sometimes manually checked and updated in case the EIA 860M does not capture the latest retirement dates (e.g., the Diablo Canyon nuclear power plant in California).
 Both existing and economically built generators have the lifetimes shown in {numref}`technology-lifetimes`.
-These lifetimes are used as necessary when the solution period extends beyond 2050.
+For plants that do not yet have an announced retirement date and are operating beyond their lifetime (or are within 8 years of the end of their lifetime), the plant lifetime is extended so that its lifetime retirement date is at least 8 years out.
+
+```{admonition} Lifetime switches
+`GSw_RetireLifetimeWait` (default 8 years) specifies the period a currently operating plant without an announced retirement must wait before it can be retired.
+`GSw_RetireLifetimeExtension` (default 10 years) defines how long a lifetime is extended.
+In some cases the lifetime extension is applied more than once if that is necessary to move outside the `GSw_RetireLifetimeWait` window.
+```
 
 In addition to age-based retirements, ReEDS includes the option to endogenously retire technologies (this option is turned on by default).
 When incorporating endogenous retirements, ReEDS assesses the value provided to the system by the plant against the costs incurred by keeping the plant online.
@@ -4133,7 +4140,7 @@ These locations are mapped to counties to provide the county assignment for the 
 In a few isolated cases, hydropower units that were on a county boundary were manually assigned to a county to better align with the transmission infrastructure that connects the plant to the rest of the electricity system.
 
 [^ref68]: Prescribed builds are builds that are forced into the model because they have already been built or are under construction.
-Prescribed retirements are power plant retirements that are forced into the model based on actual retirements or retirement announcements.
+Prescribed retirements are power plant retirements that are forced into the model based on actual retirements, announced retirements, and lifetime-based retirements.
 
 
 #### Shapefiles
