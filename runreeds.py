@@ -230,10 +230,6 @@ def setup_sequential(
         )
         OPATH.writelines(writescripterrorcheck(f"solve.py_{cur_year}"))
 
-        if int(caseSwitches['GSw_ValStr']) and (cur_year == max(solveyears)):
-            OPATH.writelines(f"python {Path(reeds_path,'postprocessing','valuestreams.py')}\n")
-            OPATH.writelines(writescripterrorcheck('valuestreams.py')+'\n')
-
         if int(caseSwitches['GSw_CheckInputs']):
             ### Run input parameter error checks after the first solve year (since financial
             ### multipliers aren't created until the first solve year is run)
@@ -248,6 +244,11 @@ def setup_sequential(
         OPATH.writelines(
             f"python {Path('reeds','resource_adequacy','diagnostic_plots.py')} "
             f"--reeds_path={reeds_path} --casedir={casedir} --t={cur_year} &\n")
+
+        ## Run value streams postprocessing if turned on and this is the last solve year
+        if int(caseSwitches['GSw_ValStr']) and (cur_year == max(solveyears)):
+            OPATH.writelines(f"python {Path(reeds_path,'postprocessing','valuestreams.py')}\n")
+            OPATH.writelines(writescripterrorcheck('valuestreams.py')+'\n')        
 
 
 def setup_intertemporal(
