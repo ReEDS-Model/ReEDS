@@ -678,7 +678,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .set_index('hour')
         .timestamp.dt.month.map(month2quarter)
         .rename('quarter')
-        .map(lambda x: x[:4])
     )
 
     ccseasons = (
