@@ -92,6 +92,14 @@ def set_marg_vre_step_size(t, sw, gdx, hierarchy):
     return marg_vre_mw_cc
 
 
+def calc_mean_forced_outage_rate(net_load, forced_outage_rate, top_hours_n, timeindex):
+    """Average forced outages over the highest net-load hours, using actual timestamps."""
+    ## The 'hour' index starts at 1, so subtract 1 to look up the corresponding timestamp
+    hour_indices = net_load.nlargest(top_hours_n, 'MW')['hour'].to_numpy() - 1
+    timestamps = timeindex[hour_indices]
+    return forced_outage_rate.loc[timestamps].mean()
+
+
 #%% Main function
 def reeds_cc(t, tnext, casedir):
     '''
@@ -112,7 +120,7 @@ def reeds_cc(t, tnext, casedir):
     inputs_case = os.path.join(casedir, 'inputs_case')
     hierarchy = reeds.io.get_hierarchy(casedir).reset_index()
     resources = pd.read_csv(os.path.join(inputs_case, 'resources.csv'))
-    
+
     reeds_data = os.path.join(casedir, 'handoff', 'reeds_data')
     cap = pd.read_csv(os.path.join(reeds_data, f'max_cap_{t}.csv'))
 
@@ -121,9 +129,10 @@ def reeds_cc(t, tnext, casedir):
     techs.columns = techs.columns.str.lower()
     r = gdx['rfeas']
 
-    cap_stor = cap.loc[cap['i'].isin(gdx['storage_standalone'].i) & 
-                       ~cap['i'].isin(gdx['i_subsets'][gdx['i_subsets']['i_subtech'] == 'CONTINUOUS_BATTERY'].i)] \
-                       .rename(columns={'Value':'MW'})
+    cap_stor = cap.loc[
+        cap['i'].isin(gdx['storage_standalone'].i)
+        & ~cap['i'].isin(gdx['i_subsets'][gdx['i_subsets']['i_subtech'] == 'CONTINUOUS_BATTERY'].i)
+    ].rename(columns={'Value':'MW'})
     cap_stor['duration'] = cap_stor.i.map(gdx['storage_duration'].set_index('i').Value)
     cap_stor['MWh'] = cap_stor['MW'] * cap_stor['duration']
     #Adding a check if there is no storage - populate with 0 MW and 0 MWh in each r
@@ -147,7 +156,7 @@ def reeds_cc(t, tnext, casedir):
 
     ### Get forced outage rates for thermal technologies
     forced_outage_rate = reeds.io.get_outage_hourly(inputs_case,'forced')
-    
+
     tech_subset_table = reeds.techs.expand_GAMS_tech_groups(
         reeds.techs.get_tech_subset_table(casedir).reset_index()
     ).set_index('tech_group').i
@@ -156,15 +165,17 @@ def reeds_cc(t, tnext, casedir):
         col for col in forced_outage_rate.columns.get_level_values('i').unique()
         if col not in techs_to_keep
     ]
-    
+
     forced_outage_rate = forced_outage_rate.drop(columns=techs_to_drop, level=0, errors='ignore')
-    
+
     # Remove the "8760" safety valve bin
     safety_bin = max(sdb['bin'].values)
     sdb = sdb[sdb['bin'] != max(sdb['bin'])]
     sdb = [int(x) for x in sdb['bin']]
 
     # Temporal definitions
+    ra_years = sw['resource_adequacy_years_list']
+    timeindex = reeds.timeseries.get_timeindex(ra_years)
     h_dt_szn = pd.read_csv(os.path.join('inputs_case', 'rep', 'h_dt_szn.csv'))
     ccseasons = []
     if sw['cc_calc_annual']:
@@ -207,12 +218,12 @@ def reeds_cc(t, tnext, casedir):
         load_profiles = load_profiles[load_profiles.index.get_level_values('year') == 2012].copy()
 
     # Initialize dataframes to store results
+
     dict_cc_old = {}
     dict_cc_mar = {}
     dict_sdbin_size = {}
-    dict_net_load = {}
-    dict_net_load_2012 = {}
-
+    dict_mean_forced_outage_rate = {}
+    
     #%% Loop over CCREGs
     for ccreg in hierarchy['ccreg'].drop_duplicates():
         #%  CCREG DATA
@@ -230,19 +241,16 @@ def reeds_cc(t, tnext, casedir):
         )
 
         # Hourly profiles
-        load_profile_ccreg = load_profiles[ccreg]      
+        load_profile_ccreg = load_profiles[ccreg]
+
+        forced_outage_rate_ccreg = forced_outage_rate.loc[
+            :, pd.IndexSlice[:, hierarchy.loc[hierarchy.ccreg == ccreg, 'r']]
+        ]
 
         # Storage information
         # Note that we only calculate storage capacity credit for storage in the same ccreg
         cap_stor_agg_ccreg = cap_stor_agg[
             cap_stor_agg['ccreg'] == ccreg].reset_index(drop=True)
-
-        cap_stor_ccreg = cap_stor[
-            cap_stor['r'].isin(hierarchy[hierarchy['ccreg'] == ccreg]['r'])
-        ].reset_index(drop=True)
-        # df = cap_stor.assign(ccreg=cap_stor.r.map(hierarchy.set_index('r').ccreg))
-        # df.groupby('ccreg').MW.max()
-        # df.groupby('ccreg').MWh.max()
 
         try:
             eff_charge = cap_stor_agg_ccreg['rte'].values[0]
@@ -252,15 +260,11 @@ def reeds_cc(t, tnext, casedir):
         max_demand = load_profile_ccreg.max() / (1/float(sw['cc_max_stor_pen']))
         reductions_considered = int(max_demand // float(sw['cc_stor_stepsize']))
         peak_reductions = np.linspace(0, max_demand, reductions_considered)
-        #Skip CC calculation if number of reductions_considered is only 1. Avoids error in interpolation within cc_storage function.
+        # Skip CC calculation if number of reductions_considered is only 1.
+        # Avoids error in interpolation within cc_storage function.
         if reductions_considered == 1:
             continue
 
-        # log.debug(f'max_demand = {max_demand}')
-        # log.debug(f'reductions_considered = {reductions_considered}')
-        # log.debug(f'peak_reductions diff = {peak_reductions[1] - peak_reductions[0]}')
-
-        # ---------------------------- CALL FUNCTIONS -------------------------
         #%%  Loop over ccseasons
         for ccseason in ccseasons:
             #%%
@@ -300,11 +304,9 @@ def reeds_cc(t, tnext, casedir):
                 .assign(MW=cc_vg_results['load_net'])
                 .sort_values(['MW'], ascending=False)
             )
-            #Save top n hrs of net load for ccreg and ccseason across all years, and for 2012 alone
-            net_load_out_numhrs = 500
-            dict_net_load[ccreg, ccseason] = net_load_ccreg_ccseason.head(net_load_out_numhrs)
-            dict_net_load_2012[ccreg, ccseason] = (
-                net_load_ccreg_ccseason[net_load_ccreg_ccseason['year']==2012].head(net_load_out_numhrs)
+            dict_mean_forced_outage_rate[ccreg, ccseason] = calc_mean_forced_outage_rate(
+                net_load_ccreg_ccseason, forced_outage_rate_ccreg,
+                hours_considered, timeindex,
             )
 
             ###### Calculate the storage capacity credit
@@ -337,9 +339,9 @@ def reeds_cc(t, tnext, casedir):
             # Get the peaking storage potential by duration
             peaking_stor = cc_storage(
                 pr=peak_reductions.copy(),
-                re=required_MWhs.copy(), 
+                re=required_MWhs.copy(),
                 sdb=sdb.copy(), log=log)
-            
+
             # Store the storage capacity credit along with the energy capacity.
             # For the safety bin, compute MWh as safety_bin * cc_safety_bin_size.
             dict_sdbin_size[ccreg, ccseason] = pd.concat([
@@ -349,7 +351,7 @@ def reeds_cc(t, tnext, casedir):
                     'MW': float(sw['cc_safety_bin_size'])
                 }),
             ], ignore_index=True)
-            
+
             def pivot_melt_data(df):
                 return pd.pivot_table(
                     pd.melt(df,
@@ -389,47 +391,10 @@ def reeds_cc(t, tnext, casedir):
     ### Reorder to match ReEDS convention
     cc_mar = cc_mar.reindex(['i','r','ccreg','ccseason','t','value'], axis=1)
 
-    net_load = (
-        pd.concat(dict_net_load, axis=0)
-        .reset_index().drop(['level_2'], axis=1)
-        .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'MW':'value'})
-        ### Rename seasons to match ReEDS convention and add year index
-        .replace({'winter':'wint', 'spring':'spri', 'summer':'summ'})
-        .assign(t=str(tnext))
-        .sort_values(['ccreg','hour'])
-    )
-    ### Reorder to match ReEDS convention
-    net_load = net_load.reindex(['ccreg','ccseason','year','h','hour','t','value'], axis=1)
-
-    net_load_2012 = (
-        pd.concat(dict_net_load_2012, axis=0)
-        .reset_index().drop(['level_2'], axis=1)
-        .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'MW':'value'})
-        ### Rename seasons to match ReEDS convention and add year index
-        .replace({'winter':'wint', 'spring':'spri', 'summer':'summ'})
-        .assign(t=str(tnext))
-        .sort_values(['ccreg','hour'])
-    )
-    ### Reorder to match ReEDS convention
-    net_load_2012 = net_load_2012.reindex(['ccreg','ccseason','year','h','hour','t','value'], axis=1)
-
-    # export mean forced outage rate for top load hours in each region and ccseason
-    top_net_load_hours = net_load.groupby(['ccreg','ccseason']).head(int(sw['GSw_PRM_CapCreditHours']))
-    # map back to regions from ccreg for ReEDS input
-    top_net_load_hours = top_net_load_hours.merge(
-        hierarchy[['r','ccreg']], on='ccreg', how='left'
-    ).drop(['ccreg','year','hour','t','value'], axis=1)
-    # map h to timestamp to match forced outage rate
-    top_net_load_hours['*timestamp'] = top_net_load_hours['h'].apply(reeds.timeseries.h2timestamp)
-    hours = top_net_load_hours.groupby(['ccseason', 'r'])['*timestamp'].agg(list)
-
     mean_forced_outage_rate = (
-        pd.concat({  
-            (ccseason, r): forced_outage_rate.loc[h].xs(r, 1, 'r').mean()  
-            for (ccseason, r), h in hours.items()  
-        }, names=('ccseason', 'r'))  
+        pd.concat(dict_mean_forced_outage_rate, names=('ccreg', 'ccseason'))
+        .rename('value')
         .reset_index()
-        .rename(columns={0:'value'})
         .assign(t=str(tnext))
         .reindex(['i','r','ccseason','t','value'], axis=1)
     )
@@ -441,8 +406,6 @@ def reeds_cc(t, tnext, casedir):
         'cc_mar': cc_mar,
         'cc_old': cc_old,
         'sdbin_size': sdbin_size,
-        'net_load': net_load,
-        'net_load_2012': net_load_2012,
         'mean_forced_outage_rate' : mean_forced_outage_rate,
     }
 
@@ -626,15 +589,15 @@ def calc_required_mwh(load_profile, peak_reductions, eff_charge, stor_buffer_min
 # --------------------- CALC CC OF MARGINAL STORAGE ---------------------------
 def cc_storage(pr, re, sdb, log=None):
     """
-    Determine the theoretical peaking capacity (MW) for incrementally increasing 
+    Determine the theoretical peaking capacity (MW) for incrementally increasing
     storage durations, based on the MW–MWh curve (pr, re).
 
     Args:
-        pr (array-like): 
+        pr (array-like):
             Array of storage power capacities (MW) analyzed.
-        re (array-like): 
+        re (array-like):
             Array of corresponding energy capacities (MWh).
-        sdb (list or array-like): 
+        sdb (list or array-like):
             Storage duration bins (in hours) to evaluate (e.g., [2,4,6,8,...]).
 
     Returns:
