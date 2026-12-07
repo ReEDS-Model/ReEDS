@@ -75,7 +75,7 @@ def setup_linked_FINITO_cases(df_cases, case):
     # check for valid FINITO directory
     finito_model = Path(df_cases[case]['FINITO_dir']) / 'model' / 'finito_model.gms'
     if not (os.path.isdir(df_cases[case]['FINITO_dir']) and finito_model.exists()):
-        raise ValueError(
+        raise FileNotFoundError(
             f"FINITO_dir = {df_cases[case]['FINITO_dir']} is not a valid path. "
             "Please ensure this path points to a cloned version of the FINITO repository. "
         )    
@@ -131,9 +131,9 @@ def setup_linked_FINITO_cases(df_cases, case):
     )
 
     #### create new dataframe for the combined ReEDS and FINITO switches
-    df_cases_combine = pd.concat([df_cases[case], df_cases_finito[finito_case]])
-    ### drop duplicated switches, defaulting to reeds
-    df_cases_combine = df_cases_combine[~df_cases_combine.index.duplicated(keep='first')]
+    # only add FINITO switches that aren't already in ReEDS
+    finito_case_merge = df_cases_finito[finito_case].loc[~df_cases_finito.index.isin(df_cases.index)]    
+    df_cases_combine = pd.concat([df_cases[case], finito_case_merge])
 
     #%% Check for incompatibility of FINITO switches
     model_sectors = df_cases_finito['Default Value']['focus_sectors'].split('.')
@@ -143,7 +143,24 @@ def setup_linked_FINITO_cases(df_cases, case):
     return df_cases_combine
 
 
+def run_finito_subprocess(command, error_message=None):
+    """
+    Run FINITO python script as a subprocess, printing captured output
+    and raising an error if the script failed.
+    """
+    result = subprocess.run(command, capture_output=True, text=True, check=False)
+    if result.stdout:
+        print(result.stdout, end='')
+    if result.stderr:
+        print(result.stderr, end='', file=sys.stderr)
+    if result.returncode != 0:
+        if error_message:
+            raise RuntimeError(error_message)
+        raise subprocess.CalledProcessError(result.returncode, command)
+
+
 def setup_finito(casedir, caseSwitches, BatchName):
+    """Copy FINITO files into a case directory and prepare linked-run inputs."""
     #%% Copy FINITO code folders and inputs into [casedir]/finito
     finito_dir = Path(caseSwitches['FINITO_dir'])
     # ... finito directory within the case directory
@@ -167,57 +184,50 @@ def setup_finito(casedir, caseSwitches, BatchName):
         initialize_price_response_path = (
             casedir_finito / 'input_processing' / 'processing' / 'initialize_price_response.py'
         )
-        subprocess.run(
+        run_finito_subprocess(
             [
                 'python', str(initialize_price_response_path),
                 '-c', str(casedir),
                 '-b', str(BatchName),
                 '-cr', str(caseSwitches['GSw_Trade_PriceResponse_RefScen']),
                 '-l', str(caseSwitches['GSw_FINITO_Link']),
-            ],
-            check=True,
+            ]
         )
 
     #%% Filter and copy all input files for each scenario
     # Call FINITO copy_files.py file before starting the runs
-    copy_files_run = subprocess.run(
+    run_finito_subprocess(
         [
             'python', str(finito_dir / 'input_processing' / 'processing' / 'copy_files.py'),
             '-c', str(casedir_finito),
             '-d', str(inputs_case_finito),
             '--link',
         ],
-        check=False,
-    )
-
-    # Raise an error if copy_files.py encounters any issue
-    if copy_files_run.returncode != 0:
-        raise RuntimeError(
+        error_message=(
             "FINITO copy_files.py encountered an issue and did not complete successfully. "
             "Please check the console output above for details. "
             "The issue could be due to regionality, focus sector filtering, or file reading errors."
-        )
+        ),
+    )
 
     ## Populate sets for each linked run using autopop_set.py
-    subprocess.run(
+    run_finito_subprocess(
         [
             'python', str(finito_dir / 'input_processing' / 'processing' / 'autopop_set.py'),
             '-c', str(casedir_finito),
             '-d', str(inputs_case_finito),
             '--link',
-        ],
-        check=True,
+        ]
     )
 
     ## Call read_mecs_heat.py to generate heat/nonheat/feedstock ratios for FINITO Rest of Industry (ROI)
-    subprocess.run(
+    run_finito_subprocess(
         [
             'python', str(finito_dir / 'input_processing' / 'processing' / 'mecs' / 'read_mecs_heat.py'), 
             '-c', str(casedir_finito),
             '-d', str(inputs_case_finito), 
             '--link'
-        ],
-        check=True,
+        ]
     )
 
 
@@ -272,6 +282,7 @@ def remove_finito_load(
     inputs_case: str,
     distloss: float,
 ) -> pd.DataFrame:
+    """Subtract the FINITO reference load from hourly ReEDS load data."""
 
     # get FINITO reference load
     load_hourly_finito = get_hourly_finito_load(inputs_case)
@@ -290,18 +301,26 @@ def remove_finito_load(
             'ReEDS load data; check load_finito.csv'
         )
 
-    # Validation check: FINITO reference load should not exceed baseline load.
-    # If it does, clip to zero and report
+    # FINITO reference load should not exceed baseline load in ReEDS;
+    # if does, flag any instances of mismatches and stop the run.
     negative = result < 0
     if negative.any().any():
-        clipped = (-result[negative]).groupby('year').sum()
-        clipped = clipped.stack().loc[lambda x: x > 0].rename('clipped_MWh')
-        print(
-            'WARNING: FINITO reference load exceeds baseline load; clipping '
-            f'{clipped.sum():.0f} MWh (summed over weather years) to zero.\n'
-            'Clipped MWh by (year, region):\n'
-            + clipped.to_string()
+        negative_values = (
+            result.where(negative)
+            .rename_axis(columns='region')
+            .reset_index()
+            .melt(
+                id_vars=['year', 'datetime'],
+                var_name='region',
+                value_name='value',
+            )
+            .dropna(subset=['value'])
         )
-        result = result.clip(lower=0)
-
+        negative_values_path = Path(inputs_case) / 'finito_negative_load.csv'
+        negative_values.to_csv(negative_values_path, index=False)
+        raise ValueError(
+            'FINITO reference load exceeds baseline load. '
+            f'Negative entries were written to {negative_values_path}.'
+        )
+    
     return result
