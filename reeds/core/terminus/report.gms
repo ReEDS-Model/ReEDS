@@ -585,7 +585,7 @@ repgasprice_finito(cendiv,h,t)$[tmodel_new(t)$(tfinito_all(t))] =
     * eq_supplydemand_fsc.m('NG',cendiv,t)
 ;
 $else.finitodetailedNG
-* approach with detailed natural gas representation (GSw_DetailedNG=1 in FINITO)
+* approach with detailed natural gas representation (`cf_select` includes 'gasp') in FINITO)
 repgasprice_finito(cendiv,h,t)$[tmodel_new(t)$(tfinito_all(t))] =
     deflator('%FINITO_dollaryear%') * [
 *   citygate price of natural gas
