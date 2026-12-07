@@ -72,15 +72,15 @@ Costs are in the dollar year listed for that scenario in `dollaryear.csv` and ar
   - `dr_shed_fom_demo_data_January_2025.csv`: Fixed O&M cost [$/MW-yr]
   - `dr_shed_vom_demo_data_January_2025.csv`: Variable O&M cost [$/MWh]
 
-- `dr_shape_*_ex_dr1.csv`:
-  - `dr_shape_cost_scalars_ex_dr1.csv`:
-  - `dr_shape_fom_ex_dr1.csv`:
-  - `dr_shape_vom_ex_dr1.csv`:
+- `dr_shape_*_ex_dr1.csv`: Shape demand response cost trajectories by technology, region, and year; selected by `dr_shapescen` and used only when `GSw_DRShape` is on
+  - `dr_shape_cost_scalars_ex_dr1.csv`: Capital cost scalar [unitless] applied over time
+  - `dr_shape_fom_ex_dr1.csv`: Fixed O&M cost [$/MW-yr]
+  - `dr_shape_vom_ex_dr1.csv`: Variable O&M cost [$/MWh]
 
-- `dr_shift_*_ex_dr1.csv`:
-  - `dr_shift_cost_scalars_ex_dr1.csv`:
-  - `dr_shift_fom_ex_dr1.csv`:
-  - `dr_shift_vom_ex_dr1.csv`:
+- `dr_shift_*_ex_dr1.csv`: Shift demand response cost trajectories by technology, region, and year; selected by `dr_shiftscen` and used only when `GSw_DRShift` is on
+  - `dr_shift_cost_scalars_ex_dr1.csv`: Capital cost scalar [unitless] applied over time
+  - `dr_shift_fom_ex_dr1.csv`: Fixed O&M cost [$/MW-yr]
+  - `dr_shift_vom_ex_dr1.csv`: Variable O&M cost [$/MWh]
 
 - `fuelcell_ATB_2024_*.csv`: Fuel cell cost and performance from the 2024 ATB; selected by `plantchar_fuelcell`
   - `fuelcell_ATB_2024_advanced.csv`: Advanced scenario

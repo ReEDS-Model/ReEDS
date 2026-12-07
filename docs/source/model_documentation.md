@@ -1806,21 +1806,37 @@ DR is turned off by default in ReEDS, but the user has the option to enable DR v
 
 #### Load Shedding
 
-The demonstration data used to characterize the amount of load shedding avaiable were obtained from a workflow which includes ResStock, DR-Path, and dsgrid. The data reflect the technical potential for residential load shedding in 11 states (AZ, CA, CO, FL, GA, MN, MT, NM, NY, TX, WA) and were developed using the 2018 weather year.
+The demonstration data used to characterize the amount of load shedding available were obtained from a workflow which includes ResStock, DR-Path, and dsgrid.
+The data reflect the technical potential for residential load shedding in 11 states (AZ, CA, CO, FL, GA, MN, MT, NM, NY, TX, WA) and were developed using the 2018 weather year.
 Through this implementation the demand response is effectively added as a new supply curve-based resource; however, the DR shed potential is only available during stress periods.
-If ReEDS chooses to dispatch DR shed, the "generation" from the resource is subtracted from the load considered in the resource adeqaucy calculations.
+If ReEDS chooses to dispatch DR shed, the "generation" from the resource is subtracted from the load considered in the resource adequacy calculations.
 The capital costs for the residential resource are derived from the installation cost for the DR-enabling technology (program implementation or procurement costs are not included).
 In addition to only allowing the shed resource to be dispatched during stress periods, a max daily capacity factor is defined.
 For the residential heating and cooling resources the max daily capacity factor is set to 4 hours per day.
 
 #### Adoptable Load Shape Modification
 
-This load management method reflects price-responsive demand response resources and is classified as a DR Shape technology in the model. DR-Shape is implemented in ReEDS as an endogenous flexibility resource rooted in pre-computed shape profiles that characterize the potential for deferred demand. The resource is represented as hourly time series of fractions describing two quantities: the share of load that can be delayed away from its baseline hour ("generation," in the sense of load reduction), and the corresponding additional load that appears in a later hour when the deferred energy is consumed. These fractional profiles are coupled with the adopted DR Shape capacity the model chooses to invest in, with the upper bound on adoptable capacity informed by the MW potential of the resource. In the model, the DR-Shape "generation" fraction is subtracted from the load in the hours when deferral occurs, while the "load" fraction is added back in the hours when deferred energy is recovered. The modifications to the load as a results of DR Shape adoption are incorporated into the load considered in the resource adequacy calculations. The DR Shape resource is available in both representative and stress periods. 
+This load management method reflects price-responsive demand response resources and is classified as a DR Shape technology in the model. 
+DR-Shape is implemented in ReEDS as a flexibility resource rooted in pre-computed shape profiles that characterize the potential for deferred demand. 
+The resource is represented as hourly time series of fractions describing two quantities: the share of load that can be delayed away from its baseline hour ("generation," in the sense of load reduction), and the corresponding additional load that appears in a later hour when the deferred energy is consumed.
+These fractional profiles are coupled with the adopted DR Shape capacity the model chooses to invest in, with the upper bound on adoptable capacity informed by the MW potential of the resource. 
+The amount of DR shape capacity the model builds is an endogenous decision variable, while the normalized shape fraction profiles are exogenously defined. 
+The modification to the load in the model is then taken as the adopted DR Shape capacity scaled by the "generation' and "load" profiles. 
+In the model, the DR-Shape "generation" fraction is subtracted from the load in the hours when deferral occurs, while the "load" fraction is added back in the hours when deferred energy is recovered. 
+The modifications to the load as a results of DR Shape adoption are incorporated into the load considered in the resource adequacy calculations. 
+The DR Shape resource is available in both representative and stress periods. 
 
 
 #### Load Shifting
 
-DR-Shift is implemented in ReEDS as an endogenous flexibility resource that represents load-shifting potential through a storage-like formulation with time-dependent charge and discharge bounds. Rather than pre-computing fixed shape profiles, DR-Shift is characterized by three inputs: a discharge profile defining the load available to be deferred in each hour (equivalent to immediate consumption if the resource is not participating in demand response), a charge profile defining the outer bound on when deferred energy can be recovered (the latest possible payback window), and an energy profile defining the flexibility or deferment potential. Within the ReEDS optimization, DR-Shift is dispatched endogenously subject to four constraints: a capacity constraint ensuring that resource use does not exceed time-varying availability (for both the discharge and charge profiles), a storage level constraint that tracks the state of charge of the DR-Shift device, and a duration constraint ensuring that the storage level does not exceed the time-varying energy capacity at any hour. This formulation is intended to reflect direct load control programs in which a utility or aggregator can shift flexible end-use loads — such as water heating, space conditioning, or electric vehicle charging — within bounded windows, conserving net energy consumption while allowing the optimization to determine the least-cost dispatch timing across the planning horizon.
+DR-Shift is implemented in ReEDS as an endogenous flexibility resource that represents load-shifting potential through a storage-like formulation with time-dependent charge and discharge bounds. 
+Rather than pre-computing fixed shape profiles, DR-Shift is characterized by three inputs: a discharge profile defining the load available to be deferred in each hour (equivalent to immediate consumption if the resource is not participating in demand response), a charge profile defining the outer bound on when deferred energy can be recovered (the latest possible payback window), and an energy profile defining the flexibility or deferment potential. 
+Within the ReEDS optimization, DR-Shift is dispatched endogenously subject to several constraints: 
+1. A capacity constraint ensuring that resource use does not exceed time-varying availability (for both the discharge and charge profiles).
+2. A storage level constraint that tracks the state of charge of the DR-Shift device.
+3. A duration constraint ensuring that the storage level does not exceed the time-varying energy capacity at any hour.
+
+This formulation is intended to reflect direct load control programs in which a utility or aggregator can shift flexible end-use loads — such as water heating, space conditioning, or electric vehicle charging — within bounded windows, conserving net energy consumption while allowing the optimization to determine the least-cost dispatch timing across the planning horizon.
 
 ## Transmission
 
