@@ -391,10 +391,13 @@ def build_html(output_dir, core_path):
                         'cost factor is the energy-weighted LCOE of the bins built there over the LCOE '
                         'base, scaled as in the next figure. Lines are the national values of the next '
                         'figure, with its markers, and the energy-weighted mean of the value-factor dots '
-                        'equals the national value factor. The national cost factor takes LVOE as the '
-                        'marginal LCOE, while the dots use the LCOE of the bins actually built, so the '
-                        'spread of the value&#8211;cost factor cloud is how far each region&rsquo;s '
-                        'builds are from breaking even. Tick labels give the national market share under '
+                        'equals the national value factor. The lines take LVOE as the marginal LCOE, '
+                        'while the dots use the LCOE of the bins actually built. Built LCOE is at or '
+                        'below LVOE in every region, so each dot&rsquo;s 1/CF and value&#8211;cost '
+                        'factor sit at or above their marginal values, and the value&#8211;cost factor '
+                        'dots lie on or above the national line. The gap is rent: on bins cheaper than '
+                        'the costliest one built in the region, and in regions whose bins are all '
+                        'fully built. Tick labels give the national market share under '
                         'each year. Linear axis.', order)
     fig2 = figure(output_dir, 'plcoe_pitch_VCF_power_synced.png', 4,
                   'Value factor and value&#8211;cost factor against market share.',
