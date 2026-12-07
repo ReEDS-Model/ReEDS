@@ -68,6 +68,7 @@
 <li class="toctree-l2"><a class="reference internal" href="#analyzing-finished-cases">Analyzing finished cases</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#compare-results-postprocessing-compare-cases-py">Compare results: <code class="docutils literal notranslate"><span class="pre">postprocessing/compare_cases.py</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#run-pras-postprocessing-run-reeds2pras-py">Run PRAS: <code class="docutils literal notranslate"><span class="pre">postprocessing/run_reeds2pras.py</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="#parse-a-run-for-r2x-postprocessing-run-r2x-py">Parse a run for R2X: <code class="docutils literal notranslate"><span class="pre">postprocessing/run_r2x.py</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#run-a-dispatch-model-postprocessing-run-pcm-py">Run a dispatch model: <code class="docutils literal notranslate"><span class="pre">postprocessing/run_pcm.py</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#generate-static-plots-postprocessing-single-case-plots-py">Generate static plots: <code class="docutils literal notranslate"><span class="pre">postprocessing/single_case_plots.py</span></code></a></li>
 <li class="toctree-l3"><a class="reference internal" href="#generate-interactive-plots-postprocessing-bokehpivot">Generate interactive plots: <code class="docutils literal notranslate"><span class="pre">postprocessing/bokehpivot</span></code></a></li>
@@ -213,6 +214,22 @@ The first case in the list is treated as the base case, and other cases are all 
 <p>The PRAS model is typically run multiple times during each ReEDS case (as long as <code class="docutils literal notranslate"><span class="pre">GSw_PRM_CapCredit</span> <span class="pre">=</span> <span class="pre">0</span></code>) to ensure resource adequacy.
 This script reruns PRAS on a finished ReEDS case (provided by the single required command-line argument) and allows the settings to be changed.
 For example, to use a different number of samples than are specified by the default <code class="docutils literal notranslate"><span class="pre">pras_samples</span></code> switch, use the <code class="docutils literal notranslate"><span class="pre">-s/--samples</span></code> command-line argument.</p>
+</section>
+<section id="parse-a-run-for-r2x-postprocessing-run-r2x-py">
+<h3>Parse a run for R2X: <code class="docutils literal notranslate"><span class="pre">postprocessing/run_r2x.py</span></code><a class="headerlink" href="#parse-a-run-for-r2x-postprocessing-run-r2x-py" title="Link to this heading"></a></h3>
+<p>This script converts a completed ReEDS run into an R2X system using <code class="docutils literal notranslate"><span class="pre">r2x-reeds</span></code>.
+Run it against a copy of the run directory because the parser can update input files in place.
+For example, with <code class="docutils literal notranslate"><span class="pre">uv</span></code> and Python 3.11:</p>
+<div class="highlight-bash notranslate"><div class="highlight"><pre><span></span>uv<span class="w"> </span>run<span class="w"> </span>--python<span class="w"> </span><span class="m">3</span>.11<span class="w"> </span>--script<span class="w"> </span>postprocessing/run_r2x.py<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--reeds-run-path<span class="w"> </span>runs/example_case<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--scenario<span class="w"> </span>example_case<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--solve-year<span class="w"> </span><span class="m">2030</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--weather-year<span class="w"> </span><span class="m">2012</span><span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--system-json<span class="w"> </span>example_system.json
+</pre></div>
+</div>
+<p>The command writes <code class="docutils literal notranslate"><span class="pre">example_system.json</span></code> and an <code class="docutils literal notranslate"><span class="pre">example_system_time_series/</span></code> directory.
+Keep both together to reload the system.</p>
 </section>
 <section id="run-a-dispatch-model-postprocessing-run-pcm-py">
 <h3>Run a dispatch model: <code class="docutils literal notranslate"><span class="pre">postprocessing/run_pcm.py</span></code><a class="headerlink" href="#run-a-dispatch-model-postprocessing-run-pcm-py" title="Link to this heading"></a></h3>
