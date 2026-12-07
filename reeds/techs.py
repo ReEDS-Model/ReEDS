@@ -18,7 +18,7 @@ TECH_FAMILY = {
 ### Functions
 def expand_star(techs):
     '''
-    Expand the GAMS range convention (e.g. geohydro_allkm_1*geohydro_allkm_10 becomes geohydro_allkm_1, geohydro_allkm_2,..., geohydro_allkm_10)
+    Expand the GAMS range convention (e.g. evmc_shape_1*evmc_shape_10 becomes evmc_shape_1, evmc_shape_2,..., evmc_shape_10)
     in a list of technology names. We assume the numbers we would like to enumerate occur
     at the end. Entries without a '*' are passed through unchanged.
     '''
@@ -36,59 +36,43 @@ def expand_star(techs):
     return expanded
 
 
-def split_class(i):
-    '''
-    Split a resource-class-bearing tech name into (base, class), e.g.,
-    'geohydro_allkm_5' -> ('geohydro_allkm', 5).
-    Techs with no numeric class suffix (e.g. 'distpv') return (i, None).
-    '''
-    match = re.search(r'^(.+)_(\d+)$', i)
-    if match is None:
-        return i, None
-    return match.group(1), int(match.group(2))
-
-
 def get_collapsed_techs(case):
     '''
-    Map (family, class) to the technology name in i for technologies listed with more
-    than one class in i_c, e.g. ('upv', '5') -> 'upv'. The family is the name itself
-    unless TECH_FAMILY says otherwise. Classes are strings.
+    Map (family, class) to the technology name in i for every technology in i,
+    e.g. ('upv', '5') -> 'upv', ('wind-ofs', '7') -> 'wind-ofs-floating' and
+    ('distpv', '0') -> 'distpv'. The family is the name itself unless TECH_FAMILY says
+    otherwise. Classes are strings; technologies not listed in i_c have class '0'.
     '''
     i_c = reeds.io.read_input(case, 'i_c').astype({'c': str})
-    num_classes = i_c.groupby('i').c.nunique()
-    multi = i_c.loc[i_c.i.isin(num_classes.loc[num_classes > 1].index)]
-    keys = list(zip(multi.i.map(lambda i: TECH_FAMILY.get(i, i)), multi.c))
+    i = reeds.io.read_input(case, 'i').squeeze(1)
+    i_c = pd.concat(
+        [i_c, pd.DataFrame({'i': i.loc[~i.isin(i_c.i)], 'c': '0'})], ignore_index=True)
+    keys = list(zip(i_c.i.map(lambda i: TECH_FAMILY.get(i, i)), i_c.c))
     if len(set(keys)) != len(keys):
         raise ValueError('A (family, class) pair maps to more than one technology in i_c')
-    return dict(zip(keys, multi.i))
+    return dict(zip(keys, i_c.i))
 
 
 def get_tech_class_name(tech, c, collapsed):
     '''
     Return the name in the ReEDS technology set i for class c of technology
-    family tech.
-
-    Families in collapsed hold their classes under shared names, looked up by
-    (family, class) ('upv', 5 -> 'upv'). Other families get the class appended
-    ('tech', 5 -> 'tech_5').
+    family tech, looked up by (family, class) in collapsed ('upv', 5 -> 'upv').
+    If (tech, c) is not in collapsed, return tech when it is itself a name in i,
+    and raise a ValueError otherwise.
     Get collapsed from get_collapsed_techs(case).
 
     tech and c can be scalars, or pd.Series with the same index (returns a
     pd.Series).
     '''
     names = set(collapsed.values())
-    families = {family for family, _ in collapsed}
 
     def lookup(tech, c):
         c = str(c)
         if (tech, c) in collapsed:
             return collapsed[tech, c]
-        ## Class not in i_c for a family whose name is a technology: keep the name
         if tech in names:
             return tech
-        if tech in families:
-            raise ValueError(f'Class {c} of {tech} is not in i_c')
-        return f'{tech}_{c}'
+        raise ValueError(f'Class {c} of {tech} is not in i_c')
 
     if isinstance(tech, pd.Series):
         c = c if isinstance(c, pd.Series) else pd.Series(c, index=tech.index)

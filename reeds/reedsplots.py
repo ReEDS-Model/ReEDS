@@ -4477,16 +4477,16 @@ def map_h2_capacity(
     cap_storage = dfba.merge(h2_storage_cap, left_index=True, right_index=True)
 
     ### Load H2 turbine capacity, convert to kT/day
-    cap_ivrt_in = reeds.io.read_output(case, 'cap_ivrt')
-    cap_ivrt = cap_ivrt_in.loc[
-        cap_ivrt_in.i.map(lambda x: 'h2' in x.lower())
-        & (cap_ivrt_in.t==year)
+    cap_icvrt_in = reeds.io.read_output(case, 'cap_icvrt')
+    cap_icvrt = cap_icvrt_in.loc[
+        cap_icvrt_in.i.map(lambda x: 'h2' in x.lower())
+        & (cap_icvrt_in.t==year)
     ].set_index(['i','v','r']).Value
     heat_rate_in = reeds.io.read_output(case, 'heat_rate')
     heat_rate = heat_rate_in.loc[heat_rate_in.t==year].set_index(['i','v','r']).Value
     ## capacity [MW] * heat rate [MMBtu/MWh] * [metric ton/MMBtu] / 1000 * [24h/d] = [kT per day]
     cap_h2turbine = (
-        cap_ivrt.multiply(heat_rate).dropna() * h2_combustion_intensity / 1000 * 24
+        cap_icvrt.multiply(heat_rate).dropna() * h2_combustion_intensity / 1000 * 24
     ).rename('kTperday').groupby('r').sum()
     ## Merge with zone map
     cap_h2turbine = dfba.merge(cap_h2turbine, left_index=True, right_index=True)
