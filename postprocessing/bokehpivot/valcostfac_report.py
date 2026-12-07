@@ -51,7 +51,7 @@ def _swatch(tech, colors):
 
 
 def vcf_fit_table(df, techs=None):
-    """Power-fit exponents per tech: the band width is k_vcf - k_vf, what figure 3 shades.
+    """Power-fit exponents per tech: the band width is k_vcf - k_vf, what figure 4 shades.
 
     techs overrides the default panel selection, for series that are not model technologies -
     the gas supply-curve pair, which is one technology under two price assumptions.
@@ -380,7 +380,23 @@ def build_html(output_dir, core_path):
          ('Cost, post', True)], curt_rows)
 
     # ---- 02 value factor and value-cost factor ----
-    fig2 = figure(output_dir, 'plcoe_pitch_VCF_power_synced.png', 3,
+    fig_spread = figure(output_dir, 'factor_spread_byyear.png', 3,
+                        'Regional spread of value factor and cost factor, by model year.',
+                        'One dot per class and region the model built in that year, in the '
+                        'land-based wind and UPV runs, sized by its annual energy and coloured by its '
+                        'value-factor tercile that year, each tercile holding about a third of the '
+                        'energy. Each year has three clouds: value factor (circles), value&#8211;cost '
+                        'factor (squares) and the reciprocal of the cost factor (triangles). A '
+                        'region&rsquo;s value factor is its new-build LVOE over the national price; its '
+                        'cost factor is the energy-weighted LCOE of the bins built there over the LCOE '
+                        'base, scaled as in the next figure. Lines are the national values of the next '
+                        'figure, with its markers, and the energy-weighted mean of the value-factor dots '
+                        'equals the national value factor. The national cost factor takes LVOE as the '
+                        'marginal LCOE, while the dots use the LCOE of the bins actually built, so the '
+                        'spread of the value&#8211;cost factor cloud is how far each region&rsquo;s '
+                        'builds are from breaking even. Tick labels give the national market share under '
+                        'each year. Linear axis.', order)
+    fig2 = figure(output_dir, 'plcoe_pitch_VCF_power_synced.png', 4,
                   'Value factor and value&#8211;cost factor against market share.',
                   'One panel per technology, all on one pair of axis ranges. LCOE base is scaled '
                   'per technology until the two power fits share an intercept at zero market share; '
@@ -408,7 +424,7 @@ def build_html(output_dir, core_path):
         'technology&rsquo;s observed range',
         [('Technology', False)] + [(f'{x:.0%}', True) for x in decline_shares], decline_rows)
 
-    fig2b = figure(output_dir, 'plcoe_pitch_VCF_power_synced_postcurt.png', 4,
+    fig2b = figure(output_dir, 'plcoe_pitch_VCF_power_synced_postcurt.png', 5,
                    'The same figure with VRE per MWh generated.',
                    'A sensitivity on the energy basis. Above, wind and UPV value and cost are per '
                    'uncurtailed MWh, the basis of LVOE in valnew, while the dispatchable technologies '
@@ -420,7 +436,7 @@ def build_html(output_dir, core_path):
                    'New-build curtailment is well above fleet curtailment, since the marginal unit '
                    'is built into an already saturated region.', order)
 
-    fig2c = figure(output_dir, 'plcoe_pitch_VCF_power_synced_avail.png', 5,
+    fig2c = figure(output_dir, 'plcoe_pitch_VCF_power_synced_avail.png', 6,
                    'The same figure with every technology per MWh available.',
                    'The mirror of the sensitivity above. That one resolves the mixed default basis '
                    'by putting every technology per MWh generated; this one resolves it the other '
@@ -446,9 +462,9 @@ def build_html(output_dir, core_path):
          ('Market share', True), ('Cost factor', True), ('n', True)], fit_rows)
 
     # ---- 02a every technology on shared axes ----
-    all_fig = figure(output_dir, 'plcoe_pitch_all_tech_factors.png', 6,
+    all_fig = figure(output_dir, 'plcoe_pitch_all_tech_factors.png', 7,
                      'Value factor, cost factor and value&#8211;cost factor, all technologies.',
-                     'The series of the first figure in section 02, on its default energy basis '
+                     'The series of the second figure in section 02, on its default energy basis '
                      'rather than the post-curtailment or available-energy ones, with one panel per '
                      'factor and every technology on it, drawn as points joined in order of market '
                      'share. The value factor is as computed; the cost and value&#8211;cost factors '
@@ -461,7 +477,7 @@ def build_html(output_dir, core_path):
                      'left out, as in the figures above.', order)
 
     # ---- 02b gas against the national gas supply curve ----
-    gas_fuel_fig = figure(output_dir, 'gas_supply_curve_fuel.png', 7,
+    gas_fuel_fig = figure(output_dir, 'gas_supply_curve_fuel.png', 8,
                           'Fuel cost a new Gas-CC would face under the national gas supply curve.',
                           'nat_beta times the run&rsquo;s electric-sector gas burn above the AEO '
                           'reference, converted at the new-build heat rate. Labels give the burn '
@@ -469,7 +485,7 @@ def build_html(output_dir, core_path):
                           'curve is applied: the census-division term is omitted because re-siting '
                           'would partly avoid it, while the national one can only be avoided by '
                           'building less gas.', order)
-    gas_fig = figure(output_dir, 'gas_supply_curve_vcf.png', 8,
+    gas_fig = figure(output_dir, 'gas_supply_curve_vcf.png', 9,
                      'Value factor and value&#8211;cost factor for Gas-CC, static against '
                      'supply-curve gas.',
                      'The construction of the figure in section 02, drawn by the same function, '
@@ -521,7 +537,7 @@ def build_html(output_dir, core_path):
         gas_rows)
 
     # ---- 03 log decomposition ----
-    fig3 = figure(output_dir, 'plcoe_pitch_VRE_VCF_decomposition.png', 9,
+    fig3 = figure(output_dir, 'plcoe_pitch_VRE_VCF_decomposition.png', 10,
                   'Log decline in value&#8211;cost factor, split into value and cost parts.',
                   'Bar height is &minus;ln(VCF) at that market share, the total log decline. The '
                   'two segments are &minus;ln(VF) and &minus;ln(1/CF), which sum to it exactly. '
@@ -538,7 +554,7 @@ def build_html(output_dir, core_path):
          ('Cost share', True)], share_rows)
 
     # ---- 04 maps ----
-    map_figs, n = '', 10
+    map_figs, n = '', 11
     for tech in vre:
         slug = display_tech(tech).lower().replace(' ', '-')
         block = figure(
@@ -723,7 +739,7 @@ def build_html(output_dir, core_path):
      '<span class="eq">(1&minus;x)<sup>k<sub>VCF</sub> &minus; k<sub>VF</sub></sup></span>, so the '
      'exponent difference is the band width in the table below. Technologies whose data does not '
      'approach zero market share have that intercept extrapolated rather than measured, and the '
-     'figure marks them.</p></div>', fig2, fit_table, decline_table, fig2b, fig2c)}
+     'figure marks them.</p></div>', fig_spread, fig2, fit_table, decline_table, fig2b, fig2c)}
 
 {sec('02a', 'All technologies on shared axes',
      '<div class="col"><p>The same scaled series as section 02, regrouped by factor rather than by '

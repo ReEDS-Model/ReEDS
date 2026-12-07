@@ -49,6 +49,8 @@ scatter_year_step = 4 #Calendar-year stride for the by-year scatter, matching sp
 scatter_shared_axes = False #True gives every panel in a technology row one axis range, so the cloud can be watched moving year to year; False scales each panel on its own, which resolves the within-year pattern - on a shared range the early years, where LCOE and LVOE both sit near 40 $/MWh, are a dot in the corner of a range set by the last year. The 45-degree line and the LVOE/LCOE annotation carry the cross-year comparison either way.
 scatter_size_max = 260 #Marker area in points^2 for the largest AEP in the figure; sizes scale linearly with AEP from there.
 scatter_pen_cmap = 'YlOrRd' #Colours each dot by the penetration of its region.
+spread_tercile_colors = ['#2166ac', '#8c8c8c', '#b2182b'] #Low, middle and high value-factor terciles on the regional spread figure.
+spread_size_max = 140 #Marker area in points^2 for the largest class-region energy on the regional spread figure.
 
 lcoe_cols = ['tech', 'vintage', 'rb', 'year', 'bin', 'lcoe']
 avail_cols = ['tech', 'rb', 'year', 'bin', 'avail_mw']
@@ -343,6 +345,109 @@ def plot_lvoe_vs_lcoe_scatter(data, output_path):
     return fig
 
 
+def prep_spread(scatter, factors):
+    """One row per new-build (class, region, year): value factor, 1/CF and VCF, scaled as the fit charts.
+
+    Bins of a class in a region share one LVOE, so they are pooled: weight is their summed AEP and
+    LCOE is the AEP-weighted mean of their model lcoe, on the mandate-scaled basis the model
+    optimised on, which is the basis LVOE breaks even against.
+
+    Each region is placed relative to the national values of plcoe_pitch_all_tech_factors.csv,
+    with L the AEP-weighted mean LVOE over the year's class-regions:
+        VF_r = VF * LVOE_r / L,   CF_r = CF * LCOE_r / L,   VCF_r = VF_r / CF_r = VCF * LVOE_r / LCOE_r.
+    The national cost factor takes LVOE as the marginal LCOE, so with LCOE_r in place of LVOE_r it
+    is the region's cost against the same scaled LCOE base. The AEP-weighted mean of VF_r is the
+    national VF exactly, and working in ratios keeps the dollar basis out of it.
+    """
+    rows = []
+    for tech, d in scatter.items():
+        f = factors[factors['tech'] == tech].set_index('year')
+        d = d.assign(lcoe_x_aep=d['lcoe'] * d['aep_gwh'])
+        g = d.groupby(['year', 'tech', 'rb']).agg(
+            aep_gwh=('aep_gwh', 'sum'), lvoe=('lvoe', 'first'), lcoe_x_aep=('lcoe_x_aep', 'sum'))
+        g['lcoe'] = g['lcoe_x_aep'] / g['aep_gwh']
+        g = g.drop(columns='lcoe_x_aep').reset_index().rename(columns={'tech': 'class'})
+        for year, y in g.groupby('year'):
+            if year not in f.index:
+                continue
+            L = np.average(y['lvoe'], weights=y['aep_gwh'])
+            nat = f.loc[year]
+            y = y.assign(tech=tech, gen_frac=nat['gen_frac'],
+                         vf=nat['value_factor'] * y['lvoe'] / L,
+                         inv_cf=L / (nat['cost_factor'] * y['lcoe']))
+            y['vcf'] = y['vf'] * y['inv_cf']
+            #Terciles of value factor by energy, so each holds about a third of the year's AEP.
+            y = y.sort_values('vf')
+            mid = (y['aep_gwh'].cumsum() - y['aep_gwh'] / 2) / y['aep_gwh'].sum()
+            y['tercile'] = np.minimum((mid * 3).astype(int), 2)
+            rows.append(y)
+    return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
+
+
+def plot_factor_spread(spread, factors, output_path):
+    """Regional spread of value factor and 1/CF by model year, against the national lines.
+
+    Each year has three clouds of class-region dots - value factor, 1/CF, value-cost factor -
+    side by side, sized by AEP and coloured by value-factor tercile, so a region's colour can be
+    followed from the VF cloud to the 1/CF cloud. Lines are the national values from the fit charts,
+    with the same markers and LCOE base scaling. Linear axis, techs as rows.
+    """
+    techs = [t for t in tech_prefix_map if t in set(spread['tech'])]
+    colors = build_color_map(techs)
+    offsets = {'vf': -0.55, 'vcf': 0.0, 'inv_cf': 0.55}
+    markers = {'vf': 'o', 'vcf': 's', 'inv_cf': '^'}
+    rng = np.random.default_rng(0)
+    aep_max = spread['aep_gwh'].max()
+    ymax = max(1.1, float(spread[['vf', 'inv_cf']].max().max()) * 1.04)
+    fig, axes = plt.subplots(len(techs), 1, squeeze=False, figsize=(13, 3.9 * len(techs)),
+                             gridspec_kw={'hspace': 0.42})
+    for ax, tech in zip(axes[:, 0], techs):
+        s = spread[spread['tech'] == tech].sort_values('aep_gwh', ascending=False)
+        nat = factors[(factors['tech'] == tech) & factors['year'].isin(s['year'])].sort_values('year')
+        jitter = rng.uniform(-0.2, 0.2, len(s))
+        for col in ['vf', 'vcf', 'inv_cf']:
+            ax.scatter(s['year'] + offsets[col] + jitter, s[col], marker=markers[col],
+                       s=spread_size_max * s['aep_gwh'] / aep_max + 5,
+                       c=[spread_tercile_colors[t] for t in s['tercile']], alpha=0.45,
+                       edgecolor='white', linewidth=0.3, zorder=3)
+        line = dict(markersize=6, markeredgecolor='white', markeredgewidth=0.8, linewidth=1.6, zorder=5)
+        ax.plot(nat['year'] + offsets['vf'], nat['value_factor'], marker='o', color=colors[tech],
+                linestyle='-', **line)
+        ax.plot(nat['year'] + offsets['vcf'], nat['value_cost_factor'], marker='s',
+                color=colors[tech], linestyle='--', **line)
+        ax.plot(nat['year'] + offsets['inv_cf'], 1 / nat['cost_factor'], marker='^', color='0.35',
+                linestyle='-.', **line)
+        years = nat['year'].tolist()
+        ax.set_xticks(years)
+        ax.set_xticklabels([f'{y}\n{g:.0%}' for y, g in zip(years, nat['gen_frac'])], fontsize=8)
+        ax.set_xlim(min(years) - 1.2, max(years) + 1.2)
+        ax.set_ylim(0, ymax)
+        ax.set_title(display_tech(tech), fontsize=11)
+        ax.set_ylabel('Factor (LCOE base scaled)', fontsize=9)
+        ax.grid(True, axis='y', linestyle='--', linewidth=0.5, alpha=0.6)
+        ax.set_axisbelow(True)
+        ax.tick_params(axis='y', labelsize=8)
+    axes[-1, 0].set_xlabel('Model year, and national market share (% of generation)', fontsize=9)
+
+    from matplotlib.lines import Line2D
+    gray = '0.45'
+    series = [
+        Line2D([], [], color=gray, marker='o', linestyle='-', label='value factor: national line, regional dots'),
+        Line2D([], [], color=gray, marker='s', linestyle='--', label='value-cost factor'),
+        Line2D([], [], color='0.35', marker='^', linestyle='-.', label='1/(cost factor)'),
+    ]
+    terciles = [Line2D([], [], color=c, marker='o', linestyle='', alpha=0.7, label=l)
+                for c, l in zip(spread_tercile_colors[::-1],
+                                ['regions in the top third by value factor', 'middle third', 'bottom third'])]
+    #Interleaved so the legend's column-wise fill puts the series on one row and the terciles below.
+    handles = [h for pair in zip(series, terciles) for h in pair]
+    fig.legend(handles=handles, loc='lower center', ncol=3, fontsize=8.5, frameon=False,
+               bbox_to_anchor=(0.5, -0.03 - 0.02 * (2 - len(techs))))
+    fig.subplots_adjust(bottom=0.14 if len(techs) > 1 else 0.25)
+    fig.savefig(output_path, dpi=300, bbox_inches='tight')
+    return fig
+
+
 def make_figs(valcostfac_core_path=valcostfac_core_path, scenarios_path=scenarios_path,
               output_dir=None):
     """Write the comparison figure and its table next to valcostfac_core.csv."""
@@ -363,6 +468,17 @@ def make_figs(valcostfac_core_path=valcostfac_core_path, scenarios_path=scenario
             plt.close(fig)
             pd.concat(scatter.values(), ignore_index=True).to_csv(
                 os.path.join(output_dir, 'lvoe_vs_lcoe_byyear.csv'), index=False)
+            #Regional spread of the factors by year, against the national lines of the fit charts.
+            #Needs plcoe_pitch_all_tech_factors.csv, which plcoe_pitch writes earlier in the report.
+            factors_path = os.path.join(output_dir, 'plcoe_pitch_all_tech_factors.csv')
+            if os.path.exists(factors_path):
+                factors = pd.read_csv(factors_path)
+                spread = prep_spread(scatter, factors)
+                if not spread.empty:
+                    fig = plot_factor_spread(
+                        spread, factors, os.path.join(output_dir, 'factor_spread_byyear.png'))
+                    plt.close(fig)
+                    spread.to_csv(os.path.join(output_dir, 'factor_spread_byyear.csv'), index=False)
     out = pd.concat(data.values(), ignore_index=True)
     out.to_csv(os.path.join(output_dir, 'lvoe_vs_lcoe.csv'), index=False)
     return out
