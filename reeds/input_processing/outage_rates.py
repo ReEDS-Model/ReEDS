@@ -136,12 +136,11 @@ def fill_empty_techs(df_prefill, inputs_case, fillvalues_tech=None, during_quart
     ### Parse inputs
     quarters = (
         reeds.io.read_input(inputs_case, 'quarter')
-        .squeeze(1).map(lambda x: x[:4]).tolist()
+        .squeeze(1).tolist()
     )
     if isinstance(during_quarters, str):
         assert during_quarters == 'all'
     elif isinstance(during_quarters, list):
-        during_quarters = [q[:4] for q in during_quarters]
         assert all([i in quarters for i in during_quarters])
     else:
         raise ValueError(
@@ -187,7 +186,7 @@ def fill_empty_techs(df_prefill, inputs_case, fillvalues_tech=None, during_quart
             month2quarter = pd.read_csv(
                 os.path.join(inputs_case, 'month2quarter.csv'),
                 index_col='month',
-            ).squeeze(1).map(lambda x: x[:4])
+            ).squeeze(1)
             total_hours = len(dfout_filled)
             outage_hours = (
                 dfout_filled.index.month.map(month2quarter)

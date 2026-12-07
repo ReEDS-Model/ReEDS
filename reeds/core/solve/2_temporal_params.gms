@@ -272,7 +272,7 @@ hours_daily(h_stress) = %GSw_HourlyChunkLengthStress% ;
 trans_cap_delta(allh,t) = 0 ;
 trans_cap_delta(h,t) = 
     climate_heuristics_finalyear('trans_summer_cap_delta') * climate_heuristics_yearfrac(t)
-    * sum{quarter$sameas(quarter,"summ"), frac_h_quarter_weights(h,quarter) };
+    * sum{quarter$sameas(quarter,"summer"), frac_h_quarter_weights(h,quarter) };
 
 
 *=============================================
@@ -853,8 +853,8 @@ peakdem_static_h(r,h,t) = peak_h(r,h,t) * (1 - sum{flex_type, flex_demand_frac(f
 * -- Fossil gas supply curve --
 *=============================================
 
-gasadder_cd(cendiv,t,allh) = 0 ;
-gasadder_cd(cendiv,t,h) = (gasprice_ref(cendiv,t) - gasprice_nat(t))/2 ;
+gasadder_cd(s,cendiv,t,allh) = 0 ;
+gasadder_cd(s,cendiv,t,h) = (gasprice_ref(s,cendiv,t) - gasprice_nat(s,t))/2 ;
 
 * Written by hourly_writetimeseries.py
 $onempty
@@ -882,8 +882,8 @@ $offempty
 * If GSw_GasPriceAdjMethod = 1, replace daily regional adjustments with the national wintertime markup
 szn_adj_gas(allh) = 0 ;
 szn_adj_gas(h) = 1 ;
-szn_adj_gas(h)$frac_h_quarter_weights(h,"wint") =
-    szn_adj_gas(h) + frac_h_quarter_weights(h,"wint") * szn_adj_gas_winter ;
+szn_adj_gas(h)$frac_h_quarter_weights(h,"winter") =
+    szn_adj_gas(h) + frac_h_quarter_weights(h,"winter") * szn_adj_gas_winter ;
 * Renormalize so hour-weighted average of szn_adj_gas is 1
 scalar szn_adj_gas_avg "--unitless-- hour-weighted average of natural gas seasonal adjustment" ;
 szn_adj_gas_avg = sum{h, szn_adj_gas(h) * hours(h) } / sum{h, hours(h) } ;
@@ -912,7 +912,7 @@ avail(i,r,h)$avail(i,r,h) = round(avail(i,r,h),3) ;
 can_imports_szn(r,szn,t)$can_imports_szn(r,szn,t) = round(can_imports_szn(r,szn,t),3) ;
 can_exports_h(r,h,t)$can_exports_h(r,h,t) = round(can_exports_h(r,h,t),3) ;
 frac_h_ccseason_weights(h,ccseason)$frac_h_ccseason_weights(h,ccseason) = round(frac_h_ccseason_weights(h,ccseason),3) ;
-gasadder_cd(cendiv,t,h)$gasadder_cd(cendiv,t,h) = round(gasadder_cd(cendiv,t,h),3) ;
+gasadder_cd(s,cendiv,t,h)$gasadder_cd(s,cendiv,t,h) = round(gasadder_cd(s,cendiv,t,h),3) ;
 h_weight_csapr(h)$h_weight_csapr(h) = round(h_weight_csapr(h),3) ;
 hours(h)$hours(h) = round(hours(h),3) ;
 load_exog(r,h,t)$load_exog(r,h,t) = round(load_exog(r,h,t),3) ;
