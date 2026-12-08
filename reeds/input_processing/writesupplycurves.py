@@ -1084,14 +1084,22 @@ def main(
                     'Zones with der-ftm-shape capacity (prescribed or in the supply curve) '
                     f'have no der_ftm_profile_change profile: {no_profile}'
                 )
-        # Optional bins must not be cheaper than bin1, or prescribed builds would not fill bin1
+        # Optional bins must not be cheaper than bin1, or prescribed builds would not fill bin1;
+        # bin1 cost is irrelevant where bin1 has no (prescribed) capacity
         cost_wide = der_ftm_sc['cost'].unstack('rscbin')
+        if 'bin1' in cost_wide.columns:
+            bin1_cap = (
+                der_ftm_sc['cap'].xs('bin1', level='rscbin')
+                .reindex(cost_wide.index).fillna(0)
+            )
+            cost_wide.loc[bin1_cap <= 0, 'bin1'] = np.nan
         bins = sorted(cost_wide.columns, key=lambda b: int(b.replace('bin', '')))
         cost_wide = cost_wide[bins]
         out_of_order = (cost_wide < cost_wide.cummax(axis=1)).any(axis=1)
         if out_of_order.any():
             raise ValueError(
-                'Costs in der_ftm_supplycurve.csv must not decrease from one bin to the next:\n'
+                'Costs in der_ftm_supplycurve.csv must not decrease from one bin to the next '
+                '(bin1 is skipped, shown as NaN, where it has no prescribed capacity):\n'
                 f'{cost_wide.loc[out_of_order]}'
             )
         der_ftm_sc['cost'] *= deflate[f'der_ftm_{sw.der_ftm_scen}']
