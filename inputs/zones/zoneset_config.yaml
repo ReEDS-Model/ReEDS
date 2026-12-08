@@ -3,7 +3,6 @@ drop_single_county_reinforcement_cost:
 - PJMcounty
 - UTcounty
 - WIcounty
-- z2972
 drop_interfaces_missing_cost:
 - z3109
 - PJMcounty
@@ -14,4 +13,3 @@ reeds2pras_unitsize_unconstrain_counties:
 - PJMcounty
 - UTcounty
 - WIcounty
-- z2972

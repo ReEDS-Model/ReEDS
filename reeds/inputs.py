@@ -850,7 +850,6 @@ def validate_zoneset(GSw_ZoneSet):
             'z90',
             'z132',
             'z134',
-            'z2972',
             'z3109',
             'UTcounty',
             'PJMcounty',
