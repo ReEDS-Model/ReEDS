@@ -8,7 +8,7 @@ The intended path preserves existing input preparation and replaces GAMS calcula
 
 ## Setup and discovery
 
-Existing environment.yml specifies the original ReEDS environment and GAMS-related packages; it is not a verified installation recipe for the new backend. New dependencies and a separate pinned experimental environment require review. User GPU PC OS, CPU/RAM/disk, driver and package compatibility remain unknown. Hardware available by user report: RTX 5080; actual memory and available headroom must be measured. AWS account/region/quota/budget are not established.
+Existing environment.yml specifies the original ReEDS environment and GAMS-related packages; it is not a verified installation recipe for the new backend. New dependency installation requires separate user authorization; agents perform technical review using the objective gate register. User GPU PC OS, CPU/RAM/disk, driver and package compatibility remain unknown. Hardware available by user report: RTX 5080; actual memory and available headroom must be measured. AWS account/region/quota/budget are not established.
 
 This planning shell has python3 but no python alias. Running postprocessing/compare_cases.py --help with python3 failed because numpy is absent. No packages were installed to work around that failure.
 
@@ -63,4 +63,8 @@ Existing: reeds/core/setup (GAMS data/model/objective), reeds/core/solve (tempor
 - GDX import required in candidate: no-GAMS acceptance remains incomplete; inventory producer/consumer exchange rather than silently retaining runtime dependency.
 - AWS capacity/cost: select hardware after measurement and explicit bounded approval; do not execute legacy reeds/hpc/aws_setup.sh as a provisioning recipe.
 
-No unrelated issues were changed. Outstanding prerequisites are implementation approval, dependency design, hardware discovery, safe license policy, reference availability and cloud spending scope.
+No unrelated issues were changed. Prerequisites are scoped to the operation: dependencies before installation, hardware before GPU execution, safe lease policy before licensed jobs, and cloud spending/capacity only when M7 is ready. AWS setup cannot block local M0-M6 work.
+
+## Technical gate review
+
+Agents evaluate the objective gate register in plans.md. Each acceptance.json records exact checks, expected/actual values, command exit codes, source/input/tolerance/artifact hashes and an independent QA verdict. Missing evidence is BLOCKED, failed assertions are FAIL; only all required checks passing yields PASS. Human operation authorization is a separate record. M6 documents actual execution and reproduction; broader parity remains explicitly pending if reference evidence is unavailable. No implementation gates are passed yet.
