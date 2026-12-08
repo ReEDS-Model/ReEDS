@@ -2,21 +2,40 @@
 
 ## Status and authority
 
-Planning baseline: 2026-12-07. Source baseline inspected: main at 34b7a3e8. Planning documents are the only changes authorized for the current commit. No port implementation, dependency installation, licensed solve or AWS provisioning has occurred. This file is the execution source of truth; mark gates complete only with artifact evidence.
+Execution started on 2026-12-07. Source baseline is main at 34b7a3e8. The local implementation branch carries the four planning commits through 3c66d84f. M0 discovery and contract drafting are underway. This file is the execution source of truth; mark gates complete only with artifact evidence.
 
 The user explicitly requests GoAppGo parallel execution, independent modeling/solver plugins, local small cases, AWS larger cases, a documented successful Linopy/cuOpt ReEDS run, and careful GAMS checkout management. The user's 2026-12-07 instruction delegates technical gate review to the agents. Record a plan before formulation edits; use an independent QA agent for technical checkpoints and continue on PASS without asking for milestone confirmation. This delegation replaces routine human technical sign-off, but does not authorize dependencies, paid resources, licensed sessions or release actions beyond their separately recorded scope.
+
+## Implementation handoff
+
+The feature branch is `codex/reeds-pluggable-port`. The user explicitly authorized committing and pushing this checkpoint to that branch. Commit/push authorization is limited to this checkpoint. Reference GAMS commands, paid cloud use, PRs and releases retain their separate authorization.
+
+| Scope | Current verdict | Evidence |
+|---|---|---|
+| Local cuOpt runtime, M1.GPU | PASS | Locked WSL2 install, physical RTX 5080 UUID, 11 GPU barrier iterations, and independent reproduction. See docs/port/local-runtime.md. |
+| First generation slice, synthetic primals/objective/status | PASS for the five frozen cases | Four exact objectives and one expected infeasible result. Independent QA reproduced the semantic-key results and verified the source and solver log hashes. See docs/port/generation-slice.md. |
+| Full M0 and M2–M3 | Open | Real scenario scope, full portable schemas, remaining numerical cases, dual checks and component coverage are pending. |
+| Real-input execution and downstream milestones, M4–M8 | Open | No candidate real-input, licensed reference, cloud or national run has been performed. |
+
+### Decisions to revisit
+
+- **Real-input case.** Evaluate ND_small and Simple using the resolved switches, active technology/vintage domains, boundary flows and input availability. The current recommendation is a restricted two-zone ND_small first solve in 2010, conditional on a verified internal interface, explicit external boundary and complete provenance. Six required ND profile assets are absent from the checked local caches. Pre-market dropped and excess load must be modeled explicitly for 2010. Neither case is frozen. See docs/port/real-input-candidates.md for the one-zone diagnostic alternative, missing assets and active constraints.
+- **Scope expansion.** Prioritize the transformations and equations actually active in the selected case. Revisit no-generation periods and nonunit PV/capacity-linkage inputs with numerical fixtures. Validate canonical row duals with direct RHS perturbations before reporting prices.
+- **Data handoff and portability.** Freeze the portable prepared-input and result wire schemas, input provenance and the state/reliability exchange. The current prepared data are in-memory synthetic fixtures. Treat absolute evidence paths as local references and regenerate their artifacts on a fresh checkout when needed.
+- **GPU headroom.** The smoke and tiny fixtures establish runtime readiness. Free VRAM before those runs varied considerably. Set measured RAM/VRAM limits for the real-input run after its matrix dimensions are known.
+- **Reference and AWS.** Reuse verified reference artifacts where available. Keep new license checkout and cloud spending separately authorized. Activate AWS readiness at M7.
 
 ## Architecture and decisions
 
 Proposed source layout (not present yet):
 
-- `reeds/optimization/contracts.py`: versioned prepared data, sparse domains, scenario configuration, explicit prior state, result/status and capabilities.
-- `reeds/optimization/data/`: Python transformations replacing active GAMS setup calculations.
-- `reeds/optimization/backends/base.py`: modeling-backend protocol.
-- `reeds/optimization/backends/linopy/`: variables, constraints, objective and model construction.
-- `reeds/optimization/solvers/base.py`: solver capability/options/results protocol.
-- `reeds/optimization/solvers/{highs,cuopt}.py`: adapters; prefer tested native Linopy integrations to reimplementing solver APIs.
-- `reeds/optimization/{state,handoff,reporting}/`: sequential state, reliability exchange and compatible outputs.
+- `reeds_optimization/contracts.py`: versioned prepared data, sparse domains, scenario configuration, explicit prior state, result/status and capabilities.
+- `reeds_optimization/data/`: Python transformations replacing active GAMS setup calculations.
+- `reeds_optimization/backends/base.py`: modeling-backend protocol.
+- `reeds_optimization/backends/linopy/`: variables, constraints, objective and model construction.
+- `reeds_optimization/solvers/base.py`: solver capability/options/results protocol.
+- `reeds_optimization/solvers/{highs,cuopt}.py`: adapters; prefer tested native Linopy integrations to reimplementing solver APIs.
+- `reeds_optimization/{state,handoff,reporting}/`: sequential state, reliability exchange and compatible outputs.
 - `tools/reeds_port/`: environment discovery, reference supervision, runner, comparison and metrics.
 - `tests/optimization/`: independent fixtures, contract tests and parity tests.
 - `docs/port/`: inventories, interface spec, support/tolerance matrices, run evidence and successful-run report.
@@ -27,7 +46,7 @@ Flow: existing preprocessing -> backend-neutral prepared data/state -> selected 
 
 Model-backend and solver selection are separate configuration fields. A compatibility registry checks LP/MIP needs, dual availability, precision, warm-start/basis capabilities and file/native API support before constructing a model. Unknown options and unsupported pairs fail clearly. Solver-specific tuning is namespaced; common status, primal values, duals, objective offset and timing normalization have explicit conventions. Missing duals cannot silently become zero. Optional imports allow CPU-only environments and avoid loading GAMS in candidate execution.
 
-Choose native Linopy solver integrations first, with thin adapters that normalize results. Retain HiGHS for CPU validation. Reject the alternative of coupling all data/state/reporting directly to Linopy, and avoid a speculative generic modeling language. Preserve existing GAMS defaults; initial candidate support is a deliberately restricted sequential LP scenario, not all defaults. In this checkout H2, Canada and storage are not generally off by default; resolve overlays before declaring supported configurations. Defer FINITO, MGA and nonsequential modes until individually inventoried and validated.
+Choose native Linopy solver integrations first, with thin adapters that normalize results. Use the existing HiGHS environment only for optional CPU comparison. Reject the alternative of coupling all data/state/reporting directly to Linopy, and avoid a speculative generic modeling language. Preserve existing GAMS defaults; initial candidate support is a deliberately restricted sequential LP scenario, not all defaults. In this checkout H2, Canada and storage are not generally off by default; resolve overlays before declaring supported configurations. Defer FINITO, MGA and nonsequential modes until individually inventoried and validated.
 
 ## Team ownership and scheduling
 
@@ -57,7 +76,7 @@ Execution uses the task graph below; aggregate milestone labels report completio
 - **B[s] model slice:** after C0 and scoped M0.1/M0.2, implement planned component against schema-valid fixture data; do not wait for all production data or all solver pairs. Execute numerical tests only after Q[s] thresholds and the applicable runtime readiness PASS.
 - **I[s] integration:** join D[s], Q[s], B[s] and the needed adapter; freeze a snapshot, run independent review and scoped M3 checks. A component cannot be declared accepted on mocks alone. Generation core fixes the shared variable interface; storage and transmission can then develop concurrently in disjoint files.
 - **S0/O0 state/output:** start state controller, handoff schemas and report calculations after C0/result/state contracts using synthetic records; do not wait for all M3 or M4. Integrate with actual single-year outputs once that slice passes; production M5 acceptance still requires real-input evidence. CPU integration requires M4.EXEC.CPU, not aggregate M4.EXEC.
-- **REAL:** M4.EXEC.CPU and M4.EXEC.GPU independently require full selected-scenario M0 inventory/contracts/thresholds and integration checks for every active component, plus their respective CPU or GPU readiness. M4.EXEC.CPU enables CPU-only multiyear/output integration while GPU work remains pending. Aggregate M4.EXEC requires both instances. Reference checks join separately; no license/reference/AWS readiness edge into unrelated implementation.
+- **REAL:** M4.EXEC.CPU and M4.EXEC.GPU independently require full selected-scenario M0 inventory/contracts/thresholds and integration checks for every active component, plus their respective CPU or GPU readiness. M4.EXEC.CPU enables CPU-only multiyear/output integration while GPU work remains pending. M4.EXEC requires the GPU instance. CPU execution is an optional comparison. Reference checks join separately; no license/reference/AWS readiness edge into unrelated implementation.
 - **REPORT:** M4.EXEC plus M5.EXEC/M5.2/M5.3 -> M6. New licensed reference jobs require M1.REF; verified existing exports require provenance checks only. Missing parity evidence remains BLOCKED for parity/overall completion, not for truthful execution reporting.
 - **CLOUD:** M6 -> M7.READY -> M7.PILOT -> M7.PACIFIC -> M8. AWS account/quota/budget/provisioning gates activate only when the pilot is ready. Offline cloud-runner design and mocks can run earlier without paid resources or AWS credentials.
 
@@ -113,7 +132,7 @@ Verification: read-only inventory with rg; `git status --short`; resolve cases o
 
 Scope: runtime doctor, experimental environment specification, immutable reference artifacts, manifest/schema and QA analytical input specifications.
 
-Acceptance: M1.CPU, M1.GPU and M1.REF are independently evaluated readiness tracks. M1.CPU permits CPU work to advance; GPU and licensed-reference checks become mandatory only for work using those resources. Full M1 acceptance requires all three, but the full-M1 label is not a dependency of CPU-only M2/M3 development. No changes to canonical environment.yml or new dependencies without recorded authorization. Current environment pins Python 3.14 and includes GAMS APIs; compatibility must be measured.
+Acceptance: M1.CPU, M1.GPU and M1.REF are independently evaluated readiness tracks. M1.CPU permits CPU work to advance; GPU and licensed-reference checks become mandatory only for work using those resources. GPU readiness is required for candidate GPU execution. CPU readiness supports optional comparison work. Reference operations keep their separate authorization and parity gates. No changes to canonical environment.yml or new dependencies without recorded authorization. Current environment pins Python 3.14 and includes GAMS APIs; compatibility must be measured.
 
 Reference protocol: one global reference-job mutex across local agents and participating machines; designate one operator/host. Record known license occupancy, permitted checkout duration, normal release/expiry semantics and supported cleanup procedure. Generate a reviewed batch manifest before running. Use one supervised licensed invocation at a time, no retries on checkout errors/timeouts. Collect reusable transformed parameters, semantic row/column mapping and model exports where permitted in the fewest sessions. On failure, retain artifacts and stop reference scheduling; do not retry until occupancy is confirmed clear. Terminating a process is not proof of license release. Do not manipulate license files, clock or vendor lease mechanisms. Keep credentials/license contents out of artifacts. Alternative without a safe session: continue unlicensed contract/unit work and obtain reviewed reference exports from an authorized operator; mark parity gates pending.
 
@@ -121,9 +140,9 @@ Verification: approved doctor command must prove versions and solver availabilit
 
 ### M2 — Pluggable runtime and independent QA harness
 
-Scope: contracts, base modeling/solver interfaces, Linopy adapter shell, HiGHS/cuOpt adapters, result normalization, independent residual/objective checker and fixtures.
+Scope: contracts, base modeling/solver interfaces, Linopy adapter shell and cuOpt adapter, result normalization, independent residual/objective checker and fixtures.
 
-Acceptance: M2.1-M2.3 PASS for every required pair (initially Linopy/HiGHS and Linopy/cuOpt). CPU checks may advance independently, but missing GPU evidence leaves the GPU check BLOCKED; it is never silently omitted as an unavailable pair. Capability errors, duals, metrics and backend isolation are asserted by tests, not narrative review.
+Acceptance: M2.1-M2.3 require Linopy/cuOpt. Optional CPU checks may advance independently. Missing GPU evidence leaves the required GPU check BLOCKED. Capability errors, duals, metrics and backend isolation are asserted by tests, not narrative review.
 
 Proposed verification commands (not implemented): `python -m pytest tests/optimization/test_contracts.py tests/optimization/test_solvers.py`; `python tools/reeds_port/doctor.py --output <artifact-dir>`.
 
@@ -141,7 +160,7 @@ Scope: complete active transformation/equation coverage for a selected restricte
 
 Acceptance: M4.EXEC and M4.PARITY are separate required verdicts. M4.EXEC asserts real-input CPU/GPU execution and numeric resource ceilings; M4.PARITY asserts transformed-data/matrix/reference comparisons. Missing reference evidence leaves parity BLOCKED and cannot pass by explaining differences. No silent omission of active equations. Successful original preprocessing copied into a candidate run is not a fully GAMS-free end-to-end demonstration until all required dependencies are removed.
 
-Proposed verification: `python tools/reeds_port/run.py --manifest <small-case.json> --modeling-backend linopy --solver highs` and same command with `--solver cuopt`; independent comparator. Replace placeholders with verified absolute commands in run evidence.
+Proposed verification: `python tools/reeds_port/run.py --manifest <small-case.json> --modeling-backend linopy --solver cuopt` and independent comparator. Replace placeholders with verified absolute commands in run evidence.
 
 ### M5 — Sequential state, resource adequacy and GAMS-free reporting
 
@@ -193,7 +212,7 @@ All technical gates are self-reviewable by the coordinator and GoAppGo QA agent.
 
 Each gate emits proposed `docs/port/gates/<gate-id>/<instance-id>/<run-id>/acceptance.json` (large raw artifacts may live outside git). Instance IDs encode feature/scenario/backend-pair/contract version; unique run IDs prevent concurrent reviewers overwriting evidence. Evidence is immutable with supersession links; a coordinator-owned index points to the current verdict without replacing prior records. Required fields: gate/check IDs, declared scope, source/input/schema/tolerance/fixture hashes, exact command and working directory, tool versions, exit code, expected/actual values, artifact paths and SHA-256 hashes, implementation-author IDs, expected-result/checker/threshold-author IDs, reviewer identity/role, timestamp and verdict. Reviewer ID must be absent from all contributing author ID sets; coordinator schedules a different GoAppGo agent when QA authored the fixtures. States: PASS, FAIL, BLOCKED, NOT_APPLICABLE. Missing required evidence is BLOCKED; an executed violated assertion is FAIL. NOT_APPLICABLE needs a scope rule frozen before the run; lack of hardware/reference is not that rule. Every required assertion must PASS for its gate to PASS. Aggregate milestone PASS requires all required gates; partial CPU/execution progress retains separate verdicts.
 
-Keep authorization separate: record actual user-instruction reference/date/scope/limits for dependency additions, licensed operations, paid cloud usage and release actions. Agents can verify the record exists and an operation fits it; they cannot fabricate authorization. User-directed agent technical review needs no additional human formulation sign-off. A new ambiguity or change outside the approved scope is still surfaced under repository rules. This plan review does not start model implementation.
+Keep authorization separate: record actual user-instruction reference/date/scope/limits for dependency additions, licensed operations, paid cloud usage and release actions. Agents can verify the record exists and an operation fits it; they cannot fabricate authorization. User-directed agent technical review needs no additional human formulation sign-off. A new ambiguity or change outside the approved scope is still surfaced under repository rules. Start scoped model implementation after the applicable inventory, contracts and independent reviews pass.
 
 ### Numerical predicates and frozen inputs
 
@@ -213,13 +232,13 @@ For alternate optima require both solutions independently feasible and objective
 | M1.CPU | After dependency authorization, fresh pinned CPU environment creation, package imports and analytical smoke solve all exit 0; environment inventory captured; GAMS/cuOpt imports absent from candidate CPU path. |
 | M1.GPU | Before GPU execution, local inventory has OS, CPU/RAM/disk, GPU/VRAM/driver and runtime versions; fresh pinned GPU environment and analytical cuOpt smoke run exit 0 with intended physical GPU logged. |
 | M1.REF | Before any licensed job, policy/entitlement evidence and authorized batch manifest exist, lease availability confirmed through supported means; supervisor tests prove at most one job, zero automatic retries, lock retention/blocking after unknown lease, and rejection of a second host/job. Unknown occupancy blocks licensed work only. Reference artifacts carry source/input identities and hashes. |
-| M2.1 Adapters | Enumerated required backend/solver pairs pass status, primal, objective and dual perturbation fixtures; observed residuals and errors satisfy frozen predicates. Both initial pairs required for full PASS. |
+| M2.1 Adapters | Enumerated required backend/solver pairs pass status, primal, objective and dual perturbation fixtures; observed residuals and errors satisfy frozen predicates. Linopy/cuOpt is required for full PASS. An optional CPU comparison has its own scoped checks. |
 | M2.2 Isolation | Fake model backend runs through orchestration without Linopy; CPU-only process runs without cuOpt; candidate imports/subprocess traces show zero GAMS dependencies; model/solver pair and option rejection tests exit with the expected error before construction. |
 | M2.3 Failure/metrics | Fixtures simulate infeasible, interrupted, solver-error and missing-dual states with exact expected classifications; required timing/memory fields validate; failures do not emit success. |
 | M3.1 Analytical | Every frozen one-region fixture ID passes independent expected objective, primal/balance invariants and expected status; infeasible fixture is classified infeasible. |
 | M3.2 Coupled | Both regions/years covered; binding transmission, storage loss/chronology, retirement, carryover, emissions, high-demand and cheap-battery variant assertions all pass. Minimum fixture state controller belongs to M3. |
 | M3.3 Formulation | Named domains/senses/types match exactly, numeric transformed parameters/bounds/coefficient/RHS/offset checks pass; every active item has a passing check. Missing original reference leaves the ReEDS-parity subcheck BLOCKED even if analytical checks pass. |
-| M4.EXEC.CPU / M4.EXEC.GPU | Separate per-backend gate instances: real input provenance/scenario validate; zero unimplemented active items for the selected case; run exits 0 with accepted optimal termination, independent feasible/objective checks PASS, and measured RAM/VRAM/time below frozen numeric ceilings. CPU PASS enables CPU state/output integration; aggregate M4.EXEC and M6 require both CPU and GPU PASS. |
+| M4.EXEC.CPU / M4.EXEC.GPU | Separate per-backend gate instances: real input provenance/scenario validate; zero unimplemented active items for the selected case; run exits 0 with accepted optimal termination, independent feasible/objective checks PASS, and measured RAM/VRAM/time below frozen numeric ceilings. CPU PASS enables CPU state/output integration; aggregate M4.EXEC and M6 require GPU PASS. CPU execution is optional. |
 | M4.PARITY | Reference identity matches declared baseline/input/switch manifests; all required transformed-data/matrix/output checks PASS. Missing reference is BLOCKED, never waived by 'where available'. |
 | M5.EXEC State execution | Every modeled year has required prior/post-state and selected reliability feedback tables; exact schemas and independent state-transition/retirement/carryover invariants PASS. No missing year. |
 | M5.PARITY State reference | Every modeled year's state/feedback tables match reference under frozen numeric predicates. Missing reference is BLOCKED. Required for full M5/overall parity, not for M6 execution reporting. |
@@ -269,7 +288,9 @@ Measure preprocessing/build/export/transfer/solve/reliability/report time separa
 - [x] GoAppGo engineering, QA and platform planning contributions integrated.
 - [x] Record independent modeling/solver plugins, local/AWS ladder, required successful-run report and license-session constraints.
 - [x] User delegates technical gate review to agents; technical PASS does not require routine human sign-off.
-- [ ] Concrete new-dependency authorization recorded before installs (separate from technical verdict).
+- [x] Scoped CPU and WSL2 cuOpt dependency installation authorization recorded. Additional packages require separate authorization.
+- [x] M1.GPU runtime smoke and independent reproduction passed.
+- [x] Five synthetic generation primal/objective/status checks passed and were independently reproduced.
 - [ ] M0 scope/contracts/scenario/threshold checks PASS; future resource readiness is separate.
 - [ ] M1 environment and safe reference artifacts verified.
 - [ ] M2 adapters/QA contracts pass.
@@ -293,3 +314,50 @@ Objective-review follow-up: resolved aggregate-milestone dependency ambiguity by
 2026-12-07 concurrency revision: replaced aggregate execution barriers with scoped task readiness and a four-slot rolling queue; split disjoint model constraint ownership; started state/output against frozen schemas; added independent reviewer rotation, immutable snapshot reviews, dependency-aware evidence invalidation and separate host/GPU/license resource admission. AWS readiness remains M7-only. This changes scheduling, not acceptance predicates or authorized implementation scope.
 
 Concurrency review follow-up: architecture and QA agents found evidence-path collisions and a local/AWS hardware-manifest hash contradiction; evidence now uses unique instance/run paths and immutable supersession records, while AWS reproduction compares portable experiment identity and validates per-run environment differences separately. Structural and whitespace checks passed; runtime gates remain unexecuted.
+
+2026-12-07 kickoff: the user requested execution of kickoff-prompt.txt, authorizing M0 and scoped local implementation once prerequisite gates pass. Dependency installation, GAMS reference jobs and paid cloud execution remain separately gated. The implementation branch is codex/reeds-pluggable-port. Direct comparison with main showed only the five kickoff/control files on the planning branch.
+
+2026-12-07 GoAppGo prerequisite: verified the clean catalog at d117eac829147db4736453a6f89956998377244f, the installer and shared context, all 16 user-scope role files under C:/Users/Savan/.codex/agents against the catalog, and both skill installations under C:/Users/Savan/.agents/skills with user-scope metadata. The named Backend, QA and Platform agents were dispatched successfully. No refresh or backup was needed.
+
+| Task | Status | Exclusive path | Evidence expected |
+|---|---|---|---|
+| C0 contract seed | Partial | docs/port/interfaces.md, reeds_optimization/contracts.py, tests/optimization/test_contracts.py and root control files | Sparse domain validator and eight tests implemented. Full M0.2 is BLOCKED pending the remaining schemas and evidence. |
+| Generation M0.1 inventory | Draft complete | docs/port/inventory.md | Source/test mapping and case overlay analysis |
+| Generation M0.3 fixture design | Draft complete | docs/port/analytical-fixtures.md | Hand-derived results, test IDs and threshold proposal |
+| F0 environment discovery | Proposal ready | docs/port/local-runtime.md | Actual machine and package facts plus pinned dependency proposal |
+
+The candidate package lives at reeds_optimization rather than under reeds. Importing a reeds subpackage runs the existing eager reeds initializer. A separate package preserves the original initializer and gives the candidate a standard import path with no legacy runtime imports. Its current scope is only the first sparse-domain validation slice.
+
+Local validation ran python -B -m unittest discover -s tests/optimization -v (eight tests passed) and a fresh interpreter asserted that importing the contract loaded none of reeds, gams, gdxpds, linopy, cuopt or highspy. The existing repository pytest command could not start in the selected Windows interpreter because pytest was absent. Ruff was not on PATH. No runtime readiness, full M0 gate or default-case comparison has passed.
+
+Independent GoAppGo QA reviewed the interface draft and the initial sparse validator. The initial suite passed, but reviewer probes exposed accepted malformed keys, non-integer years and multiple regions. The validator and regression tests now cover those cases. The CPU package lock resolves 28 distributions. The provisional WSL GPU lock resolves 71 distributions. CPU environment authorization was requested in this chat. The proposed GPU environment still needs separate approval and verified resolution in the guest.
+
+GoAppGo QA reviewer c0_review independently reran the corrected sparse increment, with no authorship overlap with the coordinator. The unittest command exited 0 with eight passing tests. Separate probes confirmed rejection of malformed capacity, float year and multiple regions. This is component evidence, with full M0.2 BLOCKED. Reviewed working-tree hashes:
+
+- `reeds_optimization/contracts.py` SHA-256 `0a992ad8b6752f1684d6e1acb5cdc8808676807750ddf6e82f030a8e2ddcbc85`
+- `tests/optimization/test_contracts.py` SHA-256 `92f12f473ee9237c3e5a75dc47ae389441d4d33b044e0c9d443b326936b8198b`
+
+
+C0 continuation added version 1 prepared coefficient validation in reeds_optimization/prepared.py and normalized termination/validation records in reeds_optimization/outcomes.py. Coefficients cover demand/hours, initial capacity, generation mode and availability, variable and fixed operating cost, investment bounds and objective controls. The single operational scenario has implicit probability one in this increment. Independent QA reproduced an iterator bypass, mutable rows, invalid records and an oversized numeric conversion. Implementation and regression tests now reject those cases. The updated dependency-free suite passed 16 tests. The full prepared/result wire schema, provenance, state, duals and independent gate review remain open. No new packages or licensed workflows were used.
+
+2026-12-07 CPU authorization: the user approved the isolated CPU environment in this chat after reviewing the proposal. The install uses the existing Windows Python 3.13.5, C:/Users/Savan/.venvs/reeds-port-cpu, and the exact hash-pinned CPU lock. GPU dependency installation, licensed operations and AWS remain outside this approval.
+
+CPU runtime M1.CPU evidence: installation, pip check, and the analytical CPU smoke succeeded. Independent QA reproduced the exact status and objective. See docs/port/local-runtime.md for commands, observed values and hashes. M0.1, full M0.2 and M0.3 remain pending for the formulation slice. A separate dependency-free selection contract now tests model/solver compatibility, option namespaces, LP/MIP requirements and dual capability rejection. Candidate pytest passed 18 tests and 32 subtests. Full repo pytest failed at collection because this isolated lane lacks h5py and gdxpds. No GAMS or GPU solve was attempted.
+
+
+2026-12-07 solver scope correction: the user clarified that cuOpt is the required solver. The earlier HiGHS result is optional runtime evidence. It does not satisfy solver acceptance or gate completion for the real-input path. Reorder work toward the cuOpt runtime and selected formulation. Today's WSL2 query showed 479 MiB free out of 16,303 MiB on the RTX 5080. The isolated GPU dependencies remain outside the CPU installation authorization.
+
+GPU authorization: the user selected option one, approving the isolated Ubuntu WSL2 cuOpt package lock and the required Python venv support. The new environment is /home/avan/.venvs/reeds-port-cuopt. An Ubuntu package index refresh recovered the initial 404 for the venv package. The approved venv package required matching Python 3.12 and libexpat patch packages. No driver changes, reference operations or AWS operations were authorized or attempted.
+
+
+GPU runtime first execution passed its analytical oracle with Linopy 0.10.1/cuOpt 26.10.1, physical RTX 5080 UUID verified in CUDA and cuOpt logs. Independent reproduction is pending. The separate first generation increment has a reviewed formulation plan and executable analytical fixtures. QA cleared scoped builder implementation and identified remaining acceptance checks for nonunit PV and capacity linkage, periods with no generation, frozen GPU thresholds, and dual perturbations.
+
+
+M1.GPU runtime verified: isolated hash-checked install, pip check, CUDA device identity, native barrier smoke and independent reproduction all succeeded. Linopy/cuOpt both used the verified physical device. Do not take smoke headroom as the real-input limit.
+
+The first generation builder, bridge, detached output and independent checker are present. WSL candidate suite exited 0 with 61 tests and 40 subtests. Five prepared generation fixture outcomes matched their oracles on the cuOpt path. Evidence is in docs/port/generation-slice.md. Achieving complete scoped numerical acceptance still requires the declared dual/price checks and expanded numerical fixtures for nonunit coefficients and empty generation. Full real-input gates still require an active-feature inventory, preprocessing replacement and validated scenario selection.
+
+
+Independent GoAppGo QA reproduced the five-case generation run from the frozen snapshot and verified the 20 source/fixture/lock hashes. The next scoped inventory compares Simple and ND_small for a restricted real-input run, including region boundaries, actual source availability and additional active equations. This keeps real-input qualification separate from the passing analytical fixtures.
+
+Publication checkpoint: the implementation branch was fast-forwarded to the latest planning commit d9d5aeff, preserving the portable kickoff and skill setup. The candidate verification suite passed 61 tests and 40 subtests in WSL before staging. The tracked control documents and candidate code carry the execution checkpoint. Raw machine-local logs and environments are kept outside Git.

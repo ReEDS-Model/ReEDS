@@ -2,17 +2,21 @@
 
 ## Current state
 
-This repository currently has a plan for a pluggable ReEDS optimization path. The new backend, runner and successful-run report do not exist yet. No Linopy/cuOpt ReEDS solve has been performed or verified in this planning task. Read plans.md for milestones and approval gates.
+The pluggable ReEDS optimization port is in M0 discovery and interface design. The prepared generation slice runs through Linopy and cuOpt on analytical fixtures. The real-input runner and successful-run report are future deliverables. Read plans.md for milestones and approval gates.
 
-The intended path preserves existing input preparation and replaces GAMS calculations/model construction/state/reporting as required. Linopy is the first modeling plugin; HiGHS and cuOpt are independently selectable CPU/GPU solver plugins. The finished candidate must run without GAMS; reference tools stay separate.
+The intended path preserves existing input preparation and replaces GAMS calculations/model construction/state/reporting as required. Linopy is the first modeling plugin. cuOpt is the required solver for the real-input path. HiGHS is available for optional CPU comparisons. The finished candidate must run without GAMS; reference tools stay separate.
 
 ## Setup and discovery
 
 Existing environment.yml specifies the original ReEDS environment and GAMS-related packages; it is not a verified installation recipe for the new backend. New dependency installation requires separate user authorization; agents perform technical review using the objective gate register. User GPU PC OS, CPU/RAM/disk, driver and package compatibility remain unknown. Hardware available by user report: RTX 5080; actual memory and available headroom must be measured. AWS account/region/quota/budget are not established.
 
-This planning shell has python3 but no python alias. Running postprocessing/compare_cases.py --help with python3 failed because numpy is absent. No packages were installed to work around that failure.
+Use the M0 local runtime inventory to identify the Windows Python interpreter and existing packages before running port commands. The previous planning shell's environment is historical.
 
 There is currently no one-command start for the port. M4 must provide and verify a manifest-driven command; M6 must replace the proposed example below with an exact successful recipe.
+
+The candidate sparse-domain validator is in reeds_optimization/contracts.py. From the repository root, its standard-library checks run with `python -B -m unittest discover -s tests/optimization -v`. The test cases cover sparse generation eligibility and rejection of missing or duplicate demand, foreign generation keys, invalid investment domains and the wrong modeled year.
+
+The [local runtime proposal](docs/port/local-runtime.md) records the machine inventory and CPU/GPU dependency locks. The isolated Windows CPU and Ubuntu WSL2 cuOpt environments are installed and verified. The CPU environment is optional. The first slice starts with prepared analytical inputs. The next proposed real-input case is a restricted two-zone ND_small first solve in 2010. It still needs the missing profiles, a verified interface and boundary, pre-market slack and the remaining active equations. The [candidate assessment](docs/port/real-input-candidates.md) also covers a one-zone diagnostic and Simple.
 
 ## Proposed commands — not implemented
 
@@ -38,6 +42,18 @@ python postprocessing/compare_cases.py /absolute/path/to/reference /absolute/pat
 
 Existing output tests check file presence, not model equivalence. Plain pytest can depend on completed-run fixtures and required inputs. Record failures without skipping or relaxing them to pass. Comparison requires real compatible outputs and postprocessing dependencies. Original reference launcher example, requiring license-protocol approval first: `python runreeds.py -b port_reference -c test -s Pacific`. Never assume a dry run cannot contact licensing.
 
+## Reproduce the current cuOpt checkpoint
+
+Use the WSL2 environment and GPU smoke commands in [the runtime runbook](docs/port/local-runtime.md). From a WSL shell at the repository root, set CUDA_VISIBLE_DEVICES to the verified physical GPU UUID. Then run the following with the installed guest environment:
+
+```bash
+/home/avan/.venvs/reeds-port-cuopt/bin/python -B -m pytest tests/optimization -q
+PYTHONPATH="$PWD" /home/avan/.venvs/reeds-port-cuopt/bin/python -B \
+  tests/optimization/verify_cuopt_generation.py /absolute/path/to/new-fixture-results
+```
+
+Use a new output directory per run. Expect four optimal cases with USD objectives 274, 279.50, 287.25 and 94, plus the expected infeasible case. The runner writes status, semantic-key primals, objectives and native log hashes. [Recorded validation](docs/port/generation-slice.md)
+
 ## License-session procedure
 
 Before the first GAMS execution, record actual license category, entitlements, checkout/expiry policy, supported release method and occupancy check with the operator. The user has experienced long timed checkouts. Use one reference operator and one global lock across agents/machines; no parallel licensed jobs or automatic retries. Review a batch once, export reusable reference evidence in as few sessions as practical, then reuse those artifacts. If occupancy is unknown or a checkout fails, stop reference jobs. A terminated process does not prove release. Never expose license files/credentials or alter vendor lease mechanisms.
@@ -52,7 +68,7 @@ Run artifacts: manifest.json, config/, logs/, metrics/, model/, outputs/, compar
 
 ## Repository map and handoff
 
-Existing: reeds/core/setup (GAMS data/model/objective), reeds/core/solve (temporal/financial/year-state), reeds/core/terminus (reporting), reeds/resource_adequacy (feedback and GDX consumers), cases*.csv (switches/overlays), tests (smoke coverage). Proposed: reeds/optimization (contracts/plugins/data/state/reporting), tools/reeds_port (operations), tests/optimization (correctness), docs/port (evidence). Paths are not shipped until milestones mark them complete.
+Existing: reeds/core/setup (GAMS data/model/objective), reeds/core/solve (temporal/financial/year-state), reeds/core/terminus (reporting), reeds/resource_adequacy (feedback and GDX consumers), cases*.csv (switches/overlays), tests (smoke coverage). Proposed: reeds_optimization (contracts/plugins/data/state/reporting), tools/reeds_port (operations), tests/optimization (correctness), docs/port (evidence). Paths are not shipped until milestones mark them complete.
 
 ## Troubleshooting and limits
 
