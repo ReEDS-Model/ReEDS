@@ -993,7 +993,18 @@ def main(
             dr_capacity_scalar_reg = pd.DataFrame(
                 columns=pd.read_csv(fpath_scalar, nrows=0).columns)
         if write:
-            dr_capacity_scalar_reg.to_csv(fpath_scalar, index=False)
+            # Write to inputs.h5 for GAMS to load from .gdx
+            if not dr_capacity_scalar_reg.empty and 'Value' in dr_capacity_scalar_reg.columns:
+                # Reorder columns: indices first (i, r, allt), then value
+                df_h5 = dr_capacity_scalar_reg[['i', 'r', 'allt', 'Value']].copy()
+                reeds.io.write_to_inputs_h5(
+                    df_h5,
+                    dr_type + '_capacity_scalar',
+                    inputs_case,
+                    gamstype='parameter',
+                    units='unitless',
+                    comment='capacity multipliers over time'
+                )
 
 
     # %%----------------------------------------------------------------------------------

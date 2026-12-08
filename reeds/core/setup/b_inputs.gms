@@ -3424,141 +3424,15 @@ $offdelim
 $onlisting
 ;
 
-* Written by plantcostprep.py
-$onempty
-table dr_shed_capmult(i,r,allt) "--unitless-- dr_shed capital cost multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%dr_shed_capcostmult.csv
-$offdelim
-$onlisting
-;
-$offempty
+* DR capital cost multipliers are now loaded from inputs.h5 via autocode/b_declare_load_parameters.gms
+* (see plantcostprep.py write_dr_capmult_to_h5 calls)
 
-* Written by plantcostprep.py
-$onempty
-table dr_shape_capmult(i,r,allt) "--unitless-- dr_shape capital cost multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%dr_shape_capcostmult.csv
-$offdelim
-$onlisting
-;
-$offempty
+* DR capacity scalars are now loaded from inputs.h5 via autocode/b_declare_load_parameters.gms
+* (see writesupplycurves.py write_to_inputs_h5 calls)
 
-* Written by plantcostprep.py
-$onempty
-table dr_shift_capmult(i,r,allt) "--unitless-- dr_shift capital cost multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%dr_shift_capcostmult.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-* Written by writesupplycurves.py
-$onempty
-table dr_shed_capacity_scalar(i,r,allt) "--unitless-- dr_shed capacity multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%dr_shed_capacity_scalar.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-* Written by writesupplycurves.py
-$onempty
-table dr_shape_capacity_scalar(i,r,allt) "--unitless-- dr_shape capacity multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%dr_shape_capacity_scalar.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-* Written by writesupplycurves.py
-$onempty
-table dr_shift_capacity_scalar(i,r,allt) "--unitless-- dr_shift capacity multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%dr_shift_capacity_scalar.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-* Written by plantcostprep.py
-$onempty
-table vom_dr_shed(i,r,allt) "--$/MWh-- dr_shed vom costs over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%plantchar_dr_shed_vom.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-
-* Written by plantcostprep.py
-$onempty
-table fom_dr_shed(i,r,allt) "--$/MW-yr-- dr_shed fom costs over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%plantchar_dr_shed_fom.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-
-* Written by plantcostprep.py
-$onempty
-table vom_dr_shape(i,r,allt) "--$/MWh-- dr_shape vom costs over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%plantchar_dr_shape_vom.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-
-* Written by plantcostprep.py
-$onempty
-table fom_dr_shape(i,r,allt) "--$/MW-yr-- dr_shape fom costs over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%plantchar_dr_shape_fom.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-* Written by plantcostprep.py
-$onempty
-table vom_dr_shift(i,r,allt) "--$/MWh-- dr_shift vom costs over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%plantchar_dr_shift_vom.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-
-* Written by plantcostprep.py
-$onempty
-table fom_dr_shift(i,r,allt) "--$/MW-yr-- dr_shift fom costs over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%plantchar_dr_shift_fom.csv
-$offdelim
-$onlisting
-;
-$offempty
+* DR FOM and VOM are now loaded from inputs.h5 via autocode/b_declare_load_parameters.gms
+* (see plantcostprep.py write_dr_param_to_h5 calls)
+* Parameters loaded: vom_dr_shed, fom_dr_shed, vom_dr_shape, fom_dr_shape, vom_dr_shift, fom_dr_shift
 
 * Written by plantcostprep.py
 table ofswind_rsc_mult(allt,i) "--unitless-- multiplier by year for supply curve cost"

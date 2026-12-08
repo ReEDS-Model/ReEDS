@@ -330,66 +330,51 @@ consume_char.loc[mask, 'value'] = consume_char[mask]['value'] + round( (elec_cos
 # We assume all regions within the same state have uniform costs
 
 def disaggregate_to_regions(data, state2r):
-    regional_data = {}
+    """Disaggregate long-format data from state level to region level.
+
+    Input: data with columns [tech, r(state), allt/year, value]
+    Output: same structure but with r containing regions instead of states
+    """
+    regional_data_list = []
     for st in data['r'].unique():
-        bas_in_st = state2r[st]
-        data2r = {}
-        for r in bas_in_st:
-            copy_state = data.loc[data['r'] == st].copy()
-            copy_state['r'] = r
-            data2r[r] = copy_state
-        regional_data[st] = pd.concat(data2r.values())
-    return pd.concat(regional_data.values()).set_index('tech')
+        if st not in state2r:
+            continue
+        state_data = data.loc[data['r'] == st].copy()
+        # Create a row for each region in this state
+        for region in state2r[st]:
+            region_data = state_data.copy()
+            region_data['r'] = region
+            regional_data_list.append(region_data)
+    return pd.concat(regional_data_list, ignore_index=True)
 
 state2r = pd.read_csv(os.path.join(inputs_case,'disagg_state_lpf.csv'),usecols=['state','r'])
 # Map each unique state to all r values within that state
 state2r = state2r.groupby('state')['r'].unique().apply(list).to_dict()   
 
-# Shed DR 
-dr_shed = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shed.csv'))
-# FOM & VOM inputs are also state-level and need to be disaggregated
-fom_shed = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shed_fom.csv'))
-vom_shed = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shed_vom.csv'))
-if int(sw.GSw_DRShed):
-    # Write from state-level to region-level
-    dr_shed_capcost_mult = disaggregate_to_regions(dr_shed, state2r)
-    dr_shed_fom_regional = disaggregate_to_regions(fom_shed, state2r)
-    dr_shed_vom_regional = disaggregate_to_regions(vom_shed, state2r)
-# Write empty files if DR Shed is OFF
-else:
-    dr_shed_capcost_mult = pd.DataFrame(columns=dr_shed.columns).set_index('tech')
-    dr_shed_fom_regional = pd.DataFrame(columns=fom_shed.columns).set_index('tech')
-    dr_shed_vom_regional = pd.DataFrame(columns=vom_shed.columns).set_index('tech')
+# Process DR types (Shed, Shape, Shift) with their capcost, FOM, and VOM files
+dr_types = {
+    'shed': {'switch': 'GSw_DRShed'},
+    'shape': {'switch': 'GSw_DRShape'},
+    'shift': {'switch': 'GSw_DRShift'},
+}
 
-# Shape DR
-dr_shape = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shape.csv'))
-# FOM & VOM inputs are also state-level and need to be disaggregated
-fom_shape = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shape_fom.csv'))
-vom_shape = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shape_vom.csv'))
-if int(sw.GSw_DRShape):
-    dr_shape_capcost_mult = disaggregate_to_regions(dr_shape, state2r)
-    dr_shape_fom_regional = disaggregate_to_regions(fom_shape, state2r)
-    dr_shape_vom_regional = disaggregate_to_regions(vom_shape, state2r)
-# Write empty files if DR Shape is OFF
-else:
-    dr_shape_capcost_mult = pd.DataFrame(columns=dr_shape.columns).set_index('tech')
-    dr_shape_fom_regional = pd.DataFrame(columns=fom_shape.columns).set_index('tech')
-    dr_shape_vom_regional = pd.DataFrame(columns=vom_shape.columns).set_index('tech')
+dr_data = {}  # Store all processed DR data
+for dr_type, config in dr_types.items():
+    # Read state-level files
+    cap_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}.csv'))
+    fom_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}_fom.csv'))
+    vom_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}_vom.csv'))
 
-# Shift DR
-dr_shift = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shift.csv'))
-# FOM & VOM inputs are also state-level and need to be disaggregated
-fom_shift = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shift_fom.csv'))
-vom_shift = pd.read_csv(os.path.join(inputs_case,'plantchar_dr_shift_vom.csv'))
-if int(sw.GSw_DRShift):
-    dr_shift_capcost_mult = disaggregate_to_regions(dr_shift, state2r)
-    dr_shift_fom_regional = disaggregate_to_regions(fom_shift, state2r)
-    dr_shift_vom_regional = disaggregate_to_regions(vom_shift, state2r)
-# Write empty files if DR Shift is OFF
-else:
-    dr_shift_capcost_mult = pd.DataFrame(columns=dr_shift.columns).set_index('tech')
-    dr_shift_fom_regional = pd.DataFrame(columns=fom_shift.columns).set_index('tech')
-    dr_shift_vom_regional = pd.DataFrame(columns=vom_shift.columns).set_index('tech')
+    # Disaggregate to regions if switch is ON, else create empty DataFrames
+    if int(sw[config['switch']]):
+        dr_data[f'{dr_type}_capcost'] = disaggregate_to_regions(cap_data, state2r)
+        dr_data[f'{dr_type}_fom'] = disaggregate_to_regions(fom_data, state2r)
+        dr_data[f'{dr_type}_vom'] = disaggregate_to_regions(vom_data, state2r)
+    else:
+        dr_data[f'{dr_type}_capcost'] = pd.DataFrame(columns=cap_data.columns)
+        dr_data[f'{dr_type}_fom'] = pd.DataFrame(columns=fom_data.columns)
+        dr_data[f'{dr_type}_vom'] = pd.DataFrame(columns=vom_data.columns)
+
 
 
 
@@ -557,15 +542,26 @@ outwindcfmult.to_csv(os.path.join(inputs_case,'windcfmult.csv'))
 ccsflex_perf.to_csv(os.path.join(inputs_case,'ccsflex_perf.csv'))
 consume_char.to_csv(os.path.join(inputs_case,'consume_char.csv'),index=False)
 hydro.to_csv(os.path.join(inputs_case,'hydrocapcostmult.csv'))
-dr_shape_capcost_mult.to_csv(os.path.join(inputs_case,'dr_shape_capcostmult.csv'), index=True)
-dr_shape_fom_regional.to_csv(os.path.join(inputs_case,'plantchar_dr_shape_fom.csv'), index=True)
-dr_shape_vom_regional.to_csv(os.path.join(inputs_case,'plantchar_dr_shape_vom.csv'), index=True)
-dr_shift_capcost_mult.to_csv(os.path.join(inputs_case,'dr_shift_capcostmult.csv'), index=True)
-dr_shift_fom_regional.to_csv(os.path.join(inputs_case,'plantchar_dr_shift_fom.csv'), index=True)
-dr_shift_vom_regional.to_csv(os.path.join(inputs_case,'plantchar_dr_shift_vom.csv'), index=True)
-dr_shed_capcost_mult.to_csv(os.path.join(inputs_case,'dr_shed_capcostmult.csv'), index=True)
-dr_shed_fom_regional.to_csv(os.path.join(inputs_case,'plantchar_dr_shed_fom.csv'), index=True)
-dr_shed_vom_regional.to_csv(os.path.join(inputs_case,'plantchar_dr_shed_vom.csv'), index=True)
+
+# Write processed DR parameters to inputs.h5 (already in long format from disaggregate_to_regions)
+dr_write_config = {
+    'shed_capcost': ('dr_shed_capmult', {}, 'capital cost multipliers over time'),
+    'shape_capcost': ('dr_shape_capmult', {}, 'capital cost multipliers over time'),
+    'shift_capcost': ('dr_shift_capmult', {}, 'capital cost multipliers over time'),
+    'shed_fom': ('dr_shed_fom', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
+    'shape_fom': ('dr_shape_fom', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
+    'shift_fom': ('dr_shift_fom', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
+    'shed_vom': ('dr_shed_vom', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
+    'shape_vom': ('dr_shape_vom', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
+    'shift_vom': ('dr_shift_vom', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
+}
+
+for dr_key, (param_name, kwargs, comment) in dr_write_config.items():
+    df = dr_data[dr_key]
+    if not df.empty:
+        df_renamed = df.rename(columns={'tech': 'i'}) if 'tech' in df.columns else df
+        reeds.io.write_to_inputs_h5(df_renamed[['i', 'r', 'allt', 'Value']], param_name, inputs_case,
+                                    gamstype='parameter', comment=comment, **kwargs)
 ofswind_rsc_mult.to_csv(os.path.join(inputs_case,'ofswind_rsc_mult.csv'))
 degrade.to_csv(os.path.join(inputs_case,'degradation_annual.csv'),header=False)
 pvb.to_csv(os.path.join(inputs_case,'pvbcapcostmult.csv'))
