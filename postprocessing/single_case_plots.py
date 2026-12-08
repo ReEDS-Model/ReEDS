@@ -984,5 +984,14 @@ try:
             year = year,
             savepath = savepath,
         )
-except:
+
+        for plot_title, fig in dr_plots.items():
+            savename = f"dr_shift-{plot_title.replace(':','').replace(' ','_')}-{year}.png"
+            if write:
+                fig.savefig(os.path.join(savepath, savename))
+            if interactive:
+                plt.show()
+            print(savename)
+            
+except Exception:
     print('dr_shift_resource plots failed')

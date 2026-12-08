@@ -112,29 +112,25 @@ dollaryear_consume.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 dollaryear_fuel.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 dollaryear_plant.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 dollaryear_sc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-dr_dec.csv,.csv,1,None,9999,None,9999,0,constant,None,None,,constant
-dr_hrs.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-dr_inc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,,constant
 dr_shape_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-dr_shape_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
-dr_shape_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
-dr_shape_cost.csv,.csv,1,None,wide,"None",1,0,constant,None,None,new; check constant,
+dr_shape_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shape_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shape_cost.csv,.csv,1,None,wide,"None",1,0,constant,None,None,new,constant
 dr_shape_profile_decrease.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
 dr_shape_profile_increase.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
-dr_shed_avail_scalar.csv,.csv,1,None,t,None,0,0,constant,None,None,new,
-dr_shed_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-dr_shed_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
-dr_shed_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
-dr_shed_cost.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-dr_shed_hourly.h5,.h5,1,None,year,datetime,1,keepindex,constant,None,None,new,
-dr_shift_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-dr_shift_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
-dr_shift_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
-dr_shift_cost.csv,.csv,1,None,wide,"None",1,0,constant,None,None,new; check constant,
+dr_shed_avail_scalar.csv,.csv,1,None,t,None,0,0,constant,None,None,new,constant
+dr_shed_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,constant
+dr_shed_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shed_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shed_cost.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,constant
+dr_shed_hourly.h5,.h5,1,None,year,datetime,1,keepindex,constant,None,None,new,constant
+dr_shift_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,constant
+dr_shift_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shift_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shift_cost.csv,.csv,1,None,wide,"None",1,0,constant,None,None,new,constant
 dr_shift_profile_energy.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
 dr_shift_profile_decrease.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
 dr_shift_profile_increase.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
-dr_types.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 e.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 eall.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 emit_cap.csv,.csv,0,None,allt,"s,eall",0,0,constant,0,None,"constant, linear, or saturate?",constant
@@ -144,7 +140,6 @@ employment_factor_plant.csv,.csv,1,ignore,9999,None,9999,0,constant,0,None,,
 employment_factor_inter_transmission.csv,.csv,1,ignore,9999,None,9999,0,constant,0,None,,
 energy_communities.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 etype.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-ev_baseline_load.csv,.csv,0,None,2,"0,1",0,None,linear_5,None,None,linear or saturate?,linear_5
 eval_period_adj_mult.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; handled in calc_financial_inputs.py,
 exog_cap_geohydro.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 exog_cap_upv.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
@@ -330,13 +325,13 @@ plantchar_conv.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to 
 plantchar_csp.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
 plantchar_dr_shed_fom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
 plantchar_dr_shed_vom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shed.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
+plantchar_dr_shed.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
 plantchar_dr_shape_fom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
 plantchar_dr_shape_vom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shape.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
+plantchar_dr_shape.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
 plantchar_dr_shift_fom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
 plantchar_dr_shift_vom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shift.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new; check constant,
+plantchar_dr_shift.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
 plantchar_fuelcell.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
 plantchar_h2fuelcell.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
 plantchar_gas_ccs.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,

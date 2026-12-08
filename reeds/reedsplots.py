@@ -6956,7 +6956,7 @@ def map_output_byyear(
     return f, ax, dictplot
 
 
-def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = 'dr_shift_1',weather_year=2012):
+def dr_shift_resource_compare(case, year,savepath, region_filt = 'max_cap', shift_tech = 'dr_shift_1',weather_year=2012):
 
     dr_shift_input_files = {'Charge':'dr_shift_profile_increase.h5',
                                 'Discharge':'dr_shift_profile_decrease.h5',
@@ -6970,7 +6970,7 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
                             'Discharge':'gen_h.csv',
                             'Energy':'stor_level.csv',}
 
-    if region =='ex':
+    if region_filt =='max_cap':
         cap = pd.read_csv(os.path.join(case,'outputs','cap.csv'))
         cap = cap.loc[(cap.i == shift_tech) & (cap.t == year)]
         region = cap.loc[cap['Value'].idxmax(), 'r']
@@ -6983,7 +6983,6 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
         df = df[['year'] + cols_tech]
         df = df.loc[df.index.year == weather_year]
         baseline_dfs[k] = df
-        temp = df.rename(columns = {cols_tech[0]:f'baseline_{k}'})
 
 
     rep_dfs = {}
@@ -7008,9 +7007,8 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
         df = pd.merge(left = df,right = hr_map, on = 'h', how = 'outer')
         df = df.loc[(df.t == year)& (df['i']== shift_tech)]
         df = df.loc[df.r == region].sort_values('yearhour').rename(columns = {'t':'year'})
-        temp = pd.DataFrame({'yearhour': range(1, 8761), 'date': pd.date_range(start=f'1/1/{year}', periods=8760, freq='h')})
-        # # temp = pd.concat([temp] * len(shift_techs), ignore_index=True)
-        df = pd.merge(left = temp, right = df, how = 'outer').fillna(0)
+        hourly_timestamps = pd.DataFrame({'yearhour': range(1, 8761), 'date': pd.date_range(start=f'1/1/{year}', periods=8760, freq='h')})
+        df = pd.merge(left = hourly_timestamps, right = df, how = 'outer').fillna(0)
         df.set_index('date', inplace=True)
         df['Values'] = df.GEN/df.CAP
         df.Values
@@ -7018,29 +7016,28 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
         df = df[['Values']].fillna(0)
         rep_gen[k] = df
 
-    plots_dr = {'DR Shift Resource Potential': {'Energy':(baseline_dfs['Energy'],'k','line'),
-                                'Charge':(baseline_dfs['Charge'],'red','fill'),
-                                'Discharge':(baseline_dfs['Discharge'],'green','fill')},
-                'DR Shift Rep-period: Charge': {'Potential':(baseline_dfs['Charge'],'k','line'),
-                                            'Rep':(rep_dfs['Charge'],'grey','fill'),
-                                            'Deploy':(rep_gen['Charge'],'red','line')},
-                'DR Shift Rep-period: Discharge': {'Potential':(baseline_dfs['Discharge'],'k','line'),
-                                            'Rep':(rep_dfs['Discharge'],'grey','fill'),
+    plots_dr = {       
+                'DR Shift Hourly Resource Potential: Charge_Discharge': {'Charge':(-baseline_dfs['Charge'],'red','fill'),
+                                                                         'Discharge':(baseline_dfs['Discharge'],'green','fill')},
+                'DR Shift Rep-period: Charge': {
+                                            'Rep-period Potential':(-rep_dfs['Charge'],'grey','fill'),
+                                            'Deploy':(-rep_gen['Charge'],'red','line')},
+                'DR Shift Rep-period: Discharge': {
+                                            'Rep-period Potential':(rep_dfs['Discharge'],'grey','fill'),
                                             'Deploy':(rep_gen['Discharge'],'red','line')},
-                'DR Shift Rep-period: Energy': {'Potential':(baseline_dfs['Energy'],'k','line'),
-                                            'Rep':(rep_dfs['Energy'],'grey','fill'),
+                'DR Shift Rep-period: SOC': {'Rep-period SOC Window':(rep_dfs['Energy'],'grey','fill'),                                        
                                             'Deploy':(rep_gen['Energy'],'red','line')},
                 'DR Shift Dispatch': {'Deployed Discharge':(rep_gen['Discharge'],'green','line'),
-                                       'Deployed Charge':(rep_gen['Charge'],'red','line'),
-                                        'Charge limits':(baseline_dfs['Charge'],'red','fill'),
-                                        'Discharge limits':(baseline_dfs['Discharge'],'green','fill')},
+                                       'Deployed Charge':(-rep_gen['Charge'],'red','line'),
+                                        'Charge limits':(-rep_dfs['Charge'],'red','fill'),
+                                        'Discharge limits':(rep_dfs['Discharge'],'green','fill')},
             }
 
-
     # Plot Charge, Discharge, Energy together through year
+    dr_figs = {}
     for title, plot_dict in plots_dr.items():
         key = list(plot_dict.keys())
-        plot_dict[key[0]][0]['Unit'] = 1
+        plot_dict[key[0]][0]['Unit'] = 0
         f,ax = plots.plotyearbymonth(
             plot_dict[key[0]][0],
             plotcols= ('Unit'),
@@ -7048,20 +7045,18 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
         )
         for k in key:
             plots.plotyearbymonth(
-                plot_dict[k][0], 
+                plot_dict[k][0],
                 plotcols= ([shift_tech + '|' +region] if shift_tech + '|' +region in plot_dict[k][0].columns else 'Values'),
                 colors=[plot_dict[k][1]], alpha = 0.5,
                 style = plot_dict[k][2],
-                f=f, ax=ax, 
+                f=f, ax=ax,
             )
         ax.flat[0].set_title(f'{title}: {year}, {region}')
         handles = [plt.Line2D([0], [0], color=plot_dict[k][1], lw=2) for k in key]
         ax.flat[0].legend(handles, [f'{k}' for k in key], loc='upper left', bbox_to_anchor=(1, 1))
+        dr_figs[title] = f
 
-        savename = f"dr_shift-{title.replace(':','').replace(' ','_')}-{region}-{year}.png"
-        f.savefig(os.path.join(savepath, savename))
-
-    return f
+    return dr_figs
 
 def map_prm(case, tmin=2023, cmap=cmocean.cm.rain, scale=3, fontsize=7, vmax=None):
     dfmap = reeds.io.get_dfmap(case)
