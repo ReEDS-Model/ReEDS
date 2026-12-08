@@ -56,6 +56,10 @@ PYTHONPATH="$PWD" /home/avan/.venvs/reeds-port-cuopt/bin/python -B \
 
 Use a new output directory per run. Expect four optimal cases with USD objectives 274, 279.50, 287.25 and 94, plus the expected infeasible case. The runner writes status, semantic-key primals, objectives and native log hashes. [Recorded validation](docs/port/generation-slice.md)
 
+## Resume equivalence testing
+
+Start with the [equivalence-testing walkthrough](docs/port/architecture-explainer.md#how-we-test-equivalence-with-gams-and-cplex). It maps the reproduced fixture checks to the remaining same-matrix solver, GAMS-to-Linopy formulation and end-to-end case comparisons. The current checkpoint validates the synthetic generation slice. Real-input equivalence remains pending.
+
 ## License-session procedure
 
 Before the first GAMS execution, record actual license category, entitlements, checkout/expiry policy, supported release method and occupancy check with the operator. The user has experienced long timed checkouts. Use one reference operator and one global lock across agents/machines; no parallel licensed jobs or automatic retries. Review a batch once, export reusable reference evidence in as few sessions as practical, then reuse those artifacts. If occupancy is unknown or a checkout fails, stop reference jobs. A terminated process does not prove release. Never expose license files/credentials or alter vendor lease mechanisms.
@@ -85,7 +89,7 @@ No unrelated issues were changed. Prerequisites are scoped to the operation: dep
 
 ## Technical gate review
 
-Agents evaluate the objective gate register in plans.md. Each acceptance.json records exact checks, expected/actual values, command exit codes, source/input/tolerance/artifact hashes and an independent QA verdict. Missing evidence is BLOCKED, failed assertions are FAIL; only all required checks passing yields PASS. Human operation authorization is a separate record. M6 documents actual execution and reproduction; broader parity remains explicitly pending if reference evidence is unavailable. No implementation gates are passed yet.
+Agents evaluate the objective gate register in plans.md. Each acceptance.json records exact checks, expected/actual values, command exit codes, source/input/tolerance/artifact hashes and an independent QA verdict. Missing evidence is BLOCKED, failed assertions are FAIL; only all required checks passing yields PASS. Human operation authorization is a separate record. M6 documents actual execution and reproduction; broader parity remains explicitly pending if reference evidence is unavailable. The cuOpt runtime and scoped synthetic generation checks have passed. Full real-input and broader parity gates remain open.
 
 ## Concurrency operation
 
