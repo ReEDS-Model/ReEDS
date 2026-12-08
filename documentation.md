@@ -68,3 +68,7 @@ No unrelated issues were changed. Prerequisites are scoped to the operation: dep
 ## Technical gate review
 
 Agents evaluate the objective gate register in plans.md. Each acceptance.json records exact checks, expected/actual values, command exit codes, source/input/tolerance/artifact hashes and an independent QA verdict. Missing evidence is BLOCKED, failed assertions are FAIL; only all required checks passing yields PASS. Human operation authorization is a separate record. M6 documents actual execution and reproduction; broader parity remains explicitly pending if reference evidence is unavailable. No implementation gates are passed yet.
+
+## Concurrency operation
+
+Use the scoped task graph and four-slot rolling schedule in plans.md. Keep one coordinator plus at most three child agents; exact file ownership and reviewer eligibility are recorded per slice. Run acceptance from immutable source/input/environment snapshots, with per-run output directories. CPU/RAM/GPU reservations are separate from agent slots; timed benchmarks reserve compute exclusively, and licensed reference sessions remain globally serialized. AWS capacity checks activate only at M7. No scheduler/tooling described here is implemented yet.
