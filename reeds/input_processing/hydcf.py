@@ -23,6 +23,9 @@ from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
 
+# Upgrade techs use the CFs of the existing techs they upgrade
+UPGRADE_TECHS = {"hydED": "hydUD", "hydEND": "hydUND"}
+
 def get_monthly_plant_generation(inputs_case: str) -> (
     tuple[pd.DataFrame, pd.DataFrame]
 ):
@@ -132,7 +135,8 @@ def calculate_historical_monthly_regional_cf(
     Calculate monthly CFs for each model region in historical years.
     In historical years, CFs are calculated by aggregating plant-level
     generation to the region level and taking the ratio of each region's
-    total net generation and total max generation.
+    total net generation and total max generation. Upgrade techs ("UD/UND")
+    are given the CFs of the existing techs ("ED/END") in the same region.
 
     Args:
         monthly_plant_net_generation: Monthly plant net generation in MWh.
@@ -160,7 +164,22 @@ def calculate_historical_monthly_regional_cf(
         .rename_axis(columns=['r'])
         .reorder_levels(order=['t', '*i', 'month'])
     )
-    
+    # Duplicate monthly CF data for existing techs to derive CFs for
+    # upgrade techs, as is done for future CFs. Without this, upgrades
+    # prescribed in historical years have no CF and cannot generate.
+    monthly_regional_cf_upgrade_techs = (
+        monthly_regional_cf.loc[(
+            monthly_regional_cf.index
+            .get_level_values('*i')
+            .isin(UPGRADE_TECHS.keys())
+        )]
+        .rename(index=UPGRADE_TECHS, level='*i')
+    )
+    monthly_regional_cf = pd.concat([
+        monthly_regional_cf,
+        monthly_regional_cf_upgrade_techs
+    ])
+
     return monthly_regional_cf
 
 
@@ -254,15 +273,14 @@ def calculate_future_monthly_regional_cf(
     )
     # Duplicate monthly CF data for existing techs to derive CFs for
     # upgrade techs, re-assigning "ED/END" hydro categories to "UD/UND"
-    upgrade_dict = {"hydED": "hydUD", "hydEND": "hydUND"}
     future_cf_upgrade_techs = (
         future_cf_existing_techs.loc[(
             future_cf_existing_techs.index
             .get_level_values('*i')
-            .isin(upgrade_dict.keys())
+            .isin(UPGRADE_TECHS.keys())
         )]
         .reset_index()
-        .replace(upgrade_dict)
+        .replace(UPGRADE_TECHS)
         .set_index(['*i', 'month'])
     )
     # Read pre-calculated fixed CFs and reformat
