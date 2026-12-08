@@ -1,0 +1,90 @@
+Resume and execute the ReEDS pluggable optimization port in this repository using the long-horizon-codex skill and the GoAppGo team.
+
+MISSION
+Build a faithful GAMS-free ReEDS execution path with independently replaceable modeling and solver backends. Implement Linopy first, HiGHS for CPU comparison, and cuOpt for the RTX 5080. Progress from analytical fixtures to a small real-input ReEDS case on this PC, then larger AWS cases. A required deliverable is a documented, independently reproduced successful real-input ReEDS run using Linopy and GPU cuOpt. Toy tests alone do not satisfy it.
+
+PREREQUISITE: INSTALL AND VERIFY GOAPPGO TEAM
+Before delegating M0 work, ensure the actual GoAppGo custom roles are installed and visible in this Codex session. Do not substitute generic agents for a missing team. Installing the GoAppGo prerequisite using the verified catalog installer below is authorized by this kickoff; it does not authorize new ReEDS optimization dependencies or changes to role definitions.
+
+Requirements: Codex supporting standalone custom agents and nickname_candidates, Git, Bash and Python 3.11+. Use macOS/Linux or WSL on Windows. Run installation inside the same OS environment and Codex home that this session uses; installing in WSL does not install roles for a separate Windows-native Codex home. If prerequisites are missing, report the exact missing prerequisite and its installation option before continuing.
+
+A. If the team/updater is already installed, read its SKILL.md and references/installation.json, verify the source checkout, and reuse its recorded user/project scope. Do not refresh an existing team merely because it exists: verify required roles and skills; use the updater if missing/stale. Preserve local customizations. Do not install duplicate role names in two scopes.
+
+B. For a fresh install, obtain the verified GoAppGo Team catalog. Reuse an existing verified checkout if available. Otherwise clone the user's known repository to a new, nonexisting directory outside the ReEDS checkout:
+
+    git clone git@github.com:savanthongvanh/goappgo-team.git /absolute/path/to/goappgo-team
+
+The remote is taken from the original computer's verified catalog checkout. It may require GitHub authentication. HTTPS alternative, if appropriate for your access:
+
+    git clone https://github.com/savanthongvanh/goappgo-team.git /absolute/path/to/goappgo-team
+
+Choose one method, not both. Never clone over an existing directory, reset a checkout or discard its changes. If access fails, request access or a copy of this exact catalog; do not choose an unrelated repository. Read its applicable AGENTS.md and installers/README.md. Verify installers/codex.sh, agents/*.toml and docs/team-context.md exist.
+
+C. Fresh personal installation (preferred when no existing scope is recorded): substitute the actual catalog path, preview destinations, then install:
+
+    bash "/absolute/path/to/goappgo-team/installers/codex.sh" --global --dry-run
+    bash "/absolute/path/to/goappgo-team/installers/codex.sh" --global
+    bash "/absolute/path/to/goappgo-team/installers/codex.sh" --global --dry-run
+
+The final unchanged preview must succeed. User agents go to the active CODEX_HOME/agents (default ~/.codex/agents); skills go to ~/.agents/skills regardless of CODEX_HOME. For a custom Codex home, apply the same explicit CODEX_HOME assignment to all three commands, using the actual configured home. Do not change the configured home itself.
+
+If project scope is already recorded, or I explicitly choose it, replace --global in all three commands with --project "/absolute/path/to/ReEDS". Project agents go to ReEDS/.codex/agents and skills to ReEDS/.agents/skills. These are local setup artifacts; do not stage or commit them as port implementation.
+
+D. On a conflict, inspect installed/source differences before replacing anything. Do not add --force blindly. For an intended refresh after preserving unrelated customization, preview the selected-scope --force --dry-run operation, then run --force; the installer creates timestamped backups under the target agents/.goappgo-backups. Verify again without --force. Do not alter role definitions or team policies as part of installation.
+
+E. Verify all 16 goappgo_*.toml role files, both goappgo-update-team and goappgo-team-updater skills, and their references/installation.json metadata exist and match the catalog. In particular confirm goappgo_engineering_manager, goappgo_backend_engineer, goappgo_qa_engineer, goappgo_platform_engineer and goappgo_technical_writer. Record catalog revision, scope, installed destinations, verification result and any backups; do not record credentials.
+
+F. If roles are not discoverable after successful installation, start a fresh Codex chat in this repository and paste this kickoff again. Do not claim already running agents reloaded. Team availability is a prerequisite for delegation; while waiting, only the coordinator may do read-only startup checks. Once roles are visible, proceed with the three parallel M0 assignments below.
+
+The long-horizon-codex skill is also required. If absent on this computer, transfer the original skill folder, including SKILL.md, references/pattern.md and scripts, from the first computer into this computer's discovered personal skill directory. Do not rely on the first computer's absolute path. The four repository control documents must be transferred separately if the checkout does not already contain them.
+
+STARTUP AND SOURCE OF TRUTH
+1. Read AGENTS.md, docs/source/developer_best_practices.md, and the long-horizon-codex skill. Then read prompt.md, plans.md, implement.md and documentation.md in full. plans.md governs execution, scoped dependencies, objective gates and concurrency. Re-read all four after handoff or context compaction.
+2. Inspect repository root, branch, source revision and working-tree changes without modifying or discarding existing work. Do not assume the original computer's absolute paths, Python environment or hardware details apply here.
+3. Confirm the control documents include the objective gate register, scoped task graph, four-slot schedule, CPU/GPU gate split and AWS deferral. The known planning branch is codex/reeds-pluggable-port-plan; its latest known planning commit when this prompt was written is 3c651a33. That is a provenance hint, not permission to reset or downgrade a newer checkout. The original source baseline was main at 34b7a3e8. Inspect newer changes before choosing the baseline.
+4. These files must actually be present on this computer. If missing, report the precise files needed and do not reconstruct their contents from assumptions. Previous work was committed locally but was not pushed; do not assume a remote checkout contains it. Do not push to transfer it without authorization.
+
+AUTHORIZATION AND SCOPE
+This kickoff advances the earlier planning-only phase: begin M0 and continue into scoped local implementation as each task's planned prerequisites and objective agent review gates pass. Record this instruction as the execution-scope authorization and update the four control documents to remove stale planning-only status while preserving historical entries.
+
+I delegate technical gate reviews to the agents. Write the component/formulation plan before edits, freeze its scope and contracts, then have an eligible independent agent evaluate the objective checks. Do not ask for routine human milestone sign-off after PASS. Continue unrelated ready tasks when a resource-dependent check is BLOCKED. This is not authorization to change the intended model formulation: preserve ReEDS semantics and surface genuine ambiguities with concrete options.
+
+New dependency additions/installations still need my approval under repository rules. First inspect what is already installed, prepare the exact pinned environment/package proposal and ask for that approval only when it is concrete; keep independent inventory, contracts, fixtures and dependency-free implementation moving. Do not alter the canonical environment, CI or large datasets without the required authorization. Do not edit AGENTS.md, docs/source/model_documentation.md or bibliography entries. Identify model-documentation topics for a human instead.
+
+No commits, pushes, PRs, issues, external messages, releases or deployments are authorized by this kickoff. The explicit catalog clone/install prerequisite above is an exception for local team setup, not permission to publish or change remote repositories. Preserve release/deployment holds. Work in the existing appropriate feature checkout; if none exists, prepare a codex/ feature branch based on current main without destructive checkout operations or carrying unintended feature changes. Preserve the planning documents and source provenance. Do not reset, stash away or overwrite other work.
+
+IMMEDIATE PARALLEL WORK
+Use a GoAppGo Engineering Manager coordinator plus at most three child agents, subject to actual tool capacity. Initial assignments:
+- Backend Engineer: inventory the first generation/capacity/demand-balance/objective slice, including GAMS transforms, sparse domains, bounds, rounding, weights and source-to-test mapping. Inspect existing Simple/ND_small configurations for later real-input use; do not assume a small region has a small optimization matrix.
+- QA Engineer: specify independent hand-solvable one-region/single-year fixtures, expected answers, negative cases and a populated unit-aware tolerance table. Do not derive expected answers from the candidate implementation.
+- Platform Engineer: read-only local CPU/RAM/disk/OS and GPU/driver discovery, existing package inventory, pinned environment proposal, and no-GAMS candidate runtime design. Do not run commands that might check out a GAMS license.
+The coordinator freezes C0 backend-neutral data/domain/state/result/capability contracts, exact file ownership and the ready-task queue. Give every agent exclusive paths, prerequisites, evidence outputs and notice that others share the tree and must not have their edits reverted. If named GoAppGo roles are unavailable, complete the prerequisite installation/visibility procedure above before delegating; do not fall back to generic agents or rewrite team definitions.
+
+EXECUTE THE CRITICAL PATH
+Follow scoped gate instances rather than waiting for aggregate milestones. Start the first Linopy/HiGHS generation-and-balance slice once its inventory, contract, implementation plan and applicable dependency authorization are ready. Build adapter/status/capability tests and independent residual/objective checks alongside it. Pure data and fixture work need not wait for solver availability. Numerical acceptance requires frozen thresholds and the corresponding runtime readiness.
+
+After the shared variable interfaces freeze, schedule storage and transmission in disjoint modules; state/handoff/reporting can develop against frozen schemas and synthetic records in parallel. M4.EXEC.CPU can unlock CPU multiyear integration while GPU checks await M1.GPU. GPU availability is mandatory for GPU PASS and for the successful Linopy/cuOpt report, not for unrelated CPU development.
+
+Keep modeling selection independent of solver selection. Linopy/cuOpt handles must not leak into shared data, state or reporting interfaces. Use the plan's minimal contracts and capability checks; do not build a speculative universal modeling language or silently ignore unsupported switches. Preserve the existing GAMS path and defaults.
+
+REVIEW AND EXECUTION INTEGRITY
+Use the objective gate register exactly: commands, exit codes, expected/actual values, source/input/schema/tolerance hashes and immutable evidence per gate instance/run. Missing evidence is BLOCKED; violated assertions are FAIL. Never relax thresholds or tests to manufacture PASS. Freeze before evaluation; changed dependencies invalidate affected evidence and transitive consumers.
+
+Rotate an independent reviewer into an available child slot at integration joins. The reviewer must not have authored the implementation, fixtures, expected answers, checker or thresholds used for that check. Record all author IDs. Reviewer reruns of unchanged fixtures do not create authorship. No fifth agent to avoid scheduling reviews.
+
+Run acceptance and benchmarks from immutable source/input/environment snapshots, including relevant untracked files, while writers continue disjoint work. Agent slots are separate from compute budgets: initially one heavy build/solve per host and one solver job per GPU, with explicit RAM/VRAM/thread reservations. Timed comparisons reserve the measured host/GPU exclusively. Keep failed-run artifacts and unique output directories.
+
+GAMS LICENSE PROTECTION
+The license has previously remained checked out for long periods beyond solve completion. Do not probe, launch, retry or parallelize licensed operations without the documented M1.REF protocol and a separately authorized reference batch. This includes preprocessing/export commands that may trigger licensing. Confirm the actual entitlement, timed-checkout policy and supported occupancy/release methods without speculative checkout. Never equate process exit with license release.
+
+Use one designated operator and a global licensed-job mutex across all machines. Unknown lease state blocks further licensed jobs; do not retry until supported evidence confirms availability. Reuse immutable reference exports. Missing reference data blocks reference parity claims, not independent unlicensed implementation or a truthfully labeled successful execution report. Do not expose license contents or manipulate lease mechanisms.
+
+AWS BOUNDARY
+Do not request AWS credentials, account setup, quota, pricing, instances or budget approval during M0-M6. AWS readiness activates only at M7 when the local successful-run milestone is complete and the pilot is ready. Portable runner/specification design and local mocks may proceed earlier. No paid provisioning or usage is authorized by this kickoff. Preserve the original-vs-candidate national/default/decarbonization acceptance requirements; local success is not full parity.
+
+FIRST CHECKPOINT AND CONTINUATION
+Your first substantive checkpoint is an M0 packet: actual machine facts, C0 contracts, first-slice inventory, independent fixtures/expected answers/tolerances, disjoint ownership/task graph and exact dependency proposal. Record which checks actually ran and their verdicts; document unresolved facts without inventing them.
+
+Then continue ready authorized work rather than stopping at a plan or progress summary. Maintain plans.md and documentation.md as implementation becomes real. The required docs/port/successful_run.md must eventually contain exact verified commands, manifests, physical GPU/cuOpt evidence, outputs, numerical checks, timings, memory, reproduction results and explicit limitations/reference availability. No success claim until the actual run and independent reproduction exist.
+
+Start now with read-only startup checks and the three parallel M0 assignments.
