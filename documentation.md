@@ -6,6 +6,8 @@ The pluggable ReEDS optimization port is in M0 discovery and interface design. T
 
 The intended path preserves existing input preparation and replaces GAMS calculations/model construction/state/reporting as required. Linopy is the first modeling plugin. cuOpt is the required solver for the real-input path. HiGHS is available for optional CPU comparisons. The finished candidate must run without GAMS; reference tools stay separate.
 
+See the [optimization architecture explainer](docs/port/architecture-explainer.md) for a GAMS/CPLEX walkthrough and guidance on adding a solver or modeling framework.
+
 ## Setup and discovery
 
 Existing environment.yml specifies the original ReEDS environment and GAMS-related packages; it is not a verified installation recipe for the new backend. New dependency installation requires separate user authorization; agents perform technical review using the objective gate register. User GPU PC OS, CPU/RAM/disk, driver and package compatibility remain unknown. Hardware available by user report: RTX 5080; actual memory and available headroom must be measured. AWS account/region/quota/budget are not established.
