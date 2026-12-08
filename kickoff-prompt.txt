@@ -36,13 +36,61 @@ E. Verify all 16 goappgo_*.toml role files, both goappgo-update-team and goappgo
 
 F. If roles are not discoverable after successful installation, start a fresh Codex chat in this repository and paste this kickoff again. Do not claim already running agents reloaded. Team availability is a prerequisite for delegation; while waiting, only the coordinator may do read-only startup checks. Once roles are visible, proceed with the three parallel M0 assignments below.
 
-The long-horizon-codex skill is also required. If absent on this computer, transfer the original skill folder, including SKILL.md, references/pattern.md and scripts, from the first computer into this computer's discovered personal skill directory. Do not rely on the first computer's absolute path. The four repository control documents must be transferred separately if the checkout does not already contain them.
+PREREQUISITE: INSTALL AND VERIFY LONG-HORIZON-CODEX
+The original skill is bundled in this repository at tools/kickoff/skills/long-horizon-codex, including SKILL.md, references, bootstrap script, agent metadata and templates. No download from an unverified skill repository or access to the first computer is needed. Installing this prerequisite is authorized by this kickoff; it does not authorize ReEDS dependencies.
+
+1. If the skill is already discoverable, read its SKILL.md and verify its four-document contract against this plan. Compare it with the bundled source. Reuse a compatible installation; do not overwrite a customized or different version silently.
+2. If absent, install the bundled directory into the active Codex personal skill directory, normally $CODEX_HOME/skills or ~/.codex/skills. Use the same host/WSL environment and configured Codex home as the current session. Run the following from the ReEDS repository root with Python 3.11+ (use a verified versioned Python command if python3 is unavailable):
+
+    python3 - <<'INSTALL_LONG_HORIZON'
+    import hashlib
+    import os
+    import shutil
+    from pathlib import Path
+
+    source = Path('tools/kickoff/skills/long-horizon-codex').resolve()
+    codex_dir = Path(os.environ.get('CODEX_HOME') or '~/.codex').expanduser()
+    destination = codex_dir / 'skills' / 'long-horizon-codex'
+    required = [
+        'SKILL.md', 'references/pattern.md',
+        'scripts/bootstrap_long_horizon_docs.py', 'agents/openai.yaml',
+        'assets/templates/prompt.md', 'assets/templates/plans.md',
+        'assets/templates/implement.md', 'assets/templates/documentation.md',
+    ]
+    for name in required:
+        if not (source / name).is_file():
+            raise SystemExit(f'Missing bundled skill file: {source / name}')
+    sources = sorted(path for path in source.rglob('*') if path.is_file())
+    if destination.exists():
+        actual = {path.relative_to(destination) for path in destination.rglob('*') if path.is_file()}
+        expected = {path.relative_to(source) for path in sources}
+        if actual != expected or any(
+            not (destination / path.relative_to(source)).is_file()
+            or (destination / path.relative_to(source)).read_bytes() != path.read_bytes()
+            for path in sources
+        ):
+            raise SystemExit(f'Existing skill differs; preserve and review before replacing: {destination}')
+    else:
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copytree(source, destination)
+    for path in sources:
+        installed = destination / path.relative_to(source)
+        assert hashlib.sha256(installed.read_bytes()).digest() == hashlib.sha256(path.read_bytes()).digest()
+    print(f'Verified {len(sources)} skill files at {destination}')
+    INSTALL_LONG_HORIZON
+
+The command is idempotent for matching files and stops on conflicts; do not delete an existing installation just to make it pass. Preserve/review any differences before an intentional replacement. Record destination, bundle revision and verification result.
+
+3. Confirm the skill is available in Codex; if not visible, start a fresh chat in this repository and paste this kickoff again. Read the installed SKILL.md before proceeding. Do not promise that an existing agent session has reloaded it.
+4. Do not run the bootstrap script over this repository's existing prompt.md/plans.md/implement.md/documentation.md, especially with --overwrite. Resume those completed control documents. Bootstrap is for missing/new project scaffolds only.
+
+Both the GoAppGo roles and long-horizon skill must be installed and discoverable before delegated execution. While setup is unresolved, the coordinator may perform read-only startup checks, but must not claim the required team/skill is active.
 
 STARTUP AND SOURCE OF TRUTH
 1. Read AGENTS.md, docs/source/developer_best_practices.md, and the long-horizon-codex skill. Then read prompt.md, plans.md, implement.md and documentation.md in full. plans.md governs execution, scoped dependencies, objective gates and concurrency. Re-read all four after handoff or context compaction.
 2. Inspect repository root, branch, source revision and working-tree changes without modifying or discarding existing work. Do not assume the original computer's absolute paths, Python environment or hardware details apply here.
-3. Confirm the control documents include the objective gate register, scoped task graph, four-slot schedule, CPU/GPU gate split and AWS deferral. The known planning branch is codex/reeds-pluggable-port-plan; its latest known planning commit when this prompt was written is 3c651a33. That is a provenance hint, not permission to reset or downgrade a newer checkout. The original source baseline was main at 34b7a3e8. Inspect newer changes before choosing the baseline.
-4. These files must actually be present on this computer. If missing, report the precise files needed and do not reconstruct their contents from assumptions. Previous work was committed locally but was not pushed; do not assume a remote checkout contains it. Do not push to transfer it without authorization.
+3. Confirm the control documents include the objective gate register, scoped task graph, four-slot schedule, CPU/GPU gate split and AWS deferral. The known planning branch is codex/reeds-pluggable-port-plan; its concurrency-planning commit is 3c651a33; subsequent commits add this kickoff and its installation bundle. That is a provenance hint, not permission to reset or downgrade a newer checkout. The original source baseline was main at 34b7a3e8. Inspect newer changes before choosing the baseline.
+4. These files must actually be present on this computer. If missing, report the precise files needed and do not reconstruct their contents from assumptions. The planning branch has been pushed to origin (git@github.com:savanthongvanh/ReEDS.git). Inspect the existing remote and fetch the branch if needed; use a normal tracking checkout without resetting or overwriting local work. Verify the kickoff, four control documents and bundled skill are present. Do not push new work without authorization.
 
 AUTHORIZATION AND SCOPE
 This kickoff advances the earlier planning-only phase: begin M0 and continue into scoped local implementation as each task's planned prerequisites and objective agent review gates pass. Record this instruction as the execution-scope authorization and update the four control documents to remove stale planning-only status while preserving historical entries.
@@ -51,7 +99,7 @@ I delegate technical gate reviews to the agents. Write the component/formulation
 
 New dependency additions/installations still need my approval under repository rules. First inspect what is already installed, prepare the exact pinned environment/package proposal and ask for that approval only when it is concrete; keep independent inventory, contracts, fixtures and dependency-free implementation moving. Do not alter the canonical environment, CI or large datasets without the required authorization. Do not edit AGENTS.md, docs/source/model_documentation.md or bibliography entries. Identify model-documentation topics for a human instead.
 
-No commits, pushes, PRs, issues, external messages, releases or deployments are authorized by this kickoff. The explicit catalog clone/install prerequisite above is an exception for local team setup, not permission to publish or change remote repositories. Preserve release/deployment holds. Work in the existing appropriate feature checkout; if none exists, prepare a codex/ feature branch based on current main without destructive checkout operations or carrying unintended feature changes. Preserve the planning documents and source provenance. Do not reset, stash away or overwrite other work.
+No commits, pushes, PRs, issues, external messages, releases or deployments are authorized by this kickoff. The explicit catalog clone/install and bundled skill installation prerequisites above are exceptions for local team/skill setup, not permission to publish or change remote repositories. Preserve release/deployment holds. Work in the existing appropriate feature checkout; if none exists, prepare a codex/ feature branch based on current main without destructive checkout operations or carrying unintended feature changes. Preserve the planning documents and source provenance. Do not reset, stash away or overwrite other work.
 
 IMMEDIATE PARALLEL WORK
 Use a GoAppGo Engineering Manager coordinator plus at most three child agents, subject to actual tool capacity. Initial assignments:
