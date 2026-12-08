@@ -1671,7 +1671,7 @@ m_capacity_exog(i,"init-1",r,t)$geo(i) = geo_cap_exog(i,r) ;
 * We assign the ~1.3 GW of exising csp-ns to upv throughout the model, but then
 * convert 1.3 GW of upv back to csp-ns in the output processing.
 $onempty
-parameter cap_cspns(r,allt) "--MW-- csp-ns capacity"
+parameter cap_cspns_v(v,r,allt) "--MW-- csp-ns capacity by vintage"
 /
 $offlisting
 $ondelim
@@ -1680,6 +1680,8 @@ $offdelim
 $onlisting
 / ;
 $offempty
+parameter cap_cspns(r,allt) "--MW-- csp-ns capacity" ;
+cap_cspns(r,allt) = sum{v, cap_cspns_v(v,r,allt) } ;
 
 
 * with regional h2 demands, we assume capacity follows demand and thus load in

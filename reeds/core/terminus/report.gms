@@ -749,6 +749,15 @@ gen_ann_nat(s,i,t)$tmodel_new(t) = sum{r, gen_ann(s,i,r,t) } ;
 
 * Report generation without the charging and production included as above
 gen_ivrt(s,i,v,r,t)$valgen(i,v,r,t) = sum{h, GEN.l(s,i,v,r,h,t) * hours(h) } ;
+* As for gen_h above, a small amount of upv_5 generation is actually csp-ns, so convert it back.
+* csp-ns generation is split by the vintage of the csp-ns units.
+gen_ivrt(s,"csp-ns",v,r,t)$[cap_cspns_v(v,r,t)$tmodel_new(t)]
+    = gen_ann(s,"csp-ns",r,t) * cap_cspns_v(v,r,t) / cap_cspns(r,t) ;
+* We don't know which upv_5 vintage holds the csp-ns capacity, so scale all upv_5 vintages
+* to match the upv_5 generation that is left in gen_ann
+gen_ivrt(s,"upv_5",v,r,t)$[cap_cspns(r,t)$tmodel_new(t)$gen_ivrt(s,"upv_5",v,r,t)]
+    = gen_ivrt(s,"upv_5",v,r,t) * gen_ann(s,"upv_5",r,t)
+      / sum{(vv,h)$valgen("upv_5",vv,r,t), GEN.l(s,"upv_5",vv,r,h,t) * hours(h) } ;
 gen_ivrt_uncurt(i,v,r,t)$[(vre(i) or storage_hybrid(i)$(not csp(i)))$valgen(i,v,r,t)] =
   sum{(h,c)$i_c(i,c), m_cf(i,c,v,r,h,t) * CAP.l(i,v,r,t) * hours(h) } ;
 

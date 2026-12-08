@@ -461,11 +461,21 @@ def main(inputs_case):
     # We model csp-ns (CSP No Storage) as upv throughout ReEDS, but switch it back for reporting.
     # So save the csp-ns capacity separately, then rename it.
     csp_units = (
-        gdb_use.loc[(gdb_use['tech']=='csp-ns') & (gdb_use['RetireYear'] > startyear)]
+        gdb_use.loc[
+            (gdb_use['tech']=='csp-ns')
+            & (gdb_use['RetireYear'] > startyear)
+            & (gdb_use['StartYear'] <= endyear)
+        ]
         .groupby(['r','StartYear','RetireYear']).summer_power_capacity_MW.sum()
         .reset_index()
     )
     if len(csp_units):
+        # Keep the vintage so that generation can be reported by vintage: units online
+        # before startyear are init-1 and later units use the upv vintage of their start year
+        ivt_upv = process_ivt(years, inputs_case)
+        ivt_upv = ivt_upv.loc[ivt_upv['Unnamed: 0'].str.contains('upv')].iloc[0]
+        csp_units['v'] = csp_units['StartYear'].map(
+            lambda x: 'init-1' if x < startyear else f'new{ivt_upv[str(x)]}')
         cap_cspns = (
             pd.concat(
                 {i: pd.Series(
@@ -473,15 +483,15 @@ def main(inputs_case):
                     index=range(row.StartYear, row.RetireYear)
                 ) for (i,row) in csp_units.iterrows()},
                 axis=1)
-            .rename(columns=csp_units['r']).fillna(0)
-            .T.groupby(level=0).sum().T
-            .stack().replace(0,np.nan).dropna()
-            .rename_axis(['t','r']).reorder_levels(['r','t']).rename('MWac')
+            .fillna(0)
+            .T.groupby([csp_units['v'], csp_units['r']]).sum().T
+            .stack(['v','r']).replace(0,np.nan).dropna()
+            .rename_axis(['t','v','r']).reorder_levels(['v','r','t']).rename('MWac')
         )
         cap_cspns = (
             cap_cspns.loc[cap_cspns.index.get_level_values('t') >= startyear].copy())
     else:
-        cap_cspns = pd.DataFrame(columns=['r','t','MWac']).set_index(['r','t'])
+        cap_cspns = pd.DataFrame(columns=['v','r','t','MWac']).set_index(['v','r','t'])
     # Rename csp-ns to upv
     gdb_use.loc[gdb_use['tech']=='csp-ns','coolingwatertech'] = (
         gdb_use.loc[gdb_use['tech']=='csp-ns','coolingwatertech']
