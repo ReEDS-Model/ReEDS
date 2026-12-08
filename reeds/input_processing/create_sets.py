@@ -12,6 +12,12 @@ tic = datetime.now()
 
 #%% Objects
 class GAMSset:
+    """
+    A pd.Series or pd.DataFrame with a few extra parameters:
+    - gamstype (str: 'set' or 'parameter')
+    - units (str)
+    - comment (str)
+    """
     def __init__(
         self,
         df:pd.Series|pd.DataFrame,
