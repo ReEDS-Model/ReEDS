@@ -3424,16 +3424,6 @@ $offdelim
 $onlisting
 ;
 
-* DR capital cost multipliers are now loaded from inputs.h5 via autocode/b_declare_load_parameters.gms
-* (see plantcostprep.py write_dr_capmult_to_h5 calls)
-
-* DR capacity scalars are now loaded from inputs.h5 via autocode/b_declare_load_parameters.gms
-* (see writesupplycurves.py write_to_inputs_h5 calls)
-
-* DR FOM and VOM are now loaded from inputs.h5 via autocode/b_declare_load_parameters.gms
-* (see plantcostprep.py write_dr_param_to_h5 calls)
-* Parameters loaded: vom_dr_shed, fom_dr_shed, vom_dr_shape, fom_dr_shape, vom_dr_shift, fom_dr_shift
-
 * Written by plantcostprep.py
 table ofswind_rsc_mult(allt,i) "--unitless-- multiplier by year for supply curve cost"
 $offlisting
@@ -3442,8 +3432,6 @@ $include inputs_case%ds%ofswind_rsc_mult.csv
 $offdelim
 $onlisting
 ;
-
-
 
 hydrocapmult(t,i)$[i_water_cooling(i)$Sw_WaterMain] =
   sum{ii$ctt_i_ii(i,ii), hydrocapmult(t,ii) } ;

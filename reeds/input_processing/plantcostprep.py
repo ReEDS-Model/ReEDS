@@ -548,12 +548,12 @@ dr_write_config = {
     'shed_capcost': ('dr_shed_capmult', {}, 'capital cost multipliers over time'),
     'shape_capcost': ('dr_shape_capmult', {}, 'capital cost multipliers over time'),
     'shift_capcost': ('dr_shift_capmult', {}, 'capital cost multipliers over time'),
-    'shed_fom': ('dr_shed_fom', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
-    'shape_fom': ('dr_shape_fom', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
-    'shift_fom': ('dr_shift_fom', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
-    'shed_vom': ('dr_shed_vom', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
-    'shape_vom': ('dr_shape_vom', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
-    'shift_vom': ('dr_shift_vom', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
+    'shed_fom': ('fom_dr_shed', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
+    'shape_fom': ('fom_dr_shape', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
+    'shift_fom': ('fom_dr_shift', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
+    'shed_vom': ('vom_dr_shed_vom', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
+    'shape_vom': ('vom_dr_shape', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
+    'shift_vom': ('vom_dr_shift', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
 }
 
 for dr_key, (param_name, kwargs, comment) in dr_write_config.items():
