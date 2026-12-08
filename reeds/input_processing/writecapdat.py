@@ -469,8 +469,8 @@ def main(inputs_case):
         cap_cspns = (
             pd.concat(
                 {i: pd.Series(
-                    [row.summer_power_capacity_MW]*(row.RetireYear - row.StartYear + 2),
-                    index=range(row.StartYear, row.RetireYear + 2)
+                    [row.summer_power_capacity_MW]*(row.RetireYear - row.StartYear),
+                    index=range(row.StartYear, row.RetireYear)
                 ) for (i,row) in csp_units.iterrows()},
                 axis=1)
             .rename(columns=csp_units['r']).fillna(0)
