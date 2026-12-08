@@ -200,6 +200,9 @@ def get_yearly_demand(sw, hmap_myr, hmap_allyrs, inputs_case, periodtype='rep'):
     reload the raw demand and extract the demand on the modeled days for each year.
     """
     ### Get original demand data, subset to cluster year
+    ### Note that this does not include FINITO demand when running with the linked model
+    ### (GSw_FINITO_Link=1) even though the reference estimates for that load is used when
+    ### identifying the representative days
     load_in = reeds.io.read_file(
         os.path.join(inputs_case,'load.h5')).unstack(level=0)
     load_in.columns = load_in.columns.rename(['r','t'])
@@ -675,7 +678,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .set_index('hour')
         .timestamp.dt.month.map(month2quarter)
         .rename('quarter')
-        .map(lambda x: x[:4])
     )
 
     ccseasons = (
@@ -1492,7 +1494,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         ## Seasonal peak demand
         "peak_ccseason": [peak_all.round(decimals), False, False],
         ## Capacity factors (i,c,r,h)
-        'cf_vre': [cf_vre.round(5), False, False],
+        'cf_vre': [cf_vre[['i','c','r','h','cf']].round(5), False, False],
         ## Exports to Canada [fraction] (h)
         "can_exports_h_frac": [
             (
