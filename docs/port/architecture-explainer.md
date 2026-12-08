@@ -73,6 +73,10 @@ Before a comparison, freeze the source and input hashes, resolved switches, solv
 
 Resume by selecting and freezing the first restricted real-input case, then obtaining the corresponding GAMS reference artifacts through the approved license procedure. The acceptance ladder proceeds from that case through Pacific and the applicable national default and decarbonization cases. Use [the execution plan](../../plans.md#test-ladder-and-acceptance-policy) for the comparison gates and [the fixture results](generation-slice.md#observed-fixture-results) for the evidence already collected.
 
-The [F-GEN-01 comparison harness](generation-slice.md#compare-the-f-gen-01-gamscplex-and-linopycuopt-results) checks saved GAMS/CPLEX and Linopy/cuOpt results directly. The licensed reference run remains pending.
+### F-GEN-01 proof of equivalence for the generation slice
+
+F-GEN-01 is the first executable equivalence test for the two configurations. The standalone GAMS/CPLEX fixture and the Linopy/cuOpt builder solve the same prepared generation and investment problem. To pass, both must return an optimal, independently feasible solution, match all 12 primal values within 0.00001 MW, and agree on the USD 274 objective within 0.0001 USD after restoring the objective offset. A pass demonstrates numerical equivalence for this fixture. [Reference fixture](../../tests/optimization/reference/f_gen_01_cplex.gms) · [Comparison test](../../tests/optimization/compare_gams_cplex.py) · [Run instructions](generation-slice.md#compare-the-f-gen-01-gamscplex-and-linopycuopt-results)
+
+The Linopy/cuOpt side has been independently reproduced. Automated tests verify that the comparator accepts matching records and rejects mismatches. The licensed GAMS/CPLEX reference run is pending, so the cross-configuration proof has yet to be completed.
 
 For a runnable example with the current pair, follow [the cuOpt checkpoint recipe](../../documentation.md#reproduce-the-current-cuopt-checkpoint). For the proposed real-input case and remaining work, see the [candidate assessment](real-input-candidates.md).
