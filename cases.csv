@@ -87,6 +87,7 @@ GSw_AnnualCapScen,Scenario for CO2 cap pathway from inputs/emission_constraints/
 GSw_AVG_iter,Select method for choosing which iterations are used for CC/curt calculations,0; 1,1,
 GSw_BankBorrowCap,Turn on/off CO2 cap with banking and borrowing,0; 1,0,
 GSw_BatteryMandate,Turn on/off battery mandate constraint,0; 1,1,
+GSw_BatteryMandateScen,Scenario for state battery storage mandates. Select {suffix} from state_policies/storage_mandate_{suffix}.csv. Only active if GSw_BatteryMandate is on,N/A,default,
 GSw_BECCS,Turn on/off BECCS technology,0; 1,1,
 GSw_BinOM,Turn on/off binned FOM and VOM for each historical binned vintage,0; 1,1,
 GSw_Biopower,Turn on/off biopower,0; 1,1,
