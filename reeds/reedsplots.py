@@ -7025,7 +7025,7 @@ def dr_shift_resource_compare(case, year,savepath, region_filt = 'max_cap', shif
                 'DR Shift Rep-period: Discharge': {
                                             'Rep-period Potential':(rep_dfs['Discharge'],'grey','fill'),
                                             'Deploy':(rep_gen['Discharge'],'red','line')},
-                'DR Shift Rep-period: SOC': {'Rep-period SOC Window':(rep_dfs['Energy'],'grey','fill'),                                        
+                'DR Shift Rep-period: SOC': {'Rep-period Deferment Window':(rep_dfs['Energy'],'grey','fill'),                                        
                                             'Deploy':(rep_gen['Energy'],'red','line')},
                 'DR Shift Dispatch': {'Deployed Discharge':(rep_gen['Discharge'],'green','line'),
                                        'Deployed Charge':(-rep_gen['Charge'],'red','line'),
