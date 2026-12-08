@@ -38,3 +38,26 @@ The runner exited 0. The checker compared sparse keys, primals, residuals, scale
 Independent reviewer c0_review verified all 20 SHA-256 manifest entries and reproduced the five-case result from the frozen snapshot. The independent result directory adds the suffix -independent-results. The manifest SHA-256 is `6957a9497924b460b1ed02fd3c59e9a38c53f5be36731f122318dd33fef6126f`. This verdict covers these specific primal and objective predicates and the infeasible status.
 
 The independent summary SHA-256 is `3e7547341b367ba095063d59db5d47453acfb8c57c7bbe722299f392589fe69`. Its saved semantic-key primals, objectives and statuses exactly matched the first run after excluding per-run log digests. QA verified both sets of native log digests separately.
+
+
+## Compare the F-GEN-01 GAMS/CPLEX and Linopy/cuOpt results
+
+The standalone [GAMS fixture](../../tests/optimization/reference/f_gen_01_cplex.gms) solves the same hand-specified generation, investment and load-balance LP as F-GEN-01. It selects CPLEX explicitly. The [comparison harness](../../tests/optimization/compare_gams_cplex.py) uses the saved results and invokes neither solver.
+
+1. Under the [approved reference license procedure](../../documentation.md#license-session-procedure), run the reference from a new directory. Keep the GAMS listing and solver log with the generated CSV. Confirm that the listing identifies CPLEX.
+2. Produce a fresh Linopy/cuOpt summary with the [cuOpt checkpoint recipe](../../documentation.md#reproduce-the-current-cuopt-checkpoint), or use a saved summary from the same fixture revision. Keep the solver log and the source and environment hashes with both runs.
+3. From the repository root, use the same Python environment as the candidate fixture checks to compare the two artifacts.
+
+```bash
+# Reference operator only, from the new reference run directory.
+gams /absolute/path/to/ReEDS/tests/optimization/reference/f_gen_01_cplex.gms
+
+# From the repository root, in the candidate environment.
+PYTHONPATH="$PWD" python -B tests/optimization/compare_gams_cplex.py \
+  /absolute/path/to/reference-run/f_gen_01_cplex.csv \
+  /absolute/path/to/candidate-run/summary.json
+```
+
+The comparison requires optimal status on both sides and normal GAMS completion, checks all 12 semantic-key primals against the independent analytical fixture, and recomputes feasibility and cost. It then directly compares both sets of primals (absolute tolerance 0.00001 MW) and both scaled and unscaled objectives (absolute tolerance 0.0001 USD in their respective conventions). F-GEN-01 has a unique optimum of USD 274 with a scaled objective of 137. Its cuOpt native objective is 130.5 before restoring the scaled offset of 6.5.
+
+The ordinary test suite exercises the comparator with fabricated records, including mismatched dispatch and invalid reference evidence. A passing artifact comparison establishes numerical agreement for this synthetic fixture. Whole-model equivalence still requires matching real-input formulations and cases. The GAMS/CPLEX reference run is pending separate authorization.

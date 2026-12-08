@@ -73,4 +73,6 @@ Before a comparison, freeze the source and input hashes, resolved switches, solv
 
 Resume by selecting and freezing the first restricted real-input case, then obtaining the corresponding GAMS reference artifacts through the approved license procedure. The acceptance ladder proceeds from that case through Pacific and the applicable national default and decarbonization cases. Use [the execution plan](../../plans.md#test-ladder-and-acceptance-policy) for the comparison gates and [the fixture results](generation-slice.md#observed-fixture-results) for the evidence already collected.
 
+The [F-GEN-01 comparison harness](generation-slice.md#compare-the-f-gen-01-gamscplex-and-linopycuopt-results) checks saved GAMS/CPLEX and Linopy/cuOpt results directly. The licensed reference run remains pending.
+
 For a runnable example with the current pair, follow [the cuOpt checkpoint recipe](../../documentation.md#reproduce-the-current-cuopt-checkpoint). For the proposed real-input case and remaining work, see the [candidate assessment](real-input-candidates.md).

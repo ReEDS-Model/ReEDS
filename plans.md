@@ -361,3 +361,8 @@ The first generation builder, bridge, detached output and independent checker ar
 Independent GoAppGo QA reproduced the five-case generation run from the frozen snapshot and verified the 20 source/fixture/lock hashes. The next scoped inventory compares Simple and ND_small for a restricted real-input run, including region boundaries, actual source availability and additional active equations. This keeps real-input qualification separate from the passing analytical fixtures.
 
 Publication checkpoint: the implementation branch was fast-forwarded to the latest planning commit d9d5aeff, preserving the portable kickoff and skill setup. The candidate verification suite passed 61 tests and 40 subtests in WSL before staging. The tracked control documents and candidate code carry the execution checkpoint. Raw machine-local logs and environments are kept outside Git.
+
+
+Added an opt-in standalone GAMS/CPLEX reference fixture and an offline artifact comparison for F-GEN-01. The configured comparison checks normal completion, optimal status, independent feasibility/cost, and direct agreement of primal values and objectives. The comparator tests use fabricated records and do not invoke either solver. The licensed reference execution and full ReEDS model comparison remain pending.
+
+Independent QA reviewed the reference equations, CSV mappings and objective scaling without running GAMS. The candidate suite passed 67 tests and 40 subtests after adding regression coverage for mismatched dispatch, invalid reference status, duplicate records and malformed semantic keys.
