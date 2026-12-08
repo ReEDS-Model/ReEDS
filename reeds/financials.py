@@ -789,7 +789,7 @@ def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw):
     short by the policy. The penalty is the ratio of the CRF over the
     truncated remaining life to the CRF over the full evaluation period:
     - value = 100 in or after the forced retirement year
-    - value > 1   if the plant would be forced to retire before its full economic life 
+    - value > 1   if the plant would be forced to retire before its full economic life
 
     States not present in hierarchy.csv (i.e. outside the modeled region) are
     dropped before any computation. If no forced-retirement states remain,
@@ -846,10 +846,9 @@ def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw):
     # Attach state labels by merging on the forced retirement year
     ng_crf_penalty_st = (
         ng_st_forced[['*t', 'st']].merge(crf_long, on='*t', how='left')
-        .rename(columns={'t': 'allt'}
-        .round({'value': 2}))
+        .rename(columns={'t': 'allt'})
         [['allt', 'st', 'value']]
-        
+        .round({'value': 2})
     )
 
     reeds.io.write_to_inputs_h5(
