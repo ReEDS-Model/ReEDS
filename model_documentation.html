@@ -4073,10 +4073,16 @@ Specifically, we include offshore wind capacity that meets at least one of three
 Policy-mandated capacity additions may be delayed if there is insufficient capacity anticipated to reach operation in a region based on publicly announced projects <span class="bibtex-citation" id="id237">[<a class="reference internal" href="#id1844" title="Angel McCoy, Walter Musial, Rob Hammond, Daniel Mulas Hernando, Patrick Duffy, Philipp Beiter, Paula Pérez, Ruth Baranowski, Gage Reber, and Paul Spitsen. Offshore Wind Market Report: 2024 Edition. Technical Report, NREL, 2024. URL: https://www.nlr.gov/docs/fy24osti/90525.pdf.">McCoy <em>et al.</em>, 2024</a>]</span> and average permitting and construction timelines.
 The projects are based on tracking conducted for the NLR Offshore Wind Technologies Market Report, and state totals are shown in <a class="reference internal" href="#offshore-wind-capacity"><span class="std std-numref">Table 22</span></a>.<a class="footnote-reference brackets" href="#refoffshorenote" id="id238" role="doc-noteref"><span class="fn-bracket">[</span>30<span class="fn-bracket">]</span></a> The model allows economic deployment of offshore wind capacity beyond these levels.
 All policy-mandated offshore wind capacity is assumed to be rebuilt if retiring the capacity would bring the total below the mandated limit.</p>
-<p>Finally, voluntary renewable energy credits are also represented in ReEDS.
+<p>Voluntary renewable energy credits are also represented in ReEDS.
 Only renewable energy technologies are allowed to supply voluntary RECs, and Canadian imports are not allowed.
 The voluntary REC requirement is based on the observed amount of voluntary RECs from <span class="bibtex-citation" id="id240">[<a class="reference internal" href="#id1371" title="Jenny Heeter, Eric O'Shaughnessy, and Rebecca Burd. Status and Trends in the Voluntary Market (2020 Data). Technical Report, National Renewable Energy Lab, 2021.">Heeter <em>et al.</em>, 2021</a>]</span>, and the requirement is assumed to grow by the smallest amount that has been observed year-over-year (0.1208% in absolute terms).
 The voluntary requirement includes an alternative compliance payment of $10/MWh (in 2004$).</p>
+<p>By default, RPS (and CES) requirements are enforced during representative periods only, with an option to also enforce them during stress periods.</p>
+<div class="admonition-rps-ces-stress-period-settings admonition">
+<p class="admonition-title">RPS/CES stress period settings</p>
+<p><code class="docutils literal notranslate"><span class="pre">GSw_StateRPS_Stress</span></code> allows the requirements to also be enforced during stress periods: 0=off (default), 1=weight all modeled stress hours equally, 2=weight only each state’s own peak-load stress period(s).</p>
+<p>Voluntary REC requirements and solar/wind set-asides are only ever enforced during representative periods irrespective of <code class="docutils literal notranslate"><span class="pre">GSw_StateRPS_Stress</span></code>.</p>
+</div>
 <table class="docutils align-default" id="offshore-wind-capacity">
 <caption><span class="caption-number">Table 22 </span><span class="caption-text">Cumulative Offshore Wind Capacity (MW) Mandated in ReEDS</span><a class="headerlink" href="#offshore-wind-capacity" title="Link to this table"></a></caption>
 <thead>

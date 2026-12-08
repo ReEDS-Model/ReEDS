@@ -102,6 +102,7 @@
 <li class="toctree-l3"><a class="reference internal" href="#reeds2pras-and-pras-switches">ReEDS2PRAS and PRAS switches</a></li>
 </ul>
 </li>
+<li class="toctree-l2"><a class="reference internal" href="#state-rps-ces-stress-period-requirement">State RPS/CES stress-period requirement</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#monte-carlo-sampling-mcs">Monte Carlo Sampling (MCS)</a><ul>
 <li class="toctree-l3"><a class="reference internal" href="#quick-start-monte-carlo">Quick start: Monte Carlo</a></li>
 <li class="toctree-l3"><a class="reference internal" href="#yaml-distribution-file-format">YAML distribution file format</a></li>
@@ -845,6 +846,16 @@ if a single unit is larger than the planning reserve margin, unserved energy is 
 This approach should therefore be used with caution.</p></li>
 </ul>
 </section>
+</section>
+<section id="state-rps-ces-stress-period-requirement">
+<h2>State RPS/CES stress-period requirement<a class="headerlink" href="#state-rps-ces-stress-period-requirement" title="Link to this heading"></a></h2>
+<p>By default, state RPS/CES compliance (<code class="docutils literal notranslate"><span class="pre">GSw_StateRPS</span></code>) is calculated over representative periods only. <code class="docutils literal notranslate"><span class="pre">GSw_StateRPS_Stress</span></code> adds a parallel requirement over stress periods, reusing the same compliance target. Settings <code class="docutils literal notranslate"><span class="pre">1</span></code> and <code class="docutils literal notranslate"><span class="pre">2</span></code> require <code class="docutils literal notranslate"><span class="pre">GSw_StateRPS=1</span></code>, and <code class="docutils literal notranslate"><span class="pre">GSw_PRM_CapCredit=0</span></code> since stress periods are modeled only with the stress-period PRM formulation:</p>
+<ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">0</span></code> (default): off.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">1</span></code>: weight all modeled stress hours equally.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">2</span></code>: weight only each state’s own peak-load stress period(s) — the seeded peak-load period(s) that the state’s regions belong to (a state spanning multiple <code class="docutils literal notranslate"><span class="pre">GSw_PRM_StressSeedLoadLevel</span></code> groups gets the union of all of them). Also requires <code class="docutils literal notranslate"><span class="pre">GSw_PRM_StressSeedLoadLevel</span></code> to be enabled and is not supported with user-defined stress periods (<code class="docutils literal notranslate"><span class="pre">GSw_PRM_StressModel=user...</span></code>).</p></li>
+</ul>
+<p>The voluntary REC market and the wind and solar carve-outs (<code class="docutils literal notranslate"><span class="pre">GSw_StateRPS_Carveouts</span></code>) are enforced over representative periods only; they have no stress-period requirement under either setting.</p>
 </section>
 <section id="monte-carlo-sampling-mcs">
 <h2>Monte Carlo Sampling (MCS)<a class="headerlink" href="#monte-carlo-sampling-mcs" title="Link to this heading"></a></h2>
