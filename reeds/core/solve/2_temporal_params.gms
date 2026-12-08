@@ -225,11 +225,11 @@ hours_t(h,t)$tmodel(t) = hours(h) ;
 rps_hours(allh,st,htype) = 0 ;
 * For representative periods, rps_hours is the same as hours
 rps_hours(h,st,"rep")$h_rep(h) = hours(h) ;
-* For Sw_StateRPS_Stress=1, all hours are equally weighted (with value 1)
-rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=1)] = 1 ;
+* For Sw_StateRPS_Stress=1, all stress hours are equally weighted
+rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=1)] = %GSw_HourlyChunkLengthStress% ;
 * For Sw_StateRPS_Stress=2, only hours that are in the state's own peak-load stress days are weighted
 rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=2)
-                          $sum{allszn$h_szn(h,allszn), st_szn_stresspeak(st,allszn) }] = 1 ;
+                          $sum{allszn$h_szn(h,allszn), st_szn_stresspeak(st,allszn) }] = %GSw_HourlyChunkLengthStress% ;
 
 * Store stress-period rps_hours by model year since stress periods change across years (used in report.gms)
 rps_hours_t(allh,st,htype,t)$tmodel(t) = 0 ;
