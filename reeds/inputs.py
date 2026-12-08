@@ -11,52 +11,41 @@ import sklearn.cluster
 import geopandas as gpd
 from pathlib import Path
 from warnings import warn
+from typing import Literal
 sys.path.append(str(Path(__file__).parent.parent))
 import reeds
 from reeds.input_processing import mcs_sampler
 
 ### Functions
-def parse_regions(case_or_string, case=None):
+def parse_regions(case:str|Path|None=None, **kwargs) -> list:
     """
+    Get the list of active model zones.
+
     Inputs
     ------
-    case_or_string: path to a ReEDS case or a parseable string in the format of GSw_Region
-    case: path to a ReEDS case. Only used if case_or_string is not a ReEDS case. Should be
-        used if you want to select a subset of model zones from a ReEDS case that used
-        region aggregation.
+    case: Filepath to a ReEDS case or None. If None, the defaults from cases.csv are used.
+    **kwargs: key/value pairs from cases.csv that override the values in the provided case.
+        The only relevant switches here are GSw_ZoneSet and GSw_Region.
 
     Returns
     -------
-    np.array of zone names
-        - If case_or_string is a case, return the regions modeled in the run
-        - If case_or_string is a parseable string in the format of GSw_Region, return
-          the regions that obey that string
+    list of zone names
 
     Examples
     --------
-    parse_regions('transreg/NYISO') -> ['p127', 'p128']
-    parse_regions('st/PA') -> ['p115', 'p119', 'p120', 'p122']
-    parse_regions('st/PA', 'path/to/case/using/region/aggregation') -> ['p115', 'p120', 'z122']
+    parse_regions(GSw_ZoneSet='z134', GSw_Region='transreg/NYISO') -> ['p127', 'p128']
+    parse_regions(GSw_ZoneSet='z134', GSw_Region='st/PA') -> ['p115', 'p119', 'p120', 'p122']
+    parse_regions(GSw_ZoneSet='z132', GSw_Region='st/PA') -> ['p115', 'p120', 'z122']
     """
-    if os.path.exists(case_or_string):
-        sw = reeds.io.get_switches(case_or_string)
-        hierarchy = reeds.io.get_hierarchy(case_or_string)
-        GSw_Region = sw['GSw_Region']
-    ## Provide case argument if using aggregated regions
-    elif os.path.exists(str(case)):
-        hierarchy = reeds.io.get_hierarchy(case)
-        GSw_Region = case_or_string
-    else:
-        hierarchy = reeds.io.get_hierarchy()
-        GSw_Region = case_or_string
-
-    level, regions = GSw_Region.split('/')
-    regions = regions.split('.')
-    if level in ['r', 'ba']:
-        rs = [r for r in hierarchy.index if r in regions]
-    else:
-        rs = hierarchy.loc[hierarchy[level].isin(regions)].index
-    return rs
+    sw = reeds.io.get_switches(case, **kwargs)
+    hierarchy = reeds.io.assemble_hierarchy(case, **kwargs)
+    region_groups = sw.GSw_Region.split('//')
+    zones = []
+    for region_group in region_groups:
+        level, _regions = region_group.split('/')
+        regions = _regions.split('.')
+        zones.extend(hierarchy.loc[hierarchy[level].isin(regions), 'r'].tolist())
+    return zones
 
 
 def parse_yearset(yearset:str) -> list:
@@ -117,22 +106,10 @@ def add_intermediate_switches(dfcases:pd.DataFrame) -> pd.DataFrame:
     for case in cases:
         sw = dfcases[case]
         new_switches[case] = {}
-        ### TEMPORARY 20260402: The GSw_RegionResolution switch is deprecated;
-        ### for now, hardcode its value for the region resolutions that use it
-        match sw['GSw_ZoneSet']:
-            case 'z134':
-                GSw_RegionResolution = 'ba'
-            case 'z3109':
-                GSw_RegionResolution = 'county'
-            case 'PJMcounty' | 'UTcounty':
-                GSw_RegionResolution = 'mixed'
-            case _:
-                GSw_RegionResolution = 'aggreg'
-        new_switches[case]['GSw_RegionResolution'] = GSw_RegionResolution
+        # Add startyear switch as the first year in yearset
+        new_switches[case]['startyear'] = str(parse_yearset(sw['yearset'])[0])
+
         ### TEMPORARY 20260402: Turn off itlgrp constraint until it's fixed
-        # new_switches[case]['GSw_itlgrpConstraint'] = str(int(
-        #     sw['GSw_RegionResolution'] in ['county', 'mixed']
-        # ))
         new_switches[case]['GSw_itlgrpConstraint'] = '0'
         ## 'meshed' offshore files are only used when offshore zones are turned on
         new_switches[case]['GSw_OffshoreFiles'] = (
@@ -147,14 +124,20 @@ def add_intermediate_switches(dfcases:pd.DataFrame) -> pd.DataFrame:
             int(sw['numbins_upv']),
             15,
         ))
-    dfcases_out = pd.concat([dfcases, pd.DataFrame(new_switches)])
+        ## add intermediate ReEDS-FINITO switches
+        new_switches = reeds.finito.update_FINITO_switches(case, sw, new_switches)
+
+    # combine old and new switches, dropping the old 'FINITO_dir' to avoid
+    # duplication with the filled path from update_FINITO_switches
+    dfcases_out = pd.concat([dfcases.drop('FINITO_dir'), pd.DataFrame(new_switches)])
+    
     return dfcases_out
 
 
 def parse_cases(
     cases_filename:str='cases_test.csv',
     single:str='',
-    skip_checks:bool=False,
+    force:int=0,
 ) -> pd.DataFrame:
     """
     Read a ReEDS cases file, look up empty switch values from "Default Value" or cases.csv,
@@ -163,7 +146,7 @@ def parse_cases(
     Args:
         cases_filename (str): 'cases_{something}.csv' or 'cases.csv'
         single (str): If not '', specifies a single column to keep from cases_filename
-        skip_checks (bool): Skip case validation (not recommended)
+        force (bool): Skip case validation (not recommended)
 
     Returns:
         pd.DataFrame
@@ -221,7 +204,7 @@ def parse_cases(
 
         # Check to make sure the switch setting is valid
         for i, val in dfcases[case].items():
-            if skip_checks:
+            if force:
                 continue
             # check that the switch isn't duplicated
             if isinstance(choices[i], pd.Series) and len(choices[i]) > 1:
@@ -272,19 +255,20 @@ def parse_cases(
             print("Please change the delimeter in the GSw_Region switch from ',' to '.'")
             quit()
 
-    # If doing a Monte Carlo run, modify dfcases by adding new columns
-    # for each scenario run. Also validate the distribution file.
+    # If doing a Monte Carlo or MGA Random Vector run, modify dfcases by adding new columns
+    # for each scenario run. For Monte Carlo we also validate the distribution file.
     warned_about_cluster_alg = False
-    if 'MCS_runs' in dfcases.index:
+    if 'MCS_runs' in dfcases.index or 'GSw_MGA_RV_runs' in dfcases.index:
         for c in dfcases.columns:
             if (
                 c not in ['Description','Default Value','Choices']
-                and (int(dfcases.loc['MCS_runs',c]) > 0)
+                and ((int(dfcases.loc['MCS_runs',c]) > 0) or (int(dfcases.loc['GSw_MGA_RV_runs',c]) > 0))
                 and (not int(dfcases.loc['ignore',c]))
             ):
                 # Warn user if the hourly clustering algorithm is not fixed for Monte Carlo runs
                 if (
-                    not dfcases.at['GSw_HourlyClusterAlgorithm', c].startswith('user')
+                    int(dfcases.loc['MCS_runs',c]) > 0
+                    and not dfcases.at['GSw_HourlyClusterAlgorithm', c].startswith('user')
                     and not warned_about_cluster_alg
                 ):
                     print(f"\n[Warning] Case Column: '{c}'")
@@ -294,12 +278,12 @@ def parse_cases(
                         "This may result in inconsistent representative days across MCS runs.\n\n"
                         "To ensure consistency, we strongly recommend setting "
                         "`GSw_HourlyClusterAlgorithm = user` in your switch configuration.\n"
-                        "Do you want to proceed with the current setup?"
                     )
-                    user_input = input("Type 'yes' to proceed, or 'no' to exit: ").strip().lower()
-                    if user_input not in ['yes', 'y']:
-                        print("\nPlease update the `GSw_HourlyClusterAlgorithm` switch and restart.")
-                        quit()
+                    if not force:
+                        user_input = input("Do you want to proceed with the current setup? y/[n]")
+                        if user_input.strip().lower() not in ['yes', 'y']:
+                            print("\nPlease update the `GSw_HourlyClusterAlgorithm` switch and restart.")
+                            quit()
                     warned_about_cluster_alg = True
                     print()
 
@@ -307,25 +291,31 @@ def parse_cases(
                 sw = dfcases[c].fillna(dfcases['Default Value'])
                 mcs_dist_path = os.path.join(
                     reeds.io.reeds_path, 'inputs', 'userinput',
-                    'mcs_distributions_{}.yaml'.format(sw.MCS_dist)
+                    f'mcs_distributions_{sw.MCS_dist}.yaml'
                 )
-                mcs_sampler.general_mcs_dist_validation(reeds.io.reeds_path, mcs_dist_path, sw)
+                if int(dfcases[c].MCS_runs) > 0:
+                    mcs_sampler.general_mcs_dist_validation(reeds.io.reeds_path, mcs_dist_path, sw)
+                    numruns = int(dfcases[c].MCS_runs)
+                    run_type = 'MC'
+                else:                    
+                    numruns = int(dfcases[c].GSw_MGA_RV_runs)
+                    run_type = 'R'
 
-                # c (column) is a case with monte carlo runs.
-                # replicate this column N (NumMonteCarloRuns) times
-                NumMonteCarloRuns = int(dfcases.loc['MCS_runs',c])
+                # c (column) is a case with monte carlo or MGA random vector runs.
+                # replicate this column N times
                 NewColumnNames = [
-                    f"{c}_MC{i:0>4}"
-                    for i in range(1, NumMonteCarloRuns + 1)
+                    f"{c}_{run_type}{i:0>4}"
+                    for i in range(1, numruns + 1)
                 ]
 
-                # Each new column is a copy of the original column with name c_{MC1,MC2,...}
-                dfcases_MC = pd.DataFrame(
-                    data=np.array([dfcases[c].values]*NumMonteCarloRuns).T,
+                # Each new column is a copy of the original column with name 
+                # c_{MCS1,MCS2,...} or c_{R1,R2,...}
+                dfcases_all = pd.DataFrame(
+                    data=np.array([dfcases[c].values]*numruns).T,
                     index=dfcases.index,
                     columns=NewColumnNames,
                 )
-                dfcases = pd.concat([dfcases, dfcases_MC], axis=1)
+                dfcases = pd.concat([dfcases, dfcases_all], axis=1)
                 # drop the original column
                 dfcases.drop(c, axis=1, inplace=True)
 
@@ -371,17 +361,22 @@ def solvestring_sequential(
             'GSw_ClimateHydro',
             'GSw_ClimateWater',
             'GSw_gopt',
+            'GSw_gopt_mga',
             'GSw_HourlyChunkLengthRep',
             'GSw_HourlyChunkLengthStress',
             'GSw_HourlyType',
             'GSw_HourlyWrapLevel',
             'GSw_MGA_CostDelta',
             'GSw_MGA_Direction',
+            'GSw_MGA_RV_runs',
             'GSw_PVB_Dur',
             'GSw_SkipRAyear',
             'GSw_StateCO2ImportLevel',
             'GSw_StartMarkets',
             'GSw_ValStr',
+            'GSw_FINITO_Link',
+            'FINITO_first_year',
+            'FINITO_dollaryear',
             'solver',
             'debug',
             'startyear',
@@ -455,7 +450,7 @@ def get_bin(
         bin_ser = bin_ser.rank(method='dense')
         df[bin_out_col] = bin_ser.values
         # we need the same index ordering for apply to work
-        df = df.reindex(index=orig_index)
+        df = df.reindex(index=orig_index).drop(columns='cum_cap')
     df[bin_out_col] = df[bin_out_col].astype(int)
     return df
 
@@ -539,46 +534,58 @@ def get_itl(r, rr, case=None, errors='raise', **kwargs) -> dict:
     return itl
 
 
-def get_itls(case=None, level:str='r', errors='raise', **kwargs) -> pd.DataFrame:
+def get_interface_data(
+    case=None,
+    datafile:Literal['itl_NARIS.csv', 'transmission_cost_distance.csv']='itl_NARIS.csv',
+    level:str='r',
+    interfaces:bool=True,
+    errors='raise',
+    **kwargs,
+) -> pd.DataFrame:
     """
-    Get all the ITLs for the specified resolution. The resolution can be specified by:
+    Get all the transmission interface data for the specified resolution.
+    The resolution can be specified by:
         - Providing a path to a ReEDS run via `case`
         - Providing `GSw_ZoneSet` as a keyword argument
     If neither `case` nor `GSw_ZoneSet` are provided, the default resolution from
     `cases.csv` is used.
 
     Args:
+        datafile (str): 'itl_NARIS.csv' or 'transmission_cost_distance.csv'
         level (str): 'r' or 'transgrp'
-
-    Inputs for testing:
-        case = None
-        level = 'r'
-        kwargs = {}
-        errors = 'raise'
+        interfaces (bool): If True, return values for
+            inputs/zones/{GSw_ZoneSet}/interfaces_{level}.csv;
+            if False, return values for all start/end zone pairs in GSw_ZoneSet
     """
+    ## Derivative inputs
+    datacols = {
+        'itl_NARIS.csv': ['MW_forward', 'MW_reverse'],
+        'transmission_cost_distance.csv': ['polarity', 'voltage', 'cost_MUSD', 'length_miles'],
+    }[datafile]
+    ## Get some settings
     sw = reeds.io.get_switches(case, **kwargs)
     inputs = Path(reeds.io.reeds_path, 'inputs')
-    ## Get the ITL config settings
     config = get_itl_config()
     hashfunc = config['hashfunc']
-    ## Get the ITLs for all interfaces
-    fpath = Path(inputs, 'transmission', 'itl_NARIS.csv')
-    itls = (
+    ## Get the data for all interfaces
+    fpath = Path(inputs, 'transmission', datafile)
+    dfin = (
         pd.read_csv(fpath)
         .rename(columns={
-            f'{hashfunc}_from':f'{hashfunc}_r',
-            f'{hashfunc}_to':f'{hashfunc}_rr',
+            f'{hashfunc}_from': 'start',
+            f'{hashfunc}_to': 'end',
         })
     )
-    if itls.index.duplicated().sum():
-        raise ValueError('Duplicate entries in ITL database')
+    if dfin.index.duplicated().sum():
+        raise ValueError(f'Duplicate entries in {datafile}')
     ### Get the zone hashes
+    zone_node = pd.read_csv(
+        Path(inputs, 'zones', sw.GSw_ZoneSet, 'zonehash.csv'),
+        index_col='r',
+    )
     if level == 'r':
         ## We save the zonehash for level == 'r' directly for peace of mind
-        zonehash = pd.read_csv(
-            Path(inputs, 'zones', sw.GSw_ZoneSet, 'zonehash.csv'),
-            index_col='r',
-        )[hashfunc]
+        zonehash = zone_node[hashfunc]
     else:
         ## For other levels, we calculate the zonehash from the hierarchy
         hierarchy = reeds.io.assemble_hierarchy(case, **kwargs).set_index('r')
@@ -592,18 +599,43 @@ def get_itls(case=None, level:str='r', errors='raise', **kwargs) -> pd.DataFrame
             )
             raise ValueError(err)
         zonehash = county2level.reset_index().groupby(level).FIPS.agg(hash_counties)
-    ### Get the ITLs
-    interfacepath = Path(inputs, 'zones', sw.GSw_ZoneSet, f'interfaces_{level}.csv')
-    dfout = pd.read_csv(interfacepath)
-    for i, r in enumerate(['r', 'rr']):
-        dfout[r] = dfout.interface.str.split(config['idelim']).str[i]
-        dfout[f'{hashfunc}_{r}'] = dfout[r].map(zonehash)
-    dfout = dfout.merge(itls, on=[f'{hashfunc}_r', f'{hashfunc}_rr'], how='left')
+    ### Get the data for the defined interfaces
+    if interfaces:
+        interfacepath = Path(inputs, 'zones', sw.GSw_ZoneSet, f'interfaces_{level}.csv')
+        dfout = pd.read_csv(interfacepath)
+        for i, (r, side) in enumerate([('r', 'start'), ('rr', 'end')]):
+            dfout[r] = dfout.interface.str.split(config['idelim']).str[i]
+            dfout[side] = dfout[r].map(zonehash)
+        dfout = dfout.merge(dfin, on=['start', 'end'], how='left')
+    else:
+        ## Include any connections to offshore zones for now
+        dfoffshore = reeds.io.get_offshore_zones()
+        offshore_zones = dfoffshore.index.values.tolist()
+        dfout = dfin.loc[
+            dfin.start.isin(zonehash.tolist()+offshore_zones)
+            & dfin.end.isin(zonehash.tolist()+offshore_zones)
+        ].copy()
+        hash2zone = pd.Series(
+            data=zonehash.index.tolist()+offshore_zones,
+            index=zonehash.values.tolist()+offshore_zones,
+        )
+        for r, side in [('r', 'start'), ('rr', 'end')]:
+            dfout[r] = dfout[side].map(hash2zone)
+        ## Keep them sorted
+        dfout.r, dfout.rr = dfout[['r','rr']].min(axis=1), dfout[['r','rr']].max(axis=1)
+        ## Include the lat/lon for plotting and straight-line distance
+        zone2latlon = pd.concat([
+            dfoffshore[['node_lat','node_lon']],
+            zone_node.set_index(hashfunc)[['node_lat','node_lon']],
+        ])
+        for side in ['start', 'end']:
+            for datum in ['lat', 'lon']:
+                dfout[f'{side}_{datum}'] = dfout[side].map(zone2latlon[f'node_{datum}'])
     ### Make sure it worked
-    missing = dfout.loc[dfout.MW_forward.isnull() | dfout.MW_reverse.isnull()]
+    missing = dfout.loc[dfout[datacols].isnull().any(axis=1)]
     if len(missing):
         print(missing)
-        err = f'Missing ITL for {len(missing)} interfaces'
+        err = f'Missing data from {datafile} for {len(missing)} interfaces'
         if len(missing) <= 10:
             err += ': ' + (' '.join(missing.interface))
         if errors == 'raise':
@@ -613,34 +645,55 @@ def get_itls(case=None, level:str='r', errors='raise', **kwargs) -> pd.DataFrame
     return dfout.dropna()
 
 
-def get_zones(case=None, crs='ESRI:102008', **kwargs) -> gpd.GeoDataFrame:
+def get_itls(case=None, level:str='r', errors='raise', **kwargs) -> pd.DataFrame:
     """
+    Get all the ITLs for the specified resolution using get_interface_data().
+    The resolution can be specified by:
+        - Providing a path to a ReEDS run via `case`
+        - Providing `GSw_ZoneSet` as a keyword argument
+    If neither `case` nore `GSw_ZoneSet` are provided, the default resolution from
+    `cases.csv` is used.
+
     Args:
-        case (str, Path, or None): Path to a ReEDS case.
-            If None, uses the default GSw_ZoneSet from cases.csv.
-        crs (str): Coordinate reference system
-        **kwargs: ReEDS switch:value pairs (overrides case argument)
+        level (str): 'r' or 'transgrp'
+
+    Inputs for testing:
+        case = None
+        level = 'r'
+        kwargs = {}
+        errors = 'raise'
     """
-    dfcounty = reeds.spatial.get_map('county', source='tiger', crs=crs)
-    dfstates = reeds.spatial.get_map('states', source='census', crs=crs)
-    country = dfstates.dissolve().geometry[0]
-    county2zone = reeds.io.get_county2zone(case, **kwargs)
+    return get_interface_data(
+        case=case,
+        datafile='itl_NARIS.csv',
+        level=level,
+        interfaces=True,
+        errors=errors,
+        **kwargs,
+    )
 
-    dfcounty['r'] = county2zone
 
-    dfzones = dfcounty.dissolve('r')
-    dfzones.geometry = dfzones.intersection(country).buffer(0)
-
-    return dfzones[['geometry']]
+def get_distances(case=None, errors='raise', **kwargs) -> pd.DataFrame:
+    """
+    """
+    distances = get_interface_data(
+        case=case,
+        datafile='transmission_cost_distance.csv',
+        level='r',
+        interfaces=False,
+        errors=errors,
+        **kwargs,
+    )
+    return distances
 
 
 def _make_line(row):
     return shapely.LineString([[row.from_lon, row.from_lat], [row.to_lon, row.to_lat]])
 
 
-def get_hvdc_lines():
+def get_hvdc_lines(filename='hvdc_existing.csv'):
     """Load data for individual HVDC lines"""
-    datapath = Path(reeds.io.reeds_path, 'inputs', 'transmission', 'hvdc_lines.csv')
+    datapath = Path(reeds.io.reeds_path, 'inputs', 'transmission', filename)
     dfdc = pd.read_csv(datapath)
     dfdc['geometry'] = dfdc.apply(_make_line, axis=1)
     dfdc = gpd.GeoDataFrame(dfdc, crs='EPSG:4326')
@@ -649,16 +702,28 @@ def get_hvdc_lines():
     return dfdc
 
 
-def map_hvdc_lines_to_interfaces(case=None, **kwargs) -> pd.DataFrame:
+def map_hvdc_lines_to_interfaces(
+    case=None,
+    filename='hvdc_existing.csv',
+    dtype:Literal['capacity', 'cost']='capacity',
+    **kwargs,
+) -> pd.DataFrame:
     """
     Assign HVDC line capacity to interfaces by mapping start/end points to zones
 
     Inputs for testing:
         case = None
-        kwargs = {'GSw_ZoneSet': 'z90'}
+        kwargs = {'GSw_ZoneSet': 'z132'}
+        for filename in [
+            'hvdc_existing.csv',
+            'hvdc_planned-baseline.csv',
+            'hvdc_planned-NTP_MT.csv',
+            'hvdc_planned-NTP_P2P.csv',
+        ]:
+            map_hvdc_lines_to_interfaces(case=case, filename=filename, kwargs=kwargs)
     """
-    dfzones = get_zones(case, **kwargs)
-    dfdc = get_hvdc_lines().to_crs(dfzones.crs)
+    dfzones = reeds.io.get_zones(reeds.io.standardize_case(case), **kwargs)
+    dfdc = get_hvdc_lines(filename=filename).to_crs(dfzones.crs)
     for i, side in enumerate(['from', 'to']):
         dfdc[f'zone_{side}'] = gpd.sjoin(
             dfdc.set_geometry(f'{side}_latlon').set_crs('EPSG:4326').to_crs(dfzones.crs),
@@ -670,11 +735,19 @@ def map_hvdc_lines_to_interfaces(case=None, **kwargs) -> pd.DataFrame:
         dfdc.loc[dfdc.zone_from != dfdc.zone_to].dropna()
         .rename(columns={'zone_from':'r', 'zone_to':'rr'})
     ).copy()
-    ## Normalize from/to order and sum capacity for each interface
+    ## Normalize from/to order
     for index, row in dfcap.iterrows():
         for side, r in enumerate(['r', 'rr']):
             dfcap.loc[index, r] = sorted(row[['r','rr']])[side]
-    dfout = dfcap.groupby(['r','rr'])[['name','MW']].agg({'MW':sum, 'name':list})
+    if dtype == 'capacity':
+        ## Sum capacity for each interface
+        dfout = (
+            dfcap
+            .groupby(['r', 'rr', 'trtype', 'year_online', 'certain'])
+            [['name', 'MW']].agg({'MW':sum, 'name':list})
+        )
+    else:
+        dfout = dfcap.copy()
     return dfout
 
 
@@ -722,25 +795,47 @@ def get_b2b(case=None, **kwargs) -> pd.DataFrame:
     return b2b
 
 
-def check_aggreg_unique(hierarchy):
-    """
-    Make sure each aggreg is only assigned to a single transreg / transgrp / st / etc.
-    """
-    testcols = [i for i in hierarchy.columns if i != 'aggreg']
-    aggreg_errors = {}
-    for col in testcols:
-        unique_aggregs = (
-            hierarchy[[col,'aggreg']]
-            .drop_duplicates()
-            .groupby('aggreg')[col].count()
+def get_county_populations():
+    return pd.read_csv(
+        os.path.join(
+            reeds.io.reeds_path,
+            'inputs',
+            'disaggregation',
+            'county_population.csv'
         )
-        duplicated = unique_aggregs.loc[unique_aggregs>1]
-        if len(duplicated):
-            aggreg_errors[col] = hierarchy.loc[
-                hierarchy.aggreg.isin(duplicated.index),
-                [col,'aggreg']
-            ]
-    return aggreg_errors
+    )
+
+
+def get_state_groups():
+    return pd.read_csv(
+        os.path.join(
+            reeds.io.reeds_path,
+            'inputs',
+            'zones',
+            'state_groups.csv'
+        )
+    )
+
+
+def get_zoneset_config() -> dict:
+    configpath = Path(reeds.io.reeds_path, 'inputs', 'zones', 'zoneset_config.yaml')
+    with open(configpath, 'r') as f:
+        config = yaml.safe_load(f)
+    return config
+
+
+def get_applicable_zonesets(setting: str) -> list[str]:
+    """
+    Get the list of zonesets that a setting should apply to. The provided
+    setting should be a field in 'inputs/zones/zoneset_config.yaml'.
+    """
+    zoneset_config = get_zoneset_config()
+    if setting not in zoneset_config:
+        raise NotImplementedError(
+            f"The provided setting '{setting}' is invalid. "
+            "Update inputs/zones/zoneset_config.yaml to include it."
+        )
+    return zoneset_config[setting]
 
 
 def validate_zoneset(GSw_ZoneSet):
@@ -751,7 +846,7 @@ def validate_zoneset(GSw_ZoneSet):
         GSw_ZoneSets = [
             'z48',
             'z54',
-            'z69',
+            'z70',
             'z90',
             'z132',
             'z134',
@@ -811,9 +906,16 @@ def validate_zoneset(GSw_ZoneSet):
             f"match for {len(wrong)} zones: {', '.join(wrong.index)}"
         )
     ## Do all the zone interfaces have ITLs?
-    get_itls(GSw_ZoneSet=GSw_ZoneSet, errors='raise')
+    dfitl = get_itls(GSw_ZoneSet=GSw_ZoneSet, errors='raise')
     ## Do all the transgrp interfaces have ITLs?
     get_itls(GSw_ZoneSet=GSw_ZoneSet, level='transgrp', errors='raise')
+    ## Do all interfaces with ITLs have distances and costs?
+    dfdistance = get_distances(GSw_ZoneSet=GSw_ZoneSet)
+    dftest = dfitl.merge(dfdistance.loc[dfdistance.polarity=='ac'], on=['r','rr'], how='left')
+    nulls = dftest.loc[dftest[['cost_MUSD','length_miles']].isnull().sum(axis=1) > 0]
+    if len(nulls):
+        print(nulls)
+        raise ValueError(f'Missing transmission distance/cost for {len(nulls)} interfaces')
     ## Do the hierarchy files have all the required columns?
     required_levels = ['st', 'transreg', 'transgrp', 'nercr', 'interconnect']
     hierarchy = reeds.io.assemble_hierarchy(GSw_ZoneSet=GSw_ZoneSet).set_index('r')
@@ -822,19 +924,173 @@ def validate_zoneset(GSw_ZoneSet):
         hierarchypath = Path(zonepath, 'hierarchy.csv')
         err = f'The following columns are missing from {hierarchypath}: ' + ' '.join(missing)
         raise KeyError(err)
-    ## TEMPORARY 20260402: Is each aggreg only assigned to a single hierarchy level?
-    fpath_134 = Path(zonepath, 'hierarchy_from134.csv')
-    if fpath_134.is_file():
-        hierarchy_134 = pd.read_csv(fpath_134, index_col='ba')
-        errors = check_aggreg_unique(hierarchy_134)
-        if len(errors):
-            for v in errors.values():
-                print(v)
-                print()
-            err = (
-                "There are aggreg values spanning multiple hierarchy levels for:\n > "
-                + '\n > '.join(errors.keys())
-                + f"\nPlease modify {fpath_134}\n"
-                "to ensure each aggreg is only assigned to a single hierarchy level."
-            )
-            raise ValueError(err)
+
+
+def get_emit_cap(case:str|Path|None=None, **kwargs) -> pd.Series:
+    """
+    Load and process CO2/CO2e emissions cap trajectory [metric tons/year].
+
+    Returns:
+        pd.Series (parameter)
+            index = [s, eall, allt]
+            values = metric tons per year
+    """
+    ### Get shared scenario settings
+    sw_shared = reeds.io.get_switches(case, **kwargs)
+    county2zone = reeds.io.get_county2zone(case=case, **kwargs)
+    allyears = reeds.inputs.parse_yearset(sw_shared.yearset)
+    years = [y for y in allyears if y <= int(sw_shared.endyear)]
+    ### Get shared data from repo
+    co2path = Path(reeds.io.reeds_path, 'inputs', 'emission_constraints', 'co2_cap.csv')
+    co2_caps = pd.read_csv(co2path, index_col='t')
+    ## 2022 CO2 emission share by county calculated from 2022 eGrid emission data
+    fpath = Path(reeds.io.reeds_path,'inputs','emission_constraints','county_co2_share_egrid_2022.csv')
+    em_share = pd.read_csv(fpath, index_col=0).squeeze(1)
+    em_share.index = em_share.index.str.strip('p')
+    # Merge county emission share with modeled counties and calculate emission share of GSw_Region
+    region_em_share = em_share.reindex(county2zone.index).sum()
+
+    ### Get stochastic scenario settings
+    sw_scen = reeds.stochastic.get_switches(case)
+    emit_caps = {}
+    for scen, sw in sw_scen.items():
+        # Calculate CO2 cap based on GSw_Region chosen (national or sub-national regions)
+        # Read in national co2 cap
+        co2_cap = (
+            co2_caps
+            .loc[sw['GSw_AnnualCapScen']]
+            .rename_axis('allt').rename('Value')
+        )
+        co2_cap.index = co2_cap.index.astype(int)
+        ## Forecasting is handled in forecast.py
+        co2_cap = co2_cap.reindex(years).dropna()
+
+        # Apply the emission share to national cap to get the emission cap trajectory of GSw_Region
+        co2_cap *= region_em_share
+
+        ## Parse switches controlling emissions limits
+        df = co2_cap.reset_index()
+        if int(sw.GSw_AnnualCap) == 1:
+            df['eall'] = 'CO2'
+        elif int(sw.GSw_AnnualCap) > 1:
+            df['eall'] = 'CO2e'
+        else:
+            df = pd.DataFrame(columns=['eall','allt','Value'])
+
+        emit_caps[scen] = df.set_index(['eall','allt'])
+
+    emit_cap = pd.concat(emit_caps, names=('s')).squeeze(1)
+    return emit_cap
+
+
+def get_capped_pollutants(case:str|Path) -> pd.Series:
+    """
+    Get list of capped pollutants by scenario and emissions type
+
+    Returns:
+        pd.Series (set)
+            index = [s, e]
+    """
+    sw_scen = reeds.stochastic.get_switches(case)
+    gwp = reeds.io.read_input(case, 'gwp').set_index('e').squeeze(1)
+    emit_cappeds = {}
+    for scen, sw in sw_scen.items():
+        match int(sw.GSw_AnnualCap):
+            case 0:
+                df = pd.Series()
+            case 1:
+                df = pd.Series(index=['CO2'])
+            case 2:
+                if int(sw.GSw_GWPH2):
+                    df = pd.Series(index=gwp.index)
+                else:
+                    df = pd.Series(index=[i for i in gwp.index if i.upper() != 'H2'])
+        emit_cappeds[scen] = df
+
+    emit_capped = pd.concat(emit_cappeds, names=('s','e')).reset_index()[['s','e']]
+    return emit_capped
+
+
+def get_ngprice_cendiv(case:str|Path) -> pd.DataFrame:
+    """Get census division natural gas prices [$/MMBtu]."""
+    sw_scen = reeds.stochastic.get_switches(case)
+    val_cendiv = (
+        reeds.io.read_input(case, 'cendiv')
+        .squeeze(1)
+        .tolist()
+    )
+
+    dollaryear = reeds.io.read_input(case, 'dollaryear_fuel')
+    deflator = reeds.io.read_input(case, 'deflator')
+    dollaryear = dollaryear.merge(
+        deflator,
+        left_on="Dollar.Year",
+        right_on="*Dollar.Year",
+        how="left"
+    )
+    deflation_factors = dollaryear.set_index("Scenario")['Deflator']
+
+    ngprice_cendivs = {}
+    for scen, sw in sw_scen.items():
+        fpath = Path(
+            reeds.io.reeds_path,
+            'inputs',
+            'fuelprices',
+            f"ng_{sw['ngscen']}.csv"
+        )
+        df = pd.read_csv(fpath)
+        df = (
+            df.melt(id_vars=['year'])
+            .rename(columns={'variable': 'cendiv'})
+        )
+        df = df.loc[df['cendiv'].isin(val_cendiv)]
+        df = df.pivot_table(
+            index='cendiv',
+            columns='year',
+            values='value'
+        )
+        # Adjust prices to 2004$
+        df = df * deflation_factors[sw['ngscen']]
+
+        ngprice_cendivs[scen] = df
+
+    ngprice_cendiv = pd.concat(ngprice_cendivs, names=('s')).squeeze(1)
+    return ngprice_cendiv
+
+
+def get_ngdemand_cendiv_parameter(
+    case:str|Path,
+    param:Literal['alpha', 'ng_demand', 'ng_tot_demand']
+) -> pd.DataFrame:
+    """
+    Retrieve data for the specified natural gas demand parameter
+    at census division resolution. Valid natural gas demand parameters
+    match the following file format "inputs/fuelprices/{param}_{ngscen}.csv",
+    so valid "param" values are:
+        - alpha (alpha values used in demand curve calculations)
+        - ng_demand (natural gas demand for the electricity sector [Quads])
+        - ng_tot_demand (natural gas demand across all sectors [Quads])
+    """
+    sw_scen = reeds.stochastic.get_switches(case)
+    val_cendiv = (
+        reeds.io.read_input(case, 'cendiv')
+        .squeeze(1)
+        .tolist()
+    )
+
+    df_dict = {}
+    for scen, sw in sw_scen.items():
+        fpath = Path(
+            reeds.io.reeds_path,
+            'inputs',
+            'fuelprices',
+            f"{param}_{sw['ngscen']}.csv"
+        )
+        df = pd.read_csv(fpath, index_col=0)
+        df = df[df.columns[df.columns.isin(val_cendiv)]]
+        if param in ['ng_demand', 'ng_tot_demand']:
+            df = df.transpose()
+        df_dict[scen] = df
+
+    dfout = pd.concat(df_dict, names=('s')).squeeze(1)
+    return dfout

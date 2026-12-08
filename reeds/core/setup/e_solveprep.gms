@@ -40,6 +40,7 @@ parameter
     sdbin_size_load(ccreg,ccseason,sdbin,t)  "--MW-- bin_size power loading in from the cc_out gdx file"
     cc_mar_load(i,r,ccreg,ccseason,t)        "--fraction-- cc_mar loading in from the cc_out gdx file"
     cc_evmc_load(i,r,ccseason,t)               "--fraction--  cc_evmc loading in from the cc_out gdx file"
+    mean_forced_outage_rate_load(i,r,ccseason,t)  "--fraction-- mean_forced_outage_rate loading in from the cc_out gdx file"
 ;
 
 
@@ -63,30 +64,31 @@ cost_co2_pipeline_fom(r,rr,t) =round(cost_co2_pipeline_fom(r,rr,t),2) ;
 cost_co2_pipeline_cap(r,rr,t) =round(cost_co2_pipeline_cap(r,rr,t),2) ;
 cost_co2_spurline_fom(r,cs,t) =  round(cost_co2_spurline_fom(r,cs,t),2) ;
 cost_co2_spurline_cap(r,cs,t) =  round(cost_co2_spurline_cap(r,cs,t),2) ;
-cost_co2_stor_bec(cs,t) = round(cost_co2_stor_bec(cs,t),2) ;
+cost_co2_stor_bec(cs) = round(cost_co2_stor_bec(cs),2) ;
 cost_fom(i,v,r,t)$cost_fom(i,v,r,t) = round(cost_fom(i,v,r,t),2) ;
 cost_fom_energy(i,v,r,t)$cost_fom_energy(i,v,r,t) = round(cost_fom_energy(i,v,r,t),2) ;
 cost_h2_storage_cap(h2_stor,t) = round(cost_h2_storage_cap(h2_stor,t), 2) ;
 cost_h2_transport_cap(r,rr,t)$cost_h2_transport_cap(r,rr,t) = round(cost_h2_transport_cap(r,rr,t),2) ;
 cost_h2_transport_fom(r,rr,t)$cost_h2_transport_fom(r,rr,t) = round(cost_h2_transport_fom(r,rr,t),2) ;
-cost_opres(i,ortype,t)$cost_opres(i,ortype,t) = round(cost_opres(i,ortype,t),2) ;
-cost_prod(i,v,r,t)$cost_prod(i,v,r,t) = round(cost_prod(i,v,r,t), 2) ;
+cost_opres(s,i,ortype,t)$cost_opres(s,i,ortype,t) = round(cost_opres(s,i,ortype,t),2) ;
+cost_prod(s,i,v,r,t)$cost_prod(s,i,v,r,t) = round(cost_prod(s,i,v,r,t), 2) ;
 cost_upgrade(i,v,r,t)$cost_upgrade(i,v,r,t) = round(cost_upgrade(i,v,r,t),2) ;
 cost_vom(i,v,r,t)$cost_vom(i,v,r,t) = round(cost_vom(i,v,r,t),2) ;
 cost_vom_pvb_b(i,v,r,t)$cost_vom_pvb_b(i,v,r,t) = round(cost_vom_pvb_b(i,v,r,t),2) ;
 cost_vom_pvb_p(i,v,r,t)$cost_vom_pvb_p(i,v,r,t) = round(cost_vom_pvb_p(i,v,r,t),2) ;
-degrade(i,tt,t)$degrade(i,tt,t) = round(degrade(i,tt,t),3) ;
+degrade_new(i,tt,t)$degrade_new(i,tt,t) = round(degrade_new(i,tt,t),3) ;
 derate_geo_vintage(i,v)$derate_geo_vintage(i,v) = round(derate_geo_vintage(i,v),3) ;
 distance(r,rr,trtype)$distance(r,rr,trtype) = round(distance(r,rr,trtype),3) ;
 * non-CO2 emission/capture rates get small, here making sure accounting stays correct
 emit_rate(etype,e,i,v,r,t)$valgen(i,v,r,t) = round(emit_rate(etype,e,i,v,r,t),10) ;
 capture_rate(e,i,v,r,t)$valgen(i,v,r,t) = round(capture_rate(e,i,v,r,t),6) ;
-fuel_price(i,r,t)$fuel_price(i,r,t) = round(fuel_price(i,r,t),2) ;
-gasmultterm(cendiv,t)$gasmultterm(cendiv,t) = round(gasmultterm(cendiv,t),3) ;
+fuel_price(s,i,r,t)$fuel_price(s,i,r,t) = round(fuel_price(s,i,r,t),2) ;
+gasmultterm(s,cendiv,t)$gasmultterm(s,cendiv,t) = round(gasmultterm(s,cendiv,t),3) ;
 heat_rate(i,v,r,t)$heat_rate(i,v,r,t) = round(heat_rate(i,v,r,t),2) ;
 m_capacity_exog(i,v,r,t)$[valcap(i,v,r,t)$(not sameas(i,"smr"))] = round(m_capacity_exog(i,v,r,t),3) ;
 m_capacity_exog_energy(i,v,r,t)$[valcap(i,v,r,t)] = round(m_capacity_exog_energy(i,v,r,t),3) ;
-m_rsc_dat(r,i,rscbin,"cap")$m_rsc_dat(r,i,rscbin,"cap") = round(m_rsc_dat(r,i,rscbin,"cap"),3) ;
+* Round up (not round) so rounding can never leave the supply curve short of prescribed builds
+m_rsc_dat(r,i,rscbin,"cap")$m_rsc_dat(r,i,rscbin,"cap") = ceil(m_rsc_dat(r,i,rscbin,"cap") * 1000) / 1000 ;
 m_rsc_dat(r,i,rscbin,"cost")$m_rsc_dat(r,i,rscbin,"cost") = round(m_rsc_dat(r,i,rscbin,"cost"),2) ;
 m_rsc_dat(r,i,rscbin,"cost_trans")$m_rsc_dat(r,i,rscbin,"cost_trans") = round(m_rsc_dat(r,i,rscbin,"cost_trans"),2) ;
 prm(r,t)$prm(r,t) = round(prm(r,t),3) ;
@@ -164,13 +166,13 @@ $ifthen.int %timetype%=="int"
 set cciter "placeholder for iteration number for tracking CC" /0*20/ ;
 parameter cap_iter(i,v,r,t,cciter)                      "--MW-- Power apacity by iteration"
           cap_energy_iter(i,v,r,t,cciter)               "--MWh-- Energy capacity by iteration"
-          gen_iter(i,v,r,t,cciter)                      "--MWh-- Annual uncurtailed generation by iteration"
+          gen_iter(s,i,v,r,t,cciter)                      "--MWh-- Annual uncurtailed generation by iteration"
           cap_firm_iter(i,v,r,ccseason,t,cciter)        "--MW-- VRE Firm capacity by iteration"
           cap_energy_firm_iter(i,v,r,ccseason,t,cciter) "--MWh-- VRE Firm energy capacity by iteration"
 ;
 cap_iter(i,v,r,t,cciter) = 0 ;
 cap_energy_iter(i,v,r,t,cciter) = 0 ;
-gen_iter(i,v,r,t,cciter) = 0 ;
+gen_iter(s,i,v,r,t,cciter) = 0 ;
 
 
 *Assign csp3 and csp4 to use the same initial values as csp2_1
