@@ -113,20 +113,19 @@ dollaryear_fuel.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 dollaryear_plant.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 dollaryear_sc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 dr_shape_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-dr_shape_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
-dr_shape_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shape_capacity_scalar.csv,.csv,1,None,9999,"None",9999,0,constant,None,None,new,constant
 dr_shape_cost.csv,.csv,1,None,wide,"None",1,0,constant,None,None,new,constant
 dr_shape_profile_decrease.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
 dr_shape_profile_increase.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
 dr_shed_avail_scalar.csv,.csv,1,None,t,None,0,0,constant,None,None,new,constant
 dr_shed_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,constant
-dr_shed_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
-dr_shed_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shed_capacity_scalar.csv,.csv,1,None,9999,"None",9999,0,constant,None,None,new,constant
+dr_shed_capcostmult.csv,.csv,1,None,9999,"None",9999,0,constant,None,None,new,constant
 dr_shed_cost.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,constant
 dr_shed_hourly.h5,.h5,1,None,year,datetime,1,keepindex,constant,None,None,new,constant
 dr_shift_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,constant
-dr_shift_capacity_scalar.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
-dr_shift_capcostmult.csv,.csv,1,None,wide,"tech,r",1,0,constant,None,None,new,constant
+dr_shift_capacity_scalar.csv,.csv,1,None,9999,"None",9999,0,constant,None,None,new,constant
+dr_shift_capcostmult.csv,.csv,1,None,9999,"None",9999,0,constant,None,None,new,constant
 dr_shift_cost.csv,.csv,1,None,wide,"None",1,0,constant,None,None,new,constant
 dr_shift_profile_energy.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
 dr_shift_profile_decrease.csv,.csv,1,None,year,"i,hour",9999,0,constant,None,None,,constant
@@ -323,15 +322,15 @@ plantchar_coal_ccs.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used
 plantchar_coal.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
 plantchar_conv.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
 plantchar_csp.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
-plantchar_dr_shed_fom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shed_vom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shed.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shape_fom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shape_vom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shape.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shift_fom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shift_vom.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
-plantchar_dr_shift.csv,.csv,0,None,wide,"tech,r",1,0,constant,None,None,new,
+plantchar_dr_shed_fom.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
+plantchar_dr_shed_vom.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
+plantchar_dr_shed.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
+plantchar_dr_shape_fom.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
+plantchar_dr_shape_vom.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
+plantchar_dr_shape.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
+plantchar_dr_shift_fom.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
+plantchar_dr_shift_vom.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
+plantchar_dr_shift.csv,.csv,0,None,9999,"None",9999,0,constant,None,None,new,
 plantchar_fuelcell.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
 plantchar_h2fuelcell.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
 plantchar_gas_ccs.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; used to create plantcharout.csv so no need to forecast,
@@ -564,7 +563,7 @@ t,inputs.h5,1,,,,9999,,,,,,
 tmodel_new,inputs.h5,1,,,,9999,,,,,,
 trancap_fut,inputs.h5,1,,,,9999,,,,,,
 trancap_init_energy,inputs.h5,1,,,,9999,,,,,,
-trancap_init_prm,inputs.h5,1,,,,9999,,,,,,
+trancap_init_prm,inputs.h5,1,,,,9999,,,,,,f
 trancap_init_transgroup,inputs.h5,1,,,,9999,,,,,,
 transgrp,inputs.h5,1,,,,9999,,,,,,
 transmission_cost_ac,inputs.h5,1,,,,9999,,,,,,
