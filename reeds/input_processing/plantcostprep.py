@@ -551,17 +551,16 @@ dr_write_config = {
     'shed_fom': ('fom_dr_shed', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
     'shape_fom': ('fom_dr_shape', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
     'shift_fom': ('fom_dr_shift', {'units': '2004$/MW/year'}, 'fixed operating and maintenance costs over time'),
-    'shed_vom': ('vom_dr_shed_vom', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
+    'shed_vom': ('vom_dr_shed', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
     'shape_vom': ('vom_dr_shape', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
     'shift_vom': ('vom_dr_shift', {'units': '2004$/MWh'}, 'variable operating and maintenance costs over time'),
 }
 
 for dr_key, (param_name, kwargs, comment) in dr_write_config.items():
     df = dr_data[dr_key]
-    if not df.empty:
-        df_renamed = df.rename(columns={'tech': 'i'}) if 'tech' in df.columns else df
-        reeds.io.write_to_inputs_h5(df_renamed[['i', 'r', 'allt', 'Value']], param_name, inputs_case,
-                                    gamstype='parameter', comment=comment, **kwargs)
+    df_renamed = df.rename(columns={'tech': 'i'}) if 'tech' in df.columns else df
+    reeds.io.write_to_inputs_h5(df_renamed[['i', 'r', 'allt', 'Value']], param_name, inputs_case,
+                                gamstype='parameter', comment=comment, **kwargs)
 ofswind_rsc_mult.to_csv(os.path.join(inputs_case,'ofswind_rsc_mult.csv'))
 degrade.to_csv(os.path.join(inputs_case,'degradation_annual.csv'),header=False)
 pvb.to_csv(os.path.join(inputs_case,'pvbcapcostmult.csv'))

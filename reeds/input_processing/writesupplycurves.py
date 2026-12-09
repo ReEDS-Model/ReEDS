@@ -994,7 +994,7 @@ def main(
                 columns=pd.read_csv(fpath_scalar, nrows=0).columns)
         if write:
             # Write to inputs.h5 for GAMS to load from .gdx
-            if not dr_capacity_scalar_reg.empty and 'Value' in dr_capacity_scalar_reg.columns:
+            if 'Value' in dr_capacity_scalar_reg.columns:
                 # Reorder columns: indices first (i, r, allt), then value
                 df_h5 = dr_capacity_scalar_reg[['i', 'r', 'allt', 'Value']].copy()
                 reeds.io.write_to_inputs_h5(
