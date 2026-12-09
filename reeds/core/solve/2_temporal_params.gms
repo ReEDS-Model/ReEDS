@@ -689,10 +689,10 @@ $include inputs_case%ds%%temporal_inputs%%ds%flex_frac_all.csv
 $offdelim
 $onlisting
 / ;
-$offempty
+
 
 * DR Shape 
-$onempty
+
 parameter dr_shape_gen(i,r,allh,allt) "--fraction-- how much adopted DR shape load is allowed to be shed in each timeslice h"
 /
 $offlisting
@@ -702,9 +702,7 @@ $include inputs_case%ds%stress%stress_year%%ds%dr_shape_generation.csv
 $offdelim
 $onlisting
 / ;
-$offempty
 
-$onempty
 parameter dr_shape_load(i,r,allh,allt) "--fraction-- how much adopted DR shape load is added in each timeslice h"
 /
 $offlisting
@@ -714,9 +712,7 @@ $include inputs_case%ds%stress%stress_year%%ds%dr_shape_load.csv
 $offdelim
 $onlisting
 / ;
-$offempty
 
-$onempty
 
 * DR shift adoption
 parameter dr_shift_discharge_frac(i,r,allh,allt) "--fraction-- fraction of adopted DR shift capacity that can be discharged (deferred charging) in each timeslice h"
@@ -728,9 +724,7 @@ $include inputs_case%ds%stress%stress_year%%ds%dr_shift_discharge.csv
 $offdelim
 $onlisting
 / ;
-$offempty
 
-$onempty
 parameter dr_shift_charge_frac(i,r,allh,allt) "--fraction-- fraction of adopted DR shift capacity that can be charged (add back deferred charging) in each timeslice h"
 /
 $offlisting
@@ -740,9 +734,7 @@ $include inputs_case%ds%stress%stress_year%%ds%dr_shift_charge.csv
 $offdelim
 $onlisting
 / ;
-$offempty
 
-$onempty
 parameter dr_shift_energy_hours(i,r,allh,allt) "--hours-- Allowable DR shift device storage SOC (quantity deferred charge) [MWh] divided by nameplate discharge capacity [MW]"
 /
 $offlisting
