@@ -460,6 +460,28 @@ if a single unit is larger than the planning reserve margin, unserved energy is 
 This approach should therefore be used with caution.
 
 
+## State policy scenarios
+
+Several state policies can be switched between named input scenarios without code changes.
+Each switch selects a file suffix or a folder name; the default for every switch is `default`.
+
+| Switch | Filepath | Description |
+|---|---|---|
+| `GSw_StateRPSScen` | `inputs/state_policies/rps_ces/{scenario}/` (all RPS/CES input files) | Specifies the RPS/CES policy scenario|
+| `GSw_OfsWindForceScen` | `inputs/state_policies/offshore_req_{scenario}.csv` | Specifies the scenario for offshore wind mandates|
+| `GSw_BatteryMandateScen` | `inputs/state_policies/storage_mandates_{scenario}.csv` | Specifies the scenario for battery storage mandates |
+| `GSw_ForceRetirementScen` | `inputs/state_policies/forced_retirements_{scenario}.csv` | specifies the scenario for forced technology retirements |
+| `GSw_StateCapScen` | `inputs/emission_constraints/state_cap_{scenario}.csv` | Specifies the scenario for the state-level carbon limit |
+
+File formats are described in the [input file documentation](inputs.md).
+
+### Creating a scenario
+
+1. Copy the default: for a single file, `storage_mandates_default.csv` and rename to `storage_mandates_{scenario}.csv`. For RPS/CES, copy the whole `rps_ces/default/` folder to a new folder `rps_ces/{scenario}/`.
+2. Edit the copy, keeping the column headers and units of the default file.
+3. Set the switch to `{scenario}` in your cases file.
+
+
 ## State RPS/CES stress-period requirement
 
 By default, state RPS/CES compliance (`GSw_StateRPS`) is calculated over representative periods only. `GSw_StateRPS_Stress` adds a parallel requirement over stress periods, reusing the same compliance target. Settings `1` and `2` require `GSw_StateRPS=1`, and `GSw_PRM_CapCredit=0` since stress periods are modeled only with the stress-period PRM formulation:

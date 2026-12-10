@@ -65,11 +65,11 @@ A range of values for global warming potentials (GWP) of CH<sub>4</sub> and N<su
 - `state_cap_{GSw_StateCapScen}.csv`: State-level CO<sub>2</sub> cap [metric tons CO<sub>2</sub>] by state and year
   - Active when `GSw_StateCap` is on
   - Selected by the `GSw_StateCapScen` (default: `default`)
-  
+
 > [!IMPORTANT]
 > By default, the state emissions cap is calculated as the sum of emissions from in-state 
-> generation, out-of-state imports (using an emissions intensity from the previous solve
-> year), and "alternative compliance payments" (ACP) if they are allowed.
+> generation and out-of-state imports (using an emissions intensity from the previous solve
+> year).
 
 ### Clean Air Act, Section 111
 
