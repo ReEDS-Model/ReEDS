@@ -693,7 +693,7 @@ $onlisting
 
 * DR Shape 
 
-parameter dr_shape_gen(i,r,allh,allt) "--fraction-- how much adopted DR shape load is allowed to be shed in each timeslice h"
+parameter dr_shape_gen(i,r,allh,allt) "--fraction-- how much adopted DR shape load is shed in each timeslice h"
 /
 $offlisting
 $ondelim

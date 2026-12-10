@@ -170,6 +170,88 @@ def agg_supplycurve(
 
     return dfin, dfout
 
+# State-level DR data processing function
+def process_dr_state_level(dr_type, disagg_data, state2r, deflate):
+    """
+    Process state-level DR data and disaggregate to region-level.
+    """
+    # Calculate state-to-region aggregation/disaggregation factors
+    state_region_factors = (
+        disagg_data.groupby(['state', 'r'], as_index=False)
+        ['state_frac']
+        .sum()
+        .pivot(index='state', columns='r', values='state_frac')
+        .rename_axis(None, axis=1)
+        .fillna(0)
+    )
+    
+    # Read state-level capacity and cost data
+    cap_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cap.csv'))
+    cost_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cost.csv'))
+    
+    # Disaggregate capacity from state to region level
+    cap_reg = cap_state.copy()
+    state_region_factors = state_region_factors.loc[state_region_factors.index.intersection(cap_reg.columns), :]
+    cap_reg = cap_reg[state_region_factors.index].dot(state_region_factors)
+    cap_reg.insert(0, 'tech', cap_state['tech'])
+    if dr_type == 'dr_shift' or dr_type == 'dr_shape':
+        # cap_reg.insert(0, 'rscbin', cap_state['rscbin'])
+        cap_reg.insert(0, 'class', cap_state['rscbin'])
+    # Disaggregate cost from state to region level
+    cost_reg = pd.DataFrame()
+    for col in [x for x in cost_state.columns if x not in ['tech', 'rscbin']]:
+        for r in state2r[col]:
+            cost_reg[r] = cost_state[col]
+    cost_reg.insert(0, 'tech', cost_state['tech'])
+    if dr_type == 'dr_shift' or dr_type == 'dr_shape':
+        # cost_reg.insert(0, 'rscbin', cost_state['rscbin'])      
+        cost_reg.insert(0, 'class', cost_state['rscbin'])        
+
+    cap = cap_reg.copy()
+    cost = cost_reg.copy()
+    # Define rsc class using tech for dr_shed
+    if dr_type == 'dr_shed':
+        cap['class'] = cap['tech']
+        cost['class'] = cost['tech']
+
+    cap = (pd.melt(cap, id_vars=['tech', 'class'])
+        .set_index(['tech', 'class', 'variable'])
+        .sort_index())
+    cap = cap.reset_index()
+    cost = pd.melt(cost, id_vars=['tech', 'class'])
+
+    # Convert dollar year
+    cost[cost.select_dtypes(include=['number']).columns] *= deflate[dr_type]
+
+    # Assign rsc cat
+    cap['var'] = 'cap'
+    cost['var'] = 'cost'
+
+    # Combined cost and capacity
+    dr_dat = pd.concat([cap, cost])
+    dr_dat['bin'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', 'bin'))
+    dr_dat['class'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', ''))
+
+    dr_dat.rename(columns={'variable': 'r', 'bin': 'variable'}, inplace=True)
+    dr_dat = dr_dat[['tech', 'r', 'value','var','variable']].fillna(0)
+
+    # Update supply curve capacity multiplier from state-level to region-level
+    dr_capacity_scalar_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv'))
+    # Could be empty if regions included in run do not have DR data
+    if not dr_capacity_scalar_state.empty:
+        dr_capacity_scalar_reg = {}
+        for st in dr_capacity_scalar_state['r'].unique():
+            scalar_df = {}
+            for r in state2r[st]:
+                scalar_ba = dr_capacity_scalar_state[dr_capacity_scalar_state['r'] == st].copy()
+                scalar_ba['r'] = r
+                scalar_df[r] = scalar_ba
+            dr_capacity_scalar_reg[st] = pd.concat(scalar_df)
+        dr_capacity_scalar_reg = pd.concat(dr_capacity_scalar_reg.values(), ignore_index=True)
+    else:
+        dr_capacity_scalar_reg = pd.DataFrame(columns=dr_capacity_scalar_state.columns)
+    
+    return dr_dat,dr_capacity_scalar_reg
 
 # %% ============================================================================
 ### --- MAIN FUNCTION ---
@@ -890,89 +972,7 @@ def main(
     # Write region-level supply curve capacity and cost data for DR Shed, Shape, and Shift
     # Write region-level supply curve capacity scalars
     if int(sw.GSw_DRShed) == 1 or int(sw.GSw_DRShape) == 1 or int(sw.GSw_DRShift) == 1:
-        # State-level DR data processing function
-        def process_dr_state_level(dr_type, disagg_data, state2r):
-            """
-            Process state-level DR data and disaggregate to region-level.
-            """
-            # Calculate state-to-region aggregation/disaggregation factors
-            state_region_factors = (
-                disagg_data.groupby(['state', 'r'], as_index=False)
-                ['state_frac']
-                .sum()
-                .pivot(index='state', columns='r', values='state_frac')
-                .rename_axis(None, axis=1)
-                .fillna(0)
-            )
-            
-            # Read state-level capacity and cost data
-            cap_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cap.csv'))
-            cost_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cost.csv'))
-            
-            # Disaggregate capacity from state to region level
-            cap_reg = cap_state.copy()
-            state_region_factors = state_region_factors.loc[state_region_factors.index.intersection(cap_reg.columns), :]
-            cap_reg = cap_reg[state_region_factors.index].dot(state_region_factors)
-            cap_reg.insert(0, 'tech', cap_state['tech'])
-            if dr_type == 'dr_shift' or dr_type == 'dr_shape':
-                # cap_reg.insert(0, 'rscbin', cap_state['rscbin'])
-                cap_reg.insert(0, 'class', cap_state['rscbin'])
-            # Disaggregate cost from state to region level
-            cost_reg = pd.DataFrame()
-            for col in [x for x in cost_state.columns if x not in ['tech', 'rscbin']]:
-                for r in state2r[col]:
-                    cost_reg[r] = cost_state[col]
-            cost_reg.insert(0, 'tech', cost_state['tech'])
-            if dr_type == 'dr_shift' or dr_type == 'dr_shape':
-                # cost_reg.insert(0, 'rscbin', cost_state['rscbin'])      
-                cost_reg.insert(0, 'class', cost_state['rscbin'])        
-
-            cap = cap_reg.copy()
-            cost = cost_reg.copy()
-            # Define rsc class using tech for dr_shed
-            if dr_type == 'dr_shed':
-                cap['class'] = cap['tech']
-                cost['class'] = cost['tech']
-
-            cap = (pd.melt(cap, id_vars=['tech', 'class'])
-                .set_index(['tech', 'class', 'variable'])
-                .sort_index())
-            cap = cap.reset_index()
-            cost = pd.melt(cost, id_vars=['tech', 'class'])
-
-            # Convert dollar year
-            cost[cost.select_dtypes(include=['number']).columns] *= deflate[dr_type]
-
-            # Assign rsc cat
-            cap['var'] = 'cap'
-            cost['var'] = 'cost'
-
-            # Combined cost and capacity
-            dr_dat = pd.concat([cap, cost])
-            dr_dat['bin'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', 'bin'))
-            dr_dat['class'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', ''))
-
-            dr_dat.rename(columns={'variable': 'r', 'bin': 'variable'}, inplace=True)
-            dr_dat = dr_dat[['tech', 'r', 'value','var','variable']].fillna(0)
-
-            # Update supply curve capacity multiplier from state-level to region-level
-            dr_capacity_scalar_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv'))
-            # Could be empty if regions included in run do not have DR data
-            if not dr_capacity_scalar_state.empty:
-                dr_capacity_scalar_reg = {}
-                for st in dr_capacity_scalar_state['r'].unique():
-                    scalar_df = {}
-                    for r in state2r[st]:
-                        scalar_ba = dr_capacity_scalar_state[dr_capacity_scalar_state['r'] == st].copy()
-                        scalar_ba['r'] = r
-                        scalar_df[r] = scalar_ba
-                    dr_capacity_scalar_reg[st] = pd.concat(scalar_df)
-                dr_capacity_scalar_reg = pd.concat(dr_capacity_scalar_reg.values(), ignore_index=True)
-            else:
-                dr_capacity_scalar_reg = pd.DataFrame(columns=dr_capacity_scalar_state.columns)
-            
-            return dr_dat,dr_capacity_scalar_reg
-
+ 
         # State-level DR data - use capacity and cost to add DR to rsc_combined
         disagg_data = pd.read_csv(os.path.join(inputs_case, 'disagg_state_lpf.csv'))
         state2r = disagg_data.groupby('state')['r'].unique().apply(list).to_dict()
@@ -987,7 +987,7 @@ def main(
     for dr_type, dr_on in dr_switches.items():
         fpath_scalar = os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv')
         if dr_on == 1:
-            dr_dat, dr_capacity_scalar_reg = process_dr_state_level(dr_type, disagg_data, state2r)
+            dr_dat, dr_capacity_scalar_reg = process_dr_state_level(dr_type, disagg_data, state2r, deflate)
             allout_list.append(dr_dat)
         else:
             dr_capacity_scalar_reg = pd.DataFrame(

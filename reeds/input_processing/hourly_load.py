@@ -588,8 +588,13 @@ def reaggregate_to_model_regions(
         )
     # Demand response data may not be populated for every state
     if dr_data:
+        if dr_agg_type not in ('fraction', None):
+            raise NotImplementedError(
+                "dr_agg_type must be 'fraction' or None when dr_data=True. "
+                f"Got dr_agg_type='{dr_agg_type}' instead."
+            )
         state_region_factors = state_region_factors.loc[state_region_factors.index.intersection(state_load_hourly.columns), :]
-    
+
     # Demand response shape and shift data are fractions which should be distributed uniformly across all regions within a state
     if dr_data and dr_agg_type == 'fraction':
         # Determine the number of regions within each state
@@ -612,6 +617,35 @@ def reaggregate_to_model_regions(
     )
 
     return regional_load_hourly
+
+def process_dr_profiles(profile_type, file_suffix, GSw_LoadAllocationMethod,dr_data=False, dr_agg_type=None):
+    if profile_type == 'shed':
+        state_profiles = reeds.io.read_file(os.path.join(inputs_case, f'dr_{profile_type}_hourly.h5'))
+    else:
+        state_profiles = reeds.io.read_file(os.path.join(inputs_case, f'dr_{profile_type}_profile_{file_suffix}.h5'))
+    state_profiles = state_profiles.reset_index().set_index(['year', 'datetime'])
+    dr_types = list({x.split('|')[0] for x in state_profiles.columns[1:]})
+    regional_profiles = {}
+    for dr_type in dr_types:
+        type_cols = [col for col in state_profiles.columns if col.startswith(dr_type)]
+        reg_profile = state_profiles[type_cols].copy()
+        reg_profile.columns = [col.split('|')[1] for col in reg_profile.columns]
+        reg_profile = reaggregate_to_model_regions(
+            reg_profile,
+            inputs_case,
+            GSw_LoadAllocationMethod,
+            dr_data=dr_data,
+            dr_agg_type=dr_agg_type
+        )
+        reg_profile = reg_profile.reset_index().set_index(['datetime'])
+        reg_profile.columns = [f"{dr_type}|{col}" if col not in ['year'] else col for col in reg_profile.columns]
+        regional_profiles[dr_type] = reg_profile
+
+    combined_profiles = pd.concat(regional_profiles.values(), axis=1)
+    combined_profiles = combined_profiles.loc[:, ~combined_profiles.columns.duplicated()]
+    combined_profiles['year'] = combined_profiles['year'].astype('float64')
+    
+    return combined_profiles
 
 #%% ===========================================================================
 ### --- MAIN FUNCTION ---
@@ -731,46 +765,18 @@ def main(reeds_path, inputs_case):
     # #%%%############################################
     # # -- DR Shed, Shape, Shift Load Modifications --    #
     # ################################################
-    def process_dr_profiles(profile_type, file_suffix, dr_data=False, dr_agg_type=None):
-        if profile_type == 'shed':
-            state_profiles = reeds.io.read_file(os.path.join(inputs_case, f'dr_{profile_type}_hourly.h5'))
-        else:
-            state_profiles = reeds.io.read_file(os.path.join(inputs_case, f'dr_{profile_type}_profile_{file_suffix}.h5'))
-        state_profiles = state_profiles.reset_index().set_index(['year', 'datetime'])
-        dr_types = list({x.split('|')[0] for x in state_profiles.columns[1:]})
-        regional_profiles = {}
-        for dr_type in dr_types:
-            type_cols = [col for col in state_profiles.columns if col.startswith(dr_type)]
-            reg_profile = state_profiles[type_cols].copy()
-            reg_profile.columns = [col.split('|')[1] for col in reg_profile.columns]
-            reg_profile = reaggregate_to_model_regions(
-                reg_profile,
-                inputs_case,
-                'state_lpf',
-                dr_data=dr_data,
-                dr_agg_type=dr_agg_type
-            )
-            reg_profile = reg_profile.reset_index().set_index(['datetime'])
-            reg_profile.columns = [f"{dr_type}|{col}" if col not in ['year'] else col for col in reg_profile.columns]
-            regional_profiles[dr_type] = reg_profile
-
-        combined_profiles = pd.concat(regional_profiles.values(), axis=1)
-        combined_profiles = combined_profiles.loc[:, ~combined_profiles.columns.duplicated()]
-        combined_profiles['year'] = combined_profiles['year'].astype('float64')
-        
-        return combined_profiles
 
     if int(sw.GSw_DRShed):
-        regional_dr_shed_hourly = process_dr_profiles('shed', 'hourly', dr_data=True)
+        regional_dr_shed_hourly = process_dr_profiles('shed', 'hourly', sw.GSw_LoadAllocationMethod, dr_data=True)
 
     if int(sw.GSw_DRShape):
-        regional_dr_shape_profile_inc = process_dr_profiles('shape', 'increase', dr_data=True, dr_agg_type='fraction')
-        regional_dr_shape_profile_dec = process_dr_profiles('shape', 'decrease', dr_data=True, dr_agg_type='fraction')
+        regional_dr_shape_profile_inc = process_dr_profiles('shape', 'increase', sw.GSw_LoadAllocationMethod, dr_data=True, dr_agg_type='fraction')
+        regional_dr_shape_profile_dec = process_dr_profiles('shape', 'decrease', sw.GSw_LoadAllocationMethod, dr_data=True, dr_agg_type='fraction')
 
     if int(sw.GSw_DRShift):
-        regional_dr_shift_profile_inc = process_dr_profiles('shift', 'increase', dr_data=True, dr_agg_type='fraction')
-        regional_dr_shift_profile_dec = process_dr_profiles('shift', 'decrease', dr_data=True, dr_agg_type='fraction')
-        regional_dr_shift_profile_energy = process_dr_profiles('shift', 'energy', dr_data=True, dr_agg_type='fraction')
+        regional_dr_shift_profile_inc = process_dr_profiles('shift', 'increase', sw.GSw_LoadAllocationMethod, dr_data=True, dr_agg_type='fraction')
+        regional_dr_shift_profile_dec = process_dr_profiles('shift', 'decrease', sw.GSw_LoadAllocationMethod, dr_data=True, dr_agg_type='fraction')
+        regional_dr_shift_profile_energy = process_dr_profiles('shift', 'energy', sw.GSw_LoadAllocationMethod, dr_data=True, dr_agg_type='fraction')
 
 
 

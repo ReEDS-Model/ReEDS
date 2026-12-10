@@ -1824,8 +1824,9 @@ The amount of DR shape capacity the model builds is an endogenous decision varia
 The modification to the load in the model is then taken as the adopted DR Shape capacity scaled by the "generation' and "load" profiles. 
 In the model, the DR-Shape "generation" fraction is subtracted from the load in the hours when deferral occurs, while the "load" fraction is added back in the hours when deferred energy is recovered. 
 The modifications to the load as a results of DR Shape adoption are incorporated into the load considered in the resource adequacy calculations. 
-The DR Shape resource is available in both representative and stress periods. 
-
+Specifically, the load profile that is passed to PRAS is pre-processed to account for DR Shape adoption during stress periods, rather than treating adoption levels as part of the PRAS optimization.
+The DR Shape resource is available in both representative and stress periods; however, its availability during stress periods depends on whether the input profiles contain data for the weather years included in the simulation. 
+For example, if the DR Shape resource is only populated for the 2018 weather year but the user includes all available weather years, only stress periods drawn from 2018 will have DR Shape resource availability.
 
 #### Load Shifting
 
@@ -1837,6 +1838,8 @@ Within the ReEDS optimization, DR-Shift is dispatched endogenously subject to se
 3. A duration constraint ensuring that the storage level does not exceed the time-varying energy capacity at any hour.
 
 This formulation is intended to reflect direct load control programs in which a utility or aggregator can shift flexible end-use loads — such as water heating, space conditioning, or electric vehicle charging — within bounded windows, conserving net energy consumption while allowing the optimization to determine the least-cost dispatch timing across the planning horizon.
+Similar to the DR Shape resource, the load used in the resource adequacy calculations is pre-processed to account for DR Shift dispatch from the ReEDS optimization.
+While PRAS is capable of representing a DR Shift resource that can shift load out of peak periods as part of its own optimization, the required linkage between ReEDS and PRAS has not yet been implemented.
 
 ## Transmission
 

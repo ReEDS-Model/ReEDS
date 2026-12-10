@@ -429,8 +429,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .set_index("r")
     )
 
-    val_r = hierarchy.index.tolist()
-
+  
     modeledyears = (
         pd.read_csv(os.path.join(inputs_case, "modeledyears.csv"))
     ).columns.tolist()
