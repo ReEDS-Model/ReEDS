@@ -328,7 +328,7 @@ def parse_cases(
     return dfcases_out
 
 
-Model_solve_switch = [
+SOLVE_SWITCHES = [
     'GSw_Canada',
     'GSw_ClimateHydro',
     'GSw_ClimateWater',
@@ -385,7 +385,7 @@ def solvestring_sequential(
         + f" --prev_year={prev_year}"
         + f" --stress_year={_stress_year}"
         + f" --temporal_inputs={temporal_inputs}"
-        + ''.join([f" --{s}={caseSwitches[s]}" for s in Model_solve_switch])
+        + ''.join([f" --{s}={caseSwitches[s]}" for s in SOLVE_SWITCHES])
         + '\n'
     )
 
@@ -418,7 +418,7 @@ def solvestring_intertemporal(
         + f" --cur_year={caseSwitches['startyear']}"
         + f" --stress_year={stress_year}"
         + f" --temporal_inputs={temporal_inputs}"
-        + ''.join([f" --{s}={caseSwitches[s]}" for s in Model_solve_switch])
+        + ''.join([f" --{s}={caseSwitches[s]}" for s in SOLVE_SWITCHES])
         + '\n'
     )
 
