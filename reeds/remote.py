@@ -200,10 +200,10 @@ def identify_required_remote_files(sw) -> list:
     if int(sw.GSw_DRShape):
         required_files.append(f"dr_shape_increase_profile_{sw.dr_shapescen}.h5")
         required_files.append(f"dr_shape_decrease_profile_{sw.dr_shapescen}.h5")
-    if int(sw.GSw_DRSift):
-        required_files.append(f"dr_shift_increase_profile_{sw.dr_shift_scen}.h5")
-        required_files.append(f"dr_shift_decrease_profile_{sw.dr_shift_scen}.h5")
-        required_files.append(f"dr_shift_energy_profile_{sw.dr_shift_scen}.h5")
+    if int(sw.GSw_DRShift):
+        required_files.append(f"dr_shift_increase_profile_{sw.dr_shiftscen}.h5")
+        required_files.append(f"dr_shift_decrease_profile_{sw.dr_shiftscen}.h5")
+        required_files.append(f"dr_shift_energy_profile_{sw.dr_shiftscen}.h5")
 
     return required_files
 
