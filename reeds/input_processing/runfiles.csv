@@ -219,7 +219,7 @@ scalars.csv,inputs/scalars.csv,1,ignore,ignore,,,,,0,,1,,,,
 startcost.csv,inputs/plant_characteristics/startcost.csv,int(sw.GSw_StartCost) != 0,ignore,ignore,,,*i,,0,,,,,,
 state_cap.csv,inputs/emission_constraints/state_cap.csv,int(sw.GSw_StateCap) != 0,ignore,ignore,*st,t,,0,0,,,,,,
 storage_duration.csv,inputs/storage/storage_duration.csv,int(sw.GSw_Storage) != 0,ignore,ignore,,,,,0,,,parameter,,--hours-- storage duration by tech,
-storage_mandates.csv,inputs/state_policies/storage_mandates.csv,int(sw.GSw_BatteryMandate) != 0,ignore,ignore,*st,t,,0,0,,,,,,
+storage_mandates.csv,inputs/state_policies/storage_mandates_{GSw_StateBATT_mandate}.csv,int(sw.GSw_BatteryMandate) != 0,ignore,ignore,*st,t,,0,0,,,,,,
 stressperiods_user.csv,inputs/temporal/stressperiods_{GSw_PRM_StressModel}.csv,sw.GSw_PRM_StressModel == 'user*',ignore,ignore,,,,,,,,,,,
 supplycurve_init_egs.csv,inputs/supply_curve/supplycurve_egs-reference.csv,int(sw.GSw_Geothermal) != 0,ignore,ignore,region,,,,0,,,,,,Intermediate scratch file: Gen info with region assigned but no transmission info
 supplycurve_init_psh.csv,inputs/supply_curve/supplycurve_psh-{pshsupplycurve}.csv,int(sw.GSw_Storage) != 0,ignore,ignore,region,,,,0,,,,,,Intermediate scratch file: Gen info with region assigned but no transmission info
