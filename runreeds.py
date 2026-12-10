@@ -1006,8 +1006,15 @@ def write_batch_script(
         big_comment('Output processing', OPATH)
         if not LINUXORMAC:
             OPATH.writelines("setlocal enabledelayedexpansion\n")
+        ### Intertemporal solves save all years together, so use the last iteration
+        if caseSwitches['timetype'] == 'int':
+            restartfile = os.path.join(
+                'g00files', f"{batch_case}_{int(caseSwitches['GSw_Int_MaxIter'])}")
+            OPATH.writelines(
+                f'r={restartfile}\n' if LINUXORMAC else f'set "r={restartfile}"\n'
+            )
         ### If not iterating, run for iteration 0
-        if not int(caseSwitches['GSw_PRM_StressIterateMax']):
+        elif not int(caseSwitches['GSw_PRM_StressIterateMax']):
             OPATH.writelines(
                 f"r={os.path.join('g00files', f'{batch_case}_{max(solveyears)}i0')}\n"
                 if LINUXORMAC else

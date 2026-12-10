@@ -182,3 +182,12 @@ gen_iter(i,v,r,t,"%niter%")$[vre(i)$valcap(i,v,r,t)] = sum{(h,c)$i_c(i,c), m_cf(
 cap_firm_iter(i,v,r,ccseason,t,"%niter%")$cc_int(i,v,r,ccseason,t) = cc_int(i,v,r,ccseason,t) * CAP.l(i,v,r,t) ;
 cap_firm_iter(i,v,r,ccseason,t,"%niter%")$storage(i) = sum{sdbin, CAP_SDBIN.l(i,v,r,ccseason,sdbin,t) * cc_storage(i,sdbin) } ;
 cap_energy_firm_iter(i,v,r,ccseason,t,"%niter%")$storage(i) = sum{sdbin, CAP_SDBIN_ENERGY.l(i,v,r,ccseason,sdbin,t) } ;
+
+
+*** Dump data for each solve year, used in resource adequacy calculations and reporting
+$include inputs_case%ds%6_data_dump_allyears.gms
+
+*** Abort if the solver returns an error
+if (ReEDSmodel.modelStat > 1,
+    abort "Model did not solve to optimality",
+    ReEDSmodel.modelStat) ;
