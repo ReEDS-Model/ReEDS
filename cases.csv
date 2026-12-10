@@ -327,6 +327,7 @@ GSw_SpurShare,Indicate whether wind-ons and upv are allowed to share spur line c
 GSw_StartMarkets,Indicate year in which load-balance and operating-reserve constraints start to be enforced,N/A,2027,
 GSw_StartCost,Technologies with startup costs (0=none; 1=nuclear; 2=nuclear/coal/ccs; 3=coal/ccs; 4=coal/cc/ccs; 5=all fuel-based except nuclear; 6=all fuel-based) (default is to leave out nuclear since it's always committed with GSw_MingenFixed=1),0; 1; 2; 3; 4; 5; 6,3,
 GSw_StateCap,Turn on/off state cap and trade constraints,0; 1,1,
+GSw_StateCapScen,Scenario for state emissions limits. Select {suffix} from emission_constraints/state_cap_{suffix}.csv. Only active if GSw_StateCap is on,N/A,default,
 GSw_StateRPS,Turn on/off state RPS requirements,0; 1,1,
 GSw_StateRPS_Carveouts,Turn wind and solar carveouts off/on,0;1,0,
 GSw_StateCO2ImportLevel,Hierarchy level within which to calculate CO2 emissions rate [metric ton/MWh] for state CO2 caps,r; nercr; transreg; cendiv; st; interconnect; country; usda_region,interconnect,
