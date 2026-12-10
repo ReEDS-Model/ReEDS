@@ -138,7 +138,7 @@ $ifthen.intwin not %timetype%=="seq"
 
 set
     loadset "set used for loading in merged gdx files" / ccdata_%startyear%*ccdata_%endyear% /
-    cciter "placeholder for iteration number for tracking CC" /0*20/
+    cciter "placeholder for iteration number for tracking CC" /0*%GSw_Int_MaxIter%/
 ;
 
 parameter
