@@ -29,6 +29,7 @@ def _intertemporal_script(startiter=0, maxiter=2, capcredit=0):
         ccworkers=1,
         hpc=0,
         solveyears=[2020],
+        casedir='case',
         endyear=2020,
         batch_case='batch',
         toLogGamsString=' ',
