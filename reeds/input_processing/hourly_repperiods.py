@@ -731,6 +731,9 @@ def main(
             'yperiod': szns.str[-3:].astype(int),
             'actual_period': szns,
         }).to_csv(os.path.join(inputs_case, 'stressalli0', 'period_szn.csv'), index=False)
+        ces_peakday_write[['st','szn']].drop_duplicates().to_csv(
+            os.path.join(inputs_case, 'stressalli0', 'ces_peakday_st.csv'),
+            index=False, header=False)
 
     return period_szn_write
 
