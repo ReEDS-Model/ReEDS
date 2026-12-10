@@ -800,6 +800,8 @@ $onlisting
 / ;
 prm(r,t)$tmodel(t) = prm_int(r,t) ;
 $else.prmyear
+
+$onempty
 parameter prm_year(r) "--fraction-- planning reserve margin for the current solve year"
 / 
 $offlisting
