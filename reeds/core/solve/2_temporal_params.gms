@@ -42,12 +42,27 @@ $include inputs_case%ds%stress%stress_year%%ds%set_szn.csv
 $onlisting
 /
 $offempty
+
+$onempty
+st_szn_stresspeak(st,allszn) "seasons that are one of the state own peak-load stress periods"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%stress%stress_year%%ds%ces_peakday_st.csv
+$offdelim
+$onlisting
+/
+$offempty
 ;
 
 * The h set contains h_rep and h_stress; the szn set containts szn_rep and szn_stress
 h(allh) = no ;
 h(allh)$[h_rep(allh)] = yes ;
 h(allh)$[h_stress(allh)] = yes ;
+
+h_htype(h,htype) = no ;
+h_htype(h,"rep")$h_rep(h) = yes ;
+h_htype(h,"stress")$h_stress(h) = yes ;
 
 szn(allszn) = no ;
 szn(allszn)$[szn_rep(allszn)] = yes ;
@@ -207,6 +222,19 @@ $onlisting
 hours_t(allh,t)$tmodel(t) = 0 ;
 hours_t(h,t)$tmodel(t) = hours(h) ;
 
+rps_hours(allh,st,htype) = 0 ;
+* For representative periods, rps_hours is the same as hours
+rps_hours(h,st,"rep")$h_rep(h) = hours(h) ;
+* For Sw_StateRPS_Stress=1, all stress hours are equally weighted
+rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=1)] = %GSw_HourlyChunkLengthStress% ;
+* For Sw_StateRPS_Stress=2, only hours that are in the state's own peak-load stress days are weighted
+rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=2)
+                          $sum{allszn$h_szn(h,allszn), st_szn_stresspeak(st,allszn) }] = %GSw_HourlyChunkLengthStress% ;
+
+* Store stress-period rps_hours by model year since stress periods change across years (used in report.gms)
+rps_hours_t(allh,st,htype,t)$tmodel(t) = 0 ;
+rps_hours_t(h,st,"stress",t)$tmodel(t) = rps_hours(h,st,"stress") ;
+
 parameter numdays(allszn) "--number of days-- number of days for each season" ;
 numdays(allszn) = 0 ;
 numdays(szn) = sum{h$h_szn(h,szn),hours(h) } / 24 ;
@@ -272,7 +300,7 @@ hours_daily(h_stress) = %GSw_HourlyChunkLengthStress% ;
 trans_cap_delta(allh,t) = 0 ;
 trans_cap_delta(h,t) = 
     climate_heuristics_finalyear('trans_summer_cap_delta') * climate_heuristics_yearfrac(t)
-    * sum{quarter$sameas(quarter,"summ"), frac_h_quarter_weights(h,quarter) };
+    * sum{quarter$sameas(quarter,"summer"), frac_h_quarter_weights(h,quarter) };
 
 
 *=============================================
@@ -894,8 +922,8 @@ $offempty
 * If GSw_GasPriceAdjMethod = 1, replace daily regional adjustments with the national wintertime markup
 szn_adj_gas(allh) = 0 ;
 szn_adj_gas(h) = 1 ;
-szn_adj_gas(h)$frac_h_quarter_weights(h,"wint") =
-    szn_adj_gas(h) + frac_h_quarter_weights(h,"wint") * szn_adj_gas_winter ;
+szn_adj_gas(h)$frac_h_quarter_weights(h,"winter") =
+    szn_adj_gas(h) + frac_h_quarter_weights(h,"winter") * szn_adj_gas_winter ;
 * Renormalize so hour-weighted average of szn_adj_gas is 1
 scalar szn_adj_gas_avg "--unitless-- hour-weighted average of natural gas seasonal adjustment" ;
 szn_adj_gas_avg = sum{h, szn_adj_gas(h) * hours(h) } / sum{h, hours(h) } ;
