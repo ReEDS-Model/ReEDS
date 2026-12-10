@@ -37,7 +37,7 @@ MCS_dist_groups,,,,,,,,,,,,,,,,,,,,load_flat_state.gasprice_flat.siting_flat_sta
 MCS_lhs,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,,,,,
 GSw_PRM_StressIterateMax,,,,,,,,0,,,,,,,,0,0,,,1,1,,,,,,,,,,,,,,
 GSw_Stochastic,,,,,,,,,,,,,,,,,,,,,,{inputs}/userinput/stochastic_emitcap.yaml,,,,,,,,,,,,,
-GSw_HourlyClusterRegionLevel,,,,,,,,,,,,,,,,,,,,,,st,,,,,,,,,,,,,
+GSw_HourlyClusterRegionLevel,,,,,,,,,,,,,,,,,,,,,,st,,,,,,r,,,,,,,
 GSw_HourlyClusterWeights,,,,,,,,,,,,,,,,,,,,,,load_1/upv_1/wind-ons_1/wind-ofs_1,,,,,,,,,,,,,
 GSw_ReducedResource,,,,,,,1,,,,,,,,,,,,,,,,1,,,,,,,,,,,,
 GSw_SitingUPV,,,,,,limited,limited,limited,,,,,,,,,,,,,,,limited,,,,,,,,,,,,

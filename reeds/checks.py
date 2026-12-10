@@ -441,7 +441,10 @@ def estimate_numperiods(sw):
         zones = reeds.inputs.parse_regions(**sw)
         hierarchy = reeds.io.assemble_hierarchy(**sw).set_index('r').loc[zones]
         level = sw['GSw_HourlyClusterRegionLevel']
-        levels = sorted(hierarchy[level].unique())
+        if level == 'r':
+            levels = sorted(hierarchy.index.unique())
+        else:
+            levels = sorted(hierarchy[level].unique())
         featureweights = sw['GSw_HourlyClusterWeights'].split('/')
         features = [i for i in featureweights if float(i.rsplit('_',1)[-1]) > 0]
         numperiods = len(levels) * len(features)
