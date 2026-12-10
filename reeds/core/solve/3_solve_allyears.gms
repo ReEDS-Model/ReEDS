@@ -86,7 +86,6 @@ if(Sw_Int_CC=0,
 
 *For the remaining options we initially use marginal values for cc_int, differentiated by vintage based on seasonal capacity factors.
 if(Sw_Int_CC=1 or Sw_Int_CC=2,
-* TODO (PR6): m_cf_szn is indexed by period (szn), so it needs mapping to ccseason
     cc_int(i,v,r,szn,t)$[tload(t)$vre(i)$valcap(i,v,r,t)$sum{vv$ivt(i,vv,t), m_cf_szn(i,vv,r,szn,t) }] =
         m_cc_mar(i,r,szn,t) * m_cf_szn(i,v,r,szn,t) / sum{vv$ivt(i,vv,t), m_cf_szn(i,vv,r,szn,t) } ;
     cc_totmarg(i,r,ccseason,t)$[tload(t)$vre(i)] = sum{v$valcap(i,v,r,t), cc_int(i,v,r,ccseason,t) * CAP.l(i,v,r,t) } ;
