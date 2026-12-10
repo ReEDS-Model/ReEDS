@@ -375,7 +375,7 @@ def setup_window(
         caseSwitches, startiter, ccworkers, reeds_path,
         batch_case, toLogGamsString, modeledyears, OPATH,
     ):
-    niter = int(caseSwitches['GSw_Int_MaxIter'])
+    niter = int(caseSwitches['GSw_Int_MaxIter'])+1
     ### load the windows
     win_in = list(csv.reader(open(
         os.path.join(
