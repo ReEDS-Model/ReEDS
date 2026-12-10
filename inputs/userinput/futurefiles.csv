@@ -278,10 +278,11 @@ national_gen_frac_allScen.csv,.csv,0,None,Unnamed: 0,None,1,0,linear_5,0,1,proje
 national_rps_frac_allScen.csv,.csv,0,None,t,None,1,0,constant,0,1,done,constant
 net_firm_transfers_nerc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 net_gen_existing_hydro.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-ng_crf_penalty_st.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-ng_crf_penalty.csv,.csv,0,None,*t,None,0,0,constant,None,None,done,constant
+ng_carb_lifetime_cost_adjust,inputs.h5,0,None,allt,None,0,None,constant,None,None,done,constant
+ng_crf_penalty_st,inputs.h5,1,,,,9999,,,,,,
 ng_demand_elec.csv,.csv,0,None,wide,"s,Unnamed: 1",1,0,constant,0,None,done,linear_5
 ng_demand_tot.csv,.csv,0,None,wide,"s,Unnamed: 1",1,0,constant,0,None,done,linear_5
+ng_st_forced.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 noretire.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 notvsc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 nuclear_ba_ban_list.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant

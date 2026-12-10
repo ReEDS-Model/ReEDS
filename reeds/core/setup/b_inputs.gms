@@ -4443,27 +4443,10 @@ gaslimit_nat(s,gb,t)$(ord(gb)=smax(gbb,ord(gbb))) = 5 * gaslimit_nat(s,gb,t) ;
 
 *Penalizing new gas built within cost recovery period of 30 years for states that
 * require fossil plants to retire in some future model period.
-* This value is calculated as the ratio of CRF_X / CRF_30 where X is the number of
-* years until the required retirement year.
-$onempty
-parameter ng_crf_penalty_st(allt,st) "--unitless-- cost adjustment for NG in states where all NG techs must be retired by a certain year"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%ng_crf_penalty_st.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
-
-parameter ng_carb_lifetime_cost_adjust(allt) "--unitless-- cost adjustment for NG with full-region zero-carbon policy"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%ng_crf_penalty.csv
-$offdelim
-$onlisting
-/ ;
+* ng_crf_penalty_st (CRF_X / CRF_30, where X is the number of years until the state's
+* required retirement year) is calculated in calc_financial_inputs.py.
+* ng_carb_lifetime_cost_adjust is read from inputs/emission_constraints/ng_crf_penalty.csv
+* in copy_files.py. Both are loaded from inputs.h5.
 
 parameter ng_crf_penalty_nat(i,t) "--unitless-- cost adjustment for NG techs that must be retired by a certain year" ;
 * Penalize new gas that can be upgraded to recover upgrade costs prior to upgrade within 20 years of a zero-carbon policy
