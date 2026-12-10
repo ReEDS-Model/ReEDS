@@ -145,7 +145,7 @@ GSw_EmploymentFactor,Source for employment factor data - see inputs/employment/R
 GSw_EVMC,Turn on adoptable EV managed charging,0; 1,0,
 GSw_FakeData,Use fake capacity factor profiles (for TESTING ONLY when you do not want to download the real CF data),^[0-1]$,0,
 GSw_ForcePrescription,Turn on/off forced prescriptions - turning off will allow unlimited but not free builds in historical years,0; 1,1,
-GSw_ForceRetirementScen,Scenario for state-level forced retirements. Select {suffix} from state_policies/forced_retirements_{suffix}.csv. Only active if GSw_StateCap is on,N/A,default,
+GSw_ForceRetirementScen,Scenario for state-level forced retirements. Select {suffix} from state_policies/forced_retirements_{suffix}.csv,N/A,default,
 GSw_GasFuelCell,Turn on/off natural gas fuel cell (ng-fuel-cell) as a technology option,0; 1,0,
 GSw_FutureHydCF_RepYears,_-delimited years of historical hydro plant data from which to calculate capacity factors representing future hydro,N/A,2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022,
 GSw_GasCurve,"Select natural gas supply curve (0 = cendiv, 1 = national + cendiv, 2 = static, 3 = national)",0; 1; 2; 3,1,
