@@ -1221,32 +1221,12 @@ def write_miscellaneous_files(
         comment='scenario probability (for stochastic optimization)',
     )
 
-    ## Unit sizes
-    fpath_unitsize = os.path.join(inputs_case, 'unitsize.csv')
-    if sw['pras_unitsize_source'] == 'atb':
-        fpath_unitsize_in = Path(reeds.io.reeds_path, 'inputs', 'plant_characteristics', 'unitsize_atb.csv')
-        shutil.copy(fpath_unitsize_in, fpath_unitsize)
-    elif sw['pras_unitsize_source'] == 'r2x':
-        fpath_unitsize_in = Path(reeds.io.reeds_path, 'inputs', 'plant_characteristics', 'pcm_defaults.json')
-        with open(fpath_unitsize_in) as f:
-            pcm_defaults = json.load(f)
-        unitsize = pd.Series(
-            index=pcm_defaults.keys(),
-            data=[pcm_defaults[tech]['avg_capacity_MW'] for tech in pcm_defaults.keys()],
-            name='MW',
-        ).rename_axis('tech').dropna().astype(int)
-        unitsize.to_csv(fpath_unitsize)
-
-    discrete_techs = (
-        [] if sw.GSw_UnitInvTechs.lower() in ['none', '0', '']
-        else [i.lower() for i in sw.GSw_UnitInvTechs.split('/')]
-    )
-    unitsize = pd.read_csv(fpath_unitsize, index_col='tech').MW.rename_axis('i')
-    unitsize.index = unitsize.index.str.lower()
-    wrong = [i for i in discrete_techs if i not in unitsize.index]
-    if len(wrong):
-        err = f"{sw.GSw_UnitInvTechs=} includes {wrong}, which are not in {fpath_unitsize_in}"
-        raise ValueError(err)
+    ### Unit sizes
+    unitsize = reeds.inputs.get_unitsizes(inputs_case)
+    ## Write csv for all techs for ReEDS2PRAS
+    unitsize.to_csv(Path(inputs_case, 'unitsize.csv'))
+    ## Write for only the techs subject to the discrete unit investment constraint for ReEDS
+    discrete_techs = reeds.inputs.parse_discrete_techs(sw.GSw_UnitInvTechs)
     unitsize = unitsize.loc[discrete_techs]
     reeds.io.write_to_inputs_h5(
         unitsize, 'unitsize', inputs_case, gamstype='parameter', units='MW',

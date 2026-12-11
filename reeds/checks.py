@@ -278,6 +278,17 @@ def check_compatibility(sw):
             err = f"GSw_Region: {', '.join(invalid_regions)} need to be in {hierarchy[level].unique()}"
             raise Exception(err)
 
+    ## Make sure discrete-investment techs have unit sizes
+    unitsize = reeds.inputs.get_unitsizes(pras_unitsize_source=sw['pras_unitsize_source'])
+    discrete_techs = reeds.inputs.parse_discrete_techs(sw['GSw_UnitInvTechs'])
+    wrong = [i for i in discrete_techs if i not in unitsize.index]
+    if len(wrong):
+        err = (
+            f"{sw['GSw_UnitInvTechs']=} includes {wrong}, which are not in the unit size table "
+            f"specified by {sw['pras_unitsize_source']=}"
+        )
+        raise ValueError(err)
+
     ### Compatible switch combinations
     if sw['GSw_LoadProfiles'] == 'historic':
         if ('demand_' + sw['demandscen'] +'.csv') not in os.listdir(os.path.join(reeds.io.reeds_path, 'inputs','load')) :
