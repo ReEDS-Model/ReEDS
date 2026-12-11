@@ -851,7 +851,7 @@ The dispatch for each day represented by a given representative day is the same.
 <p>Various methods are used for representative period selection in the literature (reviewed, for example, by <span class="bibtex-citation" id="id27">[<a class="reference internal" href="#id2474" title="Holger Teichgraeber and Adam R. Brandt. Time-series aggregation for the optimization of energy systems: Goals, challenges, approaches, and opportunities. Renewable and Sustainable Energy Reviews, 157:111984, April 2022. URL: https://linkinghub.elsevier.com/retrieve/pii/S1364032121012478 (visited on 2024-03-26), doi:10.1016/j.rser.2021.111984.">Teichgraeber and Brandt, 2022</a>]</span>).
 ReEDS includes options based on hierarchical clustering, <em>k</em>-means and <em>k</em>-medoids clustering, and an interregional optimization approach described by <span class="bibtex-citation" id="id28">[<a class="reference internal" href="#id557" title="Patrick R. Brown, Wesley J. Cole, and Trieu Mai. An interregional optimization approach for time series aggregation in continent-scale electricity system models. Energy, 324:135830, April 2025. URL: https://linkinghub.elsevier.com/retrieve/pii/S0360544225014720 (visited on 2025-04-08), doi:10.1016/j.energy.2025.135830.">Brown <em>et al.</em>, 2025</a>]</span>.
 The optimization approach is used by default and is briefly described here.</p>
-<p>The optimized method considers three “features” (wind capacity factor, solar capacity factor, and electricity demand)
+<p>The optimized method considers three “features” (land-based wind capacity factor, solar capacity factor, and electricity demand)
 and their daily average values over a user-specified number of regions.
 The 18 planning subregions shown in <a class="reference internal" href="#figure-spatial-layers-zones"><span class="std std-numref">Fig. 17</span></a> are used by default, resulting in 3 × 18 = 54 combinations of features and regions.
 The two-step optimization method is illustrated graphically in <a class="reference internal" href="#figure-temporal-repdays"><span class="std std-numref">Fig. 22</span></a>.
@@ -862,6 +862,14 @@ The weights are truncated to a user-specified number of representative days (35 
 then rescaled and rounded to integers (<a class="reference internal" href="#figure-temporal-repdays"><span class="std std-numref">Fig. 22</span></a><strong>b</strong>),
 giving the number of times each representative day is to be used over the modeled weather year(s).
 (In this example, December 23 is used 29 times, September 8 is used 3 times, and so on.)</p>
+<p>The example in <a class="reference internal" href="#figure-temporal-repdays"><span class="std std-numref">Fig. 22</span></a>a–b uses weighted days from a single “basis year” (2012) to match the annual average values over the same “match year” (2012).
+But the basis year and match year need not be the same;
+days from one year, if weighted appropriately, can be used to reproduce the annual average weather metrics from a different year, or from a group of weather years.
+By default, we use 2023 as the basis year (meaning that all modeled representative days within ReEDS are, by default, from 2023)
+and the 15 years spanning 2007–2013 + 2016–2023 as the match years.
+This approach controls problem size and solve time
+by capturing the impact of interannual wind/solar variability on average resource quality
+while limiting the number of dispatch days required in the ReEDS linear optimization.</p>
 <p>Because some aspects of system operations are modeled with interday constraints (discussed below),
 each actual day must then be mapped to one of the modeled representative days,
 allowing a reconstructed chronological representation of the year (<a class="reference internal" href="#figure-temporal-repdays"><span class="std std-numref">Fig. 22</span></a><strong>c</strong>).
@@ -910,7 +918,9 @@ Some of the most important switches related to temporal resolution are briefly o
 If using <code class="docutils literal notranslate"><span class="pre">GSw_HourlyChunkLengthRep</span> <span class="pre">=</span> <span class="pre">3</span></code>, setting <code class="docutils literal notranslate"><span class="pre">GSw_HourlyChunkAggMethod</span></code> to <code class="docutils literal notranslate"><span class="pre">mean</span></code> will average over the 3 hours in each chunk; <code class="docutils literal notranslate"><span class="pre">mid</span></code> will take the hourly value in the middle (second) hour; 1, 2, or 3 will take the hourly value in the first, second, or third hour.</p></li>
 </ul>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">GSw_HourlyWeatherYears</span></code> (default <code class="docutils literal notranslate"><span class="pre">2012</span></code>): Weather years from which to select representative periods.
+<li><p><code class="docutils literal notranslate"><span class="pre">GSw_HourlyMatchYears</span></code> (default 2007–2013 + 2016–2023): Weather years to average to define the regional average CF/load profiles to try to match via representative period weighting.
+The default setting (2007–2013 + 2016–2023) represents a 15-year average capacity factor for variable resources.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GSw_HourlyWeatherYears</span></code> (default <code class="docutils literal notranslate"><span class="pre">2023</span></code>): Weather years from which to select representative periods.
 Multiple years can be used by passing a <code class="docutils literal notranslate"><span class="pre">_</span></code>-delimited string; for example, to select representative periods from 2011 to 2013, set the value to <code class="docutils literal notranslate"><span class="pre">2011_2012_2013</span></code>.</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">GSw_HourlyClusterAlgorithm</span></code> (default <code class="docutils literal notranslate"><span class="pre">optimized</span></code>): Algorithm used to select representative periods.
 Choices are <code class="docutils literal notranslate"><span class="pre">optimized</span></code> (for the method described above), <code class="docutils literal notranslate"><span class="pre">hierarchical</span></code> (for hierarchical clustering), <code class="docutils literal notranslate"><span class="pre">kmeans</span></code> (for <em>k</em>-means clustering), <code class="docutils literal notranslate"><span class="pre">kmedoids</span></code> (for <em>k</em>-medoids clustering), or <code class="docutils literal notranslate"><span class="pre">user{label}</span></code> (for user-defined periods and weights as specified by a file located at <code class="docutils literal notranslate"><span class="pre">inputs/temporal/period_szn_{GSw_HourlyClusterAlgorithm}.csv</span></code>, for example <code class="docutils literal notranslate"><span class="pre">period_szn_user_myname_20230130.csv</span></code>).</p></li>
@@ -956,6 +966,7 @@ but the allowable weather years are constrained by the need for coincident hourl
 <div class="admonition-weather-year-settings admonition">
 <p class="admonition-title">Weather year settings</p>
 <ul class="simple">
+<li><p><code class="docutils literal notranslate"><span class="pre">GSw_HourlyMatchYears</span></code> (default <code class="docutils literal notranslate"><span class="pre">2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023</span></code>): Weather years to average to define the regional average CF/load profiles to try to match via representative period weighting</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">GSw_HourlyWeatherYears</span></code> (default <code class="docutils literal notranslate"><span class="pre">2012</span></code>): Weather years from which to select representative periods, as described above</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">resource_adequacy_years</span></code> (default <code class="docutils literal notranslate"><span class="pre">2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023</span></code>): Weather years to include in resource adequacy calculations</p></li>
 </ul>
@@ -3034,12 +3045,11 @@ and another ReEDS-PRAS iteration is performed.
 This process is illustrated graphically in <a class="reference internal" href="#figure-ra-iteration-example"><span class="std std-numref">Fig. 59</span></a>.
 Once all regions meet the reliability threshold,
 the simulation progresses to the next model year, and the process begins again (<a class="reference internal" href="#figure-reeds-pras"><span class="std std-numref">Fig. 16</span></a>).
-If the reliability threshold is not met after the user-defined maximum number of iterations, the simulation is halted.
-The default reliability threshold of 1 ppm NEUE is roughly equivalent to a loss of load expectation of 0.1 days/year in many regions <span class="bibtex-citation" id="id197">[<a class="reference internal" href="#id1084" title="EPRI. Metrics and Criteria: Insights from Case Studies and Recommendations and Considerations for Future Practice. Technical Report, EPRI, July 2024. URL: https://www.epri.com/research/products/000000003002030638.">EPRI, 2024</a>]</span>.</p>
+If the reliability threshold is not met after the user-defined maximum number of iterations, the simulation is halted.</p>
 <figure class="align-default" id="figure-ra-iteration-example">
 <img alt="_images/ra-iteration-example.png" src="_images/ra-iteration-example.png" />
 <figcaption>
-<p><span class="caption-number">Fig. 59 </span><span class="caption-text">Iterative capacity expansion and resource adequacy model flow for an illustrative scenario, reproduced from <span class="bibtex-citation" id="id198">[<a class="reference internal" href="#id1793" title="Trieu Mai, Patrick Brown, Luke Lavin, Surya Chandan Dhulipala, and Jess Kuna. Incorporating Stressful Grid Conditions for Reliable and Cost-Effective Electricity System Planning. 2024.">Mai <em>et al.</em>, 2024</a>]</span>.
+<p><span class="caption-number">Fig. 59 </span><span class="caption-text">Iterative capacity expansion and resource adequacy model flow for an illustrative scenario, reproduced from <span class="bibtex-citation" id="id197">[<a class="reference internal" href="#id1793" title="Trieu Mai, Patrick Brown, Luke Lavin, Surya Chandan Dhulipala, and Jess Kuna. Incorporating Stressful Grid Conditions for Reliable and Cost-Effective Electricity System Planning. 2024.">Mai <em>et al.</em>, 2024</a>]</span>.
 <strong>a</strong>, “Seed” stress periods.
 <strong>b</strong>, ReEDS capacity expansion results for the first iteration using only the “seed” stress periods.
 Actual results are at zonal resolution but are aggregated here to the level of the 18 planning subregions (<a class="reference internal" href="#figure-spatial-layers-zones"><span class="std std-numref">Fig. 17</span></a>) for clarity.
@@ -3052,6 +3062,18 @@ The 3 days listed are added as new stress periods for the next iteration.
 All regions meet the 1 ppm NEUE target, so the process is complete for the present model year.</span><a class="headerlink" href="#figure-ra-iteration-example" title="Link to this image"></a></p>
 </figcaption>
 </figure>
+<p>The default reliability threshold of 1 ppm NEUE is roughly equivalent to a loss of load expectation of 0.1 days/year in many regions <span class="bibtex-citation" id="id198">[<a class="reference internal" href="#id1084" title="EPRI. Metrics and Criteria: Insights from Case Studies and Recommendations and Considerations for Future Practice. Technical Report, EPRI, July 2024. URL: https://www.epri.com/research/products/000000003002030638.">EPRI, 2024</a>]</span>.
+This threshold is treated as an upper bound on unserved energy and, equivalently, as a lower bound on reliability;
+it is a constraint rather than a model objective.
+As a result of this treatment:</p>
+<ul class="simple">
+<li><p>Differences in reliability between scenarios that are below the 1 ppm NEUE threshold are not distinguished by the model, and conclusions should not be drawn from such differences.</p></li>
+<li><p>No action is taken to try to prevent solutions that are “too reliable”
+(i.e., that demonstrate regional NEUE far below the 1 ppm threshold).
+In these cases, there could be room to reduce the system cost
+(for example, by reducing the planning reserve margin)
+while continuing to meet the same reliability threshold.</p></li>
+</ul>
 <p><a class="reference internal" href="#figure-ra-stressperiod-evolution"><span class="std std-numref">Fig. 60</span></a> shows the evolution of NEUE over successive ReEDS-PRAS iterations for an illustrative ReEDS scenario.
 The “seed” stress periods in iteration 0 are the same as in <a class="reference internal" href="#figure-ra-seed-stressperiods"><span class="std std-numref">Fig. 57</span></a>.
 In this example, most years are resource-adequate with the “seed” stress periods alone;
@@ -5134,7 +5156,7 @@ The ReEDS-reV linkage is a key component in the translation of ReEDS capacity ex
 </div>
 <div class="citation" id="id1793" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>84<span class="fn-bracket">]</span></span>
-<span class="backrefs">(<a role="doc-backlink" href="#id191">1</a>,<a role="doc-backlink" href="#id192">2</a>,<a role="doc-backlink" href="#id198">3</a>,<a role="doc-backlink" href="#id199">4</a>)</span>
+<span class="backrefs">(<a role="doc-backlink" href="#id191">1</a>,<a role="doc-backlink" href="#id192">2</a>,<a role="doc-backlink" href="#id197">3</a>,<a role="doc-backlink" href="#id199">4</a>)</span>
 <p>Trieu Mai, Patrick Brown, Luke Lavin, Surya Chandan Dhulipala, and Jess Kuna. Incorporating Stressful Grid Conditions for Reliable and Cost-Effective Electricity System Planning. 2024.</p>
 </div>
 <div class="citation" id="id1790" role="doc-biblioentry">
@@ -5485,7 +5507,7 @@ The ReEDS-reV linkage is a key component in the translation of ReEDS capacity ex
 <p>EPA. New source performance standards for greenhouse gas emissions from new, modified, and reconstructed fossil fuel-fired electric generating units; emission guidelines for greenhouse gas emissions from existing fossil fuel-fired electric generating units; and repeal of the Affordable Clean Energy rule. May 2024. URL: <a class="reference external" href="https://www.federalregister.gov/documents/2024/05/09/2024-09233/new-source-performance-standards-for-greenhouse-gas-emissions-from-new-modified-and-reconstructed">https://www.federalregister.gov/documents/2024/05/09/2024-09233/new-source-performance-standards-for-greenhouse-gas-emissions-from-new-modified-and-reconstructed</a>.</p>
 </div>
 <div class="citation" id="id1084" role="doc-biblioentry">
-<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id197">168</a><span class="fn-bracket">]</span></span>
+<span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id198">168</a><span class="fn-bracket">]</span></span>
 <p>EPRI. Metrics and Criteria: Insights from Case Studies and Recommendations and Considerations for Future Practice. Technical Report, EPRI, July 2024. URL: <a class="reference external" href="https://www.epri.com/research/products/000000003002030638">https://www.epri.com/research/products/000000003002030638</a>.</p>
 </div>
 <div class="citation" id="id1391" role="doc-biblioentry">
@@ -6521,7 +6543,7 @@ Prescribed retirements are power plant retirements that are forced into the mode
 
   <div role="contentinfo">
     <p>&#169; Copyright 2024, NREL.
-      <span class="lastupdated">Last updated on December 10, 2026.
+      <span class="lastupdated">Last updated on December 11, 2026.
       </span></p>
   </div>
 
