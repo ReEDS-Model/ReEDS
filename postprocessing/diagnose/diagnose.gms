@@ -7,7 +7,7 @@ dumpgdx outputs%ds%model_diagnose%ds%reeds_%cur_year%.gdx
 $offecho
 ReEDSmodel.optfile = 1;
 
-solve ReEDSmodel minimizing z using lp ;
+solve ReEDSmodel minimizing z using %GSw_SolverType% ;
 
 * Reassign model solver and option file for the model
 OPTION lp = %solver% ;

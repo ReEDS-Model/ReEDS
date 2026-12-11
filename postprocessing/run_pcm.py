@@ -75,6 +75,7 @@ def solvestring_pcm(
                     'GSw_StateCO2ImportLevel',
                     'GSw_PVB_Dur',
                     'GSw_ValStr',
+                    'GSw_SolverType',
                     'GSw_FINITO_Link',
                     'GSw_gopt',
                     'solver',

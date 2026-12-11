@@ -7,6 +7,7 @@ Integer Variables
 Equation eq_discrete_investments(i,v,r,t) "--MW-- Capacity must be added in discrete units" ;
 eq_discrete_investments(i,v,r,t)
     $[tmodel(t)
+    $(not Sw_PCM)
     $unitsize(i)
     $valinv(i,v,r,t)]..
 

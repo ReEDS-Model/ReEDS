@@ -146,7 +146,7 @@ cc_scale(i,r,szn,t) = round(cc_scale(i,r,szn,t), 4) ;
 * --- Solve Supply Side ---
 *==============================
 
-solve ReEDSmodel using lp minimizing z ;
+solve ReEDSmodel using %GSw_SolverType% minimizing z ;
 
 if(Sw_Loadpoint = 1,
 execute_unload 'gdxfiles%ds%%case%_load.gdx' ;

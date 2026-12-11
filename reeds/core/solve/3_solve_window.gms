@@ -142,7 +142,7 @@ $endif.notfirstiter
 * --- Solve Supply Side ---
 *==============================
 
-solve ReEDSmodel using lp minimizing z ;
+solve ReEDSmodel using %GSw_SolverType% minimizing z ;
 
 *add years to tfix(t) if this is the last iteration
 $ifthene.lastiter %niter%=%maxiter%
