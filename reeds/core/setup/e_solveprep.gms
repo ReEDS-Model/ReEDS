@@ -134,10 +134,11 @@ $endif.seq
 * --- INTERTEMPORAL AND WINDOW SETUP ---
 *================================================
 
-$ifthen.intwin ((%timetype%=="int") or (%timetype%=="win"))
+$ifthen.intwin not %timetype%=="seq"
 
 set
     loadset "set used for loading in merged gdx files" / ccdata_%startyear%*ccdata_%endyear% /
+    cciter "placeholder for iteration number for tracking CC" /0*%GSw_Int_MaxIter%/
 ;
 
 parameter
@@ -163,7 +164,6 @@ $endif.intwin
 $ifthen.int %timetype%=="int"
 
 * Iteration tracking
-set cciter "placeholder for iteration number for tracking CC" /0*20/ ;
 parameter cap_iter(i,v,r,t,cciter)                      "--MW-- Power apacity by iteration"
           cap_energy_iter(i,v,r,t,cciter)               "--MWh-- Energy capacity by iteration"
           gen_iter(s,i,v,r,t,cciter)                      "--MWh-- Annual uncurtailed generation by iteration"

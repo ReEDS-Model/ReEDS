@@ -1845,12 +1845,12 @@ error_check('z') = (
             cost_fom_energy(i,v,r,t) * CAP_ENERGY.l(i,v,r,t)
             - sum{(tt)$[inv_cond(i,v,r,t,tt)$(not retiretech(i,v,r,tt))],
                 INV_ENERGY.l(i,v,r,tt) * cost_fom_energy(i,v,r,tt) * ilr(i) } }
-* Objective function uses cumulative interzonal transmission capex but we report
+* Sequential objective function uses cumulative interzonal transmission capex but we report
 * model-year investment, so subtract the difference between the two
         - (
             sum{r, systemcost_ba(s,"inv_transmission_interzone_ac_investment",r,t) }
             - sum{r, capex_transmission_interzone_ac(r,t) }
-        )
+        )$Sw_Timetype("seq")
 * Account for difference in capital costs of objective, which use cost_cap_fin_mult,
 * and outputs, which use cost_cap_fin_mult_out
         + pvf_capital(t) * (

@@ -106,8 +106,13 @@ eq_ObjFn_inv(t)$tmodel(t)..
                       }
 
 * --- cost of interzonal AC transmission---
+* TRAN_CAPEX_BINS is cumulative. When several years are solved together, subtract the
+* previous year so that each investment is only paid for once.
                   + sum{(r,rr,tscbin)$[routes_inv(r,rr,"AC",t)$tsc_binwidth(r,rr,tscbin)],
-                        trans_cost_cap_fin_mult(t) * TRAN_CAPEX_BINS(r,rr,tscbin,t) }
+                        trans_cost_cap_fin_mult(t)
+                        * (TRAN_CAPEX_BINS(r,rr,tscbin,t)
+                           - sum{tt$[tprev(t,tt)$routes_inv(r,rr,"AC",tt)$(not Sw_Timetype("seq"))],
+                                 TRAN_CAPEX_BINS(r,rr,tscbin,tt) }) }
 
 * --- cost of interzonal HVDC transmission---
 * transmission lines: 1 MW adds 1 MW to both INVTRAN(r,rr) and INVTRAN(rr,r) so divide by 2

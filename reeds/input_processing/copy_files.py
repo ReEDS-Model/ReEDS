@@ -1171,6 +1171,17 @@ def write_miscellaneous_files(
         stresspath = os.path.join(inputs_case, f'stress{t}i0')
         os.makedirs(stresspath, exist_ok=True)
         prm_initial.xs(t, 0, 't').to_csv(os.path.join(stresspath, 'prm.csv'))
+    ## Intertemporal solves share one stress folder, so PRM keeps its year index
+    if sw['timetype'] == 'int':
+        stresspath = os.path.join(inputs_case, 'stressalli0')
+        os.makedirs(stresspath, exist_ok=True)
+        prm_initial.to_csv(os.path.join(stresspath, 'prm.csv'))
+        ## Include the data dump once per solve year, in order since some parameters accumulate
+        Path(inputs_case, '6_data_dump_allyears.gms').write_text(''.join(
+            f'$set cur_year {t}\n$set next_year {tnext}\n'
+            '$include reeds%ds%core%ds%solve%ds%6_data_dump.gms\n'
+            for t, tnext in zip(solveyears, solveyears[1:] + solveyears[-1:])
+        ))
 
     # Add capacity deployment limits based on interconnection queue data
     queue_limit = pd.read_csv(

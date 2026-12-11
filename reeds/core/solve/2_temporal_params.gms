@@ -788,6 +788,19 @@ $onlisting
 load_exog(r,allh,t) = 0 ;
 load_exog(r,h,t) = load_allyear(r,h,t) ;
 
+* Intertemporal solves share one stress folder, so its prm.csv is indexed by year
+$ifthen.prmyear "%timetype%" == "int"
+parameter prm_int(r,t) "--fraction-- planning reserve margin by model year for the intertemporal solve"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%stress%stress_year%%ds%prm.csv
+$offdelim
+$onlisting
+/ ;
+prm(r,t)$tmodel(t) = prm_int(r,t) ;
+$else.prmyear
+
 $onempty
 parameter prm_year(r) "--fraction-- planning reserve margin for the current solve year"
 / 
@@ -799,6 +812,7 @@ $onlisting
 / ;
 $offempty
 prm(r,t)$tmodel(t) = prm_year(r) ;
+$endif.prmyear
 
 * Stress-period load is scaled up by PRM
 load_exog(r,h,t)$h_stress(h) = load_exog(r,h,t) * (1 + prm(r,t)) ;
