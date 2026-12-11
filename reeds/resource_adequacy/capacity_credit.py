@@ -197,11 +197,6 @@ def reeds_cc(t, tnext, casedir):
     ## vre_cf_marg has same columns and index as vre_gen
     vre_cf_marg = pd.read_hdf(os.path.join(reeds_data,f'vre_cf_marg_{t}.h5'))
 
-    if int(sw['GSw_PRM_CapCreditMulti']) == 0:
-        # Restrict capacity credit evaluation to use 2012 only (rather than multi-year)
-        vre_gen = vre_gen[vre_gen.index.get_level_values('year') == 2012].copy()
-        vre_cf_marg = vre_cf_marg[vre_cf_marg.index.get_level_values('year') == 2012].copy()
-
     vregen_ccseason = {}
     vregen_marginal_ccseason = {}
     for ccseason in ccseasons:
@@ -219,10 +214,6 @@ def reeds_cc(t, tnext, casedir):
         .rename(columns=hierarchy.set_index('r').ccreg)
         .T.groupby(level=0).sum().T
     )
-
-    if int(sw['GSw_PRM_CapCreditMulti']) == 0:
-        # Restrict capacity credit evaluation to use 2012 only (rather than multi-year)
-        load_profiles = load_profiles[load_profiles.index.get_level_values('year') == 2012].copy()
 
     # Get EVMC data if necessary
     if int(sw['GSw_EVMC']):
