@@ -27,7 +27,7 @@
 
 - `dr_shift_cap_ex_dr1.csv`: Available shift demand response capacity [MW] by technology and state
   - Selected by the `dr_shiftscen` switch
-  - Populated with demonstration data based on the top 5% of peak load in each transmission planning region as described in the [zenodo record](https://zenodo.org/uploads/20821467)
+  - Populated with demonstration data based on the top 5% of peak load in each transmission planning region as described in the [zenodo record](https://zenodo.org/records/20821467)
 
 - `dr_shift_cost_ex_dr1.csv`: Cost [$/MW] of shift demand response supply by technology and state
   - Selected by the `dr_shiftscen` switch; deflated to 2004$ during input processing using the `dr_shift` dollar year in `dollaryear.csv`
@@ -35,7 +35,7 @@
 
 - `dr_shape_cap_ex_dr1.csv`: Available shape demand response capacity [MW] by technology and state
   - Selected by the `dr_shapescen` switch
-  - Populated with demonstration data based on the top 5% of peak load in each transmission planning region as described in the [zenodo record](https://zenodo.org/uploads/20821467)
+  - Populated with demonstration data based on the top 5% of peak load in each transmission planning region as described in the [zenodo record](https://zenodo.org/records/20821467)
 
 - `dr_shape_cost_ex_dr1.csv`: Cost [$/MW] of shape demand response supply by technology and state
   - Selected by the `dr_shapescen` switch; deflated to 2004$ during input processing using the `dr_shape` dollar year in `dollaryear.csv`

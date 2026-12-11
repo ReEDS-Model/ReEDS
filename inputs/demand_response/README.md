@@ -23,7 +23,7 @@
 - **`inputs/demand_response/dr_shape_capacity_scalar_{dr_shapescen}.csv`**: Supply curve populated with 2030 capacity data, scaled in the model to reflect additional years through 2050.
 - **`inputs/plant_characteristics/dr_shape_vom_{dr_shapescen}.csv`**: Variable operation and maintenance costs for the DR Shape resource [$/MWh].
 - **`inputs/plant_characteristics/dr_shape_fom_{dr_shapescen}.csv`**: Fixed operation and maintenance costs for the DR Shape resource [$/MW-yr].
-- Available `dr_shapescen` demonstration data: [ex_dr1](https://zenodo.org/uploads/20821467)
+- Available `dr_shapescen` demonstration data: [ex_dr1](https://zenodo.org/records/20821467)
 
 ### DR Shift Input Files
 
@@ -36,4 +36,4 @@
 - **`inputs/demand_response/dr_shift_capacity_scalar_{dr_shiftscen}.csv`**: Supply curve populated with 2030 capacity data, scaled in the model to reflect additional years through 2050.
 - **`inputs/plant_characteristics/dr_shift_vom_{dr_shiftscen}.csv`**: Variable operation and maintenance costs for the DR Shift resource [$/MWh].
 - **`inputs/plant_characteristics/dr_shift_fom_{dr_shiftscen}.csv`**: Fixed operation and maintenance costs for the DR Shift resource [$/MW-yr].
-- Available `dr_shiftscen` demonstration data: [ex_dr1](https://zenodo.org/uploads/20821467)
+- Available `dr_shiftscen` demonstration data: [ex_dr1](https://zenodo.org/records/20821467)
