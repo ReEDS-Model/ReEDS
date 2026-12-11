@@ -1224,13 +1224,11 @@ def write_miscellaneous_files(
     ## Unit sizes
     fpath_unitsize = os.path.join(inputs_case, 'unitsize.csv')
     if sw['pras_unitsize_source'] == 'atb':
-        shutil.copy(
-            os.path.join(reeds_path, 'inputs', 'plant_characteristics', 'unitsize_atb.csv'),
-            fpath_unitsize,
-        )
+        fpath_unitsize_in = Path(reeds.io.reeds_path, 'inputs', 'plant_characteristics', 'unitsize_atb.csv')
+        shutil.copy(fpath_unitsize_in, fpath_unitsize)
     elif sw['pras_unitsize_source'] == 'r2x':
-        fpath_in = os.path.join(reeds_path, 'inputs', 'plant_characteristics', 'pcm_defaults.json')
-        with open(fpath_in) as f:
+        fpath_unitsize_in = Path(reeds.io.reeds_path, 'inputs', 'plant_characteristics', 'pcm_defaults.json')
+        with open(fpath_unitsize_in) as f:
             pcm_defaults = json.load(f)
         unitsize = pd.Series(
             index=pcm_defaults.keys(),
@@ -1244,7 +1242,12 @@ def write_miscellaneous_files(
         else [i.lower() for i in sw.GSw_UnitInvTechs.split('/')]
     )
     unitsize = pd.read_csv(fpath_unitsize, index_col='tech').MW.rename_axis('i')
-    unitsize = unitsize.loc[unitsize.index.str.lower().isin(discrete_techs)]
+    unitsize.index = unitsize.index.str.lower()
+    wrong = [i for i in discrete_techs if i not in unitsize.index]
+    if len(wrong):
+        err = f"{sw.GSw_UnitInvTechs=} includes {wrong}, which are not in {fpath_unitsize_in}"
+        raise ValueError(err)
+    unitsize = unitsize.loc[discrete_techs]
     reeds.io.write_to_inputs_h5(
         unitsize, 'unitsize', inputs_case, gamstype='parameter', units='MW',
         comment='Characteristic unit sizes for generation technologies',
