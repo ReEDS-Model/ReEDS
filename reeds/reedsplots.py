@@ -5147,7 +5147,7 @@ def plot_seed_stressperiods(
         label_region_value(
             df,
             ax=ax[row,col],
-            column='val',
+            column='date',
             text_kwargs={'fontsize': fontsize},
             pe_kwargs={'linewidth': pelinewidth, 'foreground': 'w', 'alpha': pealpha},
         )
