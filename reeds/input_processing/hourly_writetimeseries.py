@@ -1174,11 +1174,15 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 dr_shed_avail_new_index = dr_shed_avail.copy()
                 dr_shed_avail_new_index.index = pd.to_datetime(hmap_allyrs[hmap_allyrs['year']==y].timestamp)            
                 dr_shed_avail_all_weatheryears = pd.concat([dr_shed_avail_all_weatheryears, dr_shed_avail_new_index])
+
         else:
-            t_set = max(t, 2021)
+            t_set = max(t, 2026)
             dr_shed_avail_all_weatheryears = reeds.io.read_file(os.path.join(inputs_case, 'dr_shed_hourly.h5'), parse_timestamps=True)
             dr_shed_avail_all_weatheryears['year'] = round(dr_shed_avail_all_weatheryears['year'],0).astype(int)
             dr_shed_avail_all_weatheryears = dr_shed_avail_all_weatheryears.loc[dr_shed_avail_all_weatheryears['year']==t_set].copy().drop('year', axis=1)
+
+            # Define timezone to UTC-6
+            dr_shed_avail_all_weatheryears.index = dr_shed_avail_all_weatheryears.index.tz_localize('Etc/GMT+6')
             
         # downselect dr_shed_avail to timestamps in all weather years
         dr_shed_avail_all_weatheryears = dr_shed_avail_all_weatheryears.loc[hmap_allyrs.timestamp]
