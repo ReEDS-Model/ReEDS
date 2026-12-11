@@ -361,6 +361,7 @@ GSw_TransSquigglinessMin,Minimum squiggliness (straight-line length multiplier) 
 GSw_TransUpgradeMethod,Method for calculating interzonal AC transmission expansion costs,^(greenfield|500kv)$,greenfield,
 GSw_TransGroupContraint,Indicate whether to apply flow constraint on groups of transmission interfaces,0; 1,1,
 GSw_TransGroupDerate,[fraction] amount by which to derate the capacity of grouped transmission flows for new transmission additions (0 = no derate),float,0.15,
+GSw_UnitInvTechs,/-delimited list of technologies to enforce discrete unit-level investments for (turning the problem from LP into MILP). Uses unit sizes from pras_unitsize_source. Turned off if set to "none",N/A,none
 GSw_Upgrades,Switch to turn upgrades on or off - not to be used with water constraints - value of 2 indicates persistent upgrades,0; 1; 2,1,
 GSw_UpgradeLifespan,Lifespan for retirements when sw_upgrades is set to 1,N/A,50,
 GSw_UpgradeYear,First year when upgrades are allowed,N/A,2028,

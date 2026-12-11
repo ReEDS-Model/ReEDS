@@ -1221,12 +1221,12 @@ def write_miscellaneous_files(
         comment='scenario probability (for stochastic optimization)',
     )
 
-    ## Unit sizes for ReEDS2PRAS
-    fpath_out = os.path.join(inputs_case, 'unitsize.csv')
+    ## Unit sizes
+    fpath_unitsize = os.path.join(inputs_case, 'unitsize.csv')
     if sw['pras_unitsize_source'] == 'atb':
         shutil.copy(
             os.path.join(reeds_path, 'inputs', 'plant_characteristics', 'unitsize_atb.csv'),
-            fpath_out,
+            fpath_unitsize,
         )
     elif sw['pras_unitsize_source'] == 'r2x':
         fpath_in = os.path.join(reeds_path, 'inputs', 'plant_characteristics', 'pcm_defaults.json')
@@ -1237,7 +1237,18 @@ def write_miscellaneous_files(
             data=[pcm_defaults[tech]['avg_capacity_MW'] for tech in pcm_defaults.keys()],
             name='MW',
         ).rename_axis('tech').dropna().astype(int)
-        unitsize.to_csv(fpath_out)
+        unitsize.to_csv(fpath_unitsize)
+
+    discrete_techs = (
+        [] if sw.GSw_UnitInvTechs.lower() in ['none', '0', '']
+        else [i.lower() for i in sw.GSw_UnitInvTechs.split('/')]
+    )
+    unitsize = pd.read_csv(fpath_unitsize, index_col='tech').MW.rename_axis('i')
+    unitsize = unitsize.loc[unitsize.index.str.lower().isin(discrete_techs)]
+    reeds.io.write_to_inputs_h5(
+        unitsize, 'unitsize', inputs_case, gamstype='parameter', units='MW',
+        comment='Characteristic unit sizes for generation technologies',
+    )
 
     # Rewrite report_params as GAMS-readable definitions
     param_csv_to_txt(
