@@ -33,6 +33,18 @@ zone_label_offset = {
     'MISO_North': (0, -0.1e6),
 }
 
+### List of stress technology mix metrics for plotting
+DEFAULT_STRESS_MIX_METRICS = [
+    'cap',
+    'rep_mean',
+    'stress_mean',
+    'stress_top10_load',
+    'stress_top10_netload',
+    'stress_bottom10_vregen',
+    'stress_top10_price',
+    'stress_weight_price',
+]
+
 ### Functions
 def simplify_techs(techs, condense_upgrades=True, lower_case=False, display_level='display', raw_level = 'raw'):
     """
@@ -1405,7 +1417,7 @@ def map_net_imports(
 
 def plot_max_imports(
         case, colors=None, casenames=None,
-        level='nercr', units='%', tstart=2020,
+        level='transreg', units='%', tstart=2020,
         grid=False, draw_limit=True,
     ):
     """Plot max hourly stress period net imports over time"""
@@ -1426,7 +1438,7 @@ def plot_max_imports(
     elif isinstance(colors, str):
         colors = dict(zip(cases, colors.split(',')))
 
-    _draw_limit = draw_limit and (level == 'nercr') and (len(cases) == 1)
+    _draw_limit = draw_limit and (level == 'transreg') and (len(cases) == 1)
 
     ### Get inputs
     dfmap = reeds.io.get_dfmap(cases[0])
@@ -1463,14 +1475,10 @@ def plot_max_imports(
 
         if _draw_limit:
             ## Fraction
-            try:
-                firm_import_limit = (
-                    reeds.io.read_input(c, 'firm_import_limit')
-                    .rename(columns={'*nercr':'nercr'}).set_index(['nercr','t']).squeeze(1)
-                )
-            except FileNotFoundError:
-                print("firm_import_limit.csv not found, so it won't be plotted")
-                _draw_limit = False
+            firm_import_limit = (
+                reeds.io.read_input(c, 'firm_import_limit')
+                .rename(columns={'allt':'t'}).set_index(['transreg','t']).squeeze(1)
+            )
 
         net_import_h_stress_agg = (
             (flow.loc[flow[level] != flow[levell]])
@@ -1507,7 +1515,7 @@ def plot_max_imports(
             dfplot = max_import_stress_agg.rename(units) * scale[units.upper()]
             ymax = dfplot.max()
             if _draw_limit:
-                firm_import_limit * peakload.rename_axis(['nercr','t'])
+                firm_import_limit = firm_import_limit * peakload.rename_axis(['transreg','t'])
         else:
             raise NotImplementedError(f"Unsupported units: {units}")
         dictplot[c] = dfplot
@@ -3232,14 +3240,14 @@ def map_zone_capacity(
         axbounds = {
             ## left, bottom, width, height
             'Trans [TW-mi]': [0.92, 0.62, 0.1, 0.17],
-            'CO2 [MMT]': [0.92, 0.41, 0.1, 0.17],
+            'CO2 [MMT/y]': [0.92, 0.41, 0.1, 0.17],
             'Cap [GW]': [0.83, 0.2, 0.1, 0.17],
-            'Gen [TWh]': [1.0, 0.2, 0.1, 0.17],
+            'Gen [TWh/y]': [1.0, 0.2, 0.1, 0.17],
         }
         eax = {}
         for a in axbounds:
             eax[a] = f.add_axes(axbounds[a])
-            eax[a].set_ylabel(a)
+            eax[a].set_ylabel(reeds.plots.chemlabel(a))
             plots.despine(eax[a])
             eax[a].xaxis.set_major_locator(mpl.ticker.MultipleLocator(10))
             eax[a].xaxis.set_minor_locator(mpl.ticker.AutoMinorLocator(2))
@@ -3268,9 +3276,9 @@ def map_zone_capacity(
         )
         alltechs.update(dfgen.columns)
         plots.stackbar(
-            df=dfgen, ax=eax['Gen [TWh]'],
+            df=dfgen, ax=eax['Gen [TWh/y]'],
             colors=bokehcolors, width=yearstep, net=False)
-        eax['Gen [TWh]'].axhline(0, c='k', ls=':', lw=0.75)
+        eax['Gen [TWh/y]'].axhline(0, c='k', ls=':', lw=0.75)
 
         ### Side plot of transmission capacity over time
         dftrans = dfin_trans.pivot(
@@ -3299,10 +3307,10 @@ def map_zone_capacity(
             .loc[2020:]
         )
         plots.stackbar(
-            df=dfco2, ax=eax['CO2 [MMT]'],
+            df=dfco2, ax=eax['CO2 [MMT/y]'],
             colors=bokehcolors, width=yearstep, net=True,
             markerfacecolor=(1,1,1,0.8), markersize=4.5)
-        eax['CO2 [MMT]'].axhline(0, c='k', ls=':', lw=0.75)
+        eax['CO2 [MMT/y]'].axhline(0, c='k', ls=':', lw=0.75)
 
         plt.draw()
         for a in eax:
@@ -5603,16 +5611,7 @@ def plot_cap_rep_stress_mix(
     year=2050,
     level='transreg',
     units='GW',
-    metrics=[
-        'cap',
-        'rep_mean',
-        'stress_mean',
-        'stress_top5_load',
-        'stress_top5_netload',
-        'stress_bottom5_vregen',
-        'stress_max_load',
-        'stress_max_price',
-    ],
+    metrics=DEFAULT_STRESS_MIX_METRICS,
     drawpeak=True,
     drawgrid=True,
 ):
@@ -6286,10 +6285,10 @@ def get_cf_map(case, tech='wind-ons', timestamp=None, recf=None, crs='EPSG:5070'
 
 
 def label_region_value(
-    df, 
-    ax, 
-    column, 
-    fmt='{auto}', 
+    df,
+    ax,
+    column,
+    fmt='{auto}',
     text_kwargs:None|dict=None,
     pe_kwargs:None|dict=None,
 ):
@@ -6308,9 +6307,9 @@ def label_region_value(
         if isinstance(value, (int, float, complex)):
             if not np.isfinite(value):
                 continue
-            if '{auto}' in fmt:  
-                            decimals = 0 if ((abs(value) >= 1) or abs(value) < 0.05) else 1  
-                            fmt = fmt.replace('{auto}', f"{{:.{decimals}f}}")  
+            if '{auto}' in fmt:
+                decimals = 0 if ((abs(value) >= 1) or abs(value) < 0.05) else 1
+                fmt = fmt.replace('{auto}', f"{{:.{decimals}f}}")  
         text_artists.append(
             ax.annotate(
                 (fmt.format(value) if not isinstance(value, str) else value),
@@ -6325,9 +6324,7 @@ def label_region_value(
     except ImportError:
         return
 
-    adjust_text(text_artists, ax=ax,
-                avoid_self=False, ensure_inside_axes=True,
-            )
+    adjust_text(text_artists, ax=ax, avoid_self=False, ensure_inside_axes=True)
 
 
 def map_stressors(
@@ -6335,6 +6332,7 @@ def map_stressors(
     t,
     iteration=0,
     seed=True,
+    onlyseed=False,
     outage_type='forced',
     crs='EPSG:5070',
     debug=False,
@@ -6540,24 +6538,20 @@ def map_stressors(
             pd.read_csv(
                 os.path.join(case, 'inputs_case', f'stress{t}i0', 'forceperiods.csv')
             )
-            .drop(columns=['reason', 'yperiod'], errors='ignore')
-            .rename(columns={'region':'r', 'year':'y', 'property':'reason'})
+            .drop(columns=['reason', 'yperiod', 'year'], errors='ignore')
+            .rename(columns={'region':'r', 'property':'reason'})
         )
-        forceperiods['datetime'] = forceperiods.szn.map(reeds.timeseries.h2timestamp)
-        # forceperiods['timestamp'] = forceperiods.datetime.dt.strftime('%Y-%m-%d')
-        forceperiods['m'] = forceperiods.datetime.dt.month
-        forceperiods['d'] = forceperiods.datetime.dt.day
         forceperiods['reason'] = 'seed_' + forceperiods['reason']
         _plot_days.append(forceperiods)
     ## If this iteration didn't meet the reliability threshold, include the added stress periods
     fpath_new_stress_periods = os.path.join(
         case, 'inputs_case', f'stress{t}i{iteration+1}', 'new_stress_periods.csv'
     )
-    if os.path.exists(fpath_new_stress_periods):
+    if os.path.exists(fpath_new_stress_periods) and not onlyseed:
         new_stress_periods = (
             pd.read_csv(fpath_new_stress_periods)
             .drop(columns=['Unnamed: 0', 'criterion'], errors='ignore')
-            .rename(columns={'periodtype':'reason', 'actual_period':'szn'})
+            .rename(columns={'periodtype':'reason', 'period':'szn', 'region':'r'})
         )
         _plot_days.append(new_stress_periods)
 
@@ -6568,6 +6562,10 @@ def map_stressors(
         pd.concat(_plot_days, axis=0, ignore_index=True)
         .drop(columns=['datetime'], errors='ignore')
     )
+    plot_days['datetime'] = plot_days.szn.map(reeds.timeseries.h2timestamp)
+    plot_days['y'] = plot_days.datetime.dt.year
+    plot_days['m'] = plot_days.datetime.dt.month
+    plot_days['d'] = plot_days.datetime.dt.day
     plot_days['timestamp'] = plot_days.apply(lambda row: f'{row.y}-{row.m:02}-{row.d:02}', axis=1)
 
     ### Loop over days
@@ -6575,18 +6573,20 @@ def map_stressors(
         y, m, d = day.y, day.m, day.d
         timestamp = day.timestamp
         focus_region = day.r
-        if 'EUE' in day.reason:
+        if day.reason == 'stress':
             highlight_level = level
-            plotlabel = f'{timestamp}: {focus_region}, EUE = {day.EUE_MWh/1e3:.1f} GWh'
-        elif ('before' in day.reason) or ('after' in day.reason):
+            plotlabel = f'{timestamp}: {focus_region}, {day.metric} = {float(day.value):.1f}'
+        elif day.reason == 'shoulder':
             highlight_level = level
-            plotlabel = f"{timestamp}: {focus_region}, shoulder ({day.reason.split('_')[0]})"
+            side, parent = day.value.split('_')
+            parent = reeds.timeseries.h2timestamp(parent).strftime('%Y-%m-%d')
+            plotlabel = f"{timestamp}: {focus_region}, shoulder ({side} {parent})"
         elif day.reason == 'seed_load':
             highlight_level = sw.GSw_PRM_StressSeedLoadLevel
             plotlabel = f'{timestamp}: {focus_region}, peak load'
         elif day.reason.startswith('seed'):
             highlight_level = sw.GSw_PRM_StressSeedMinRElevel
-            plotlabel = f"{timestamp}: {focus_region}, minumum {labels[day.reason.split('_')[1]]}"
+            plotlabel = f"{timestamp}: {focus_region}, minimum {labels[day.reason.split('_')[1]]}"
         else:
             print(f'Invalid stress period: {day.reason}')
             continue
@@ -6647,7 +6647,7 @@ def map_stressors(
         )
         label_region_value(
             df=dflevel, ax=ax[1,0], column='load_rank',
-            fmt='{:.0%}', pe_kwargs={'linewidth':2.0, 'alpha':0.8},
+            fmt='{:.0f}%', pe_kwargs={'linewidth':2.0, 'alpha':0.8},
         )
         ax[1,0].set_title('Demand', y=0.9)
         plots.addcolorbarhist(
@@ -6662,7 +6662,7 @@ def map_stressors(
             )
             label_region_value(
                 df=dflevel, ax=ax[1,col], column=f'{tech}_rank',
-                fmt='{:.0%}', pe_kwargs={'linewidth':2.0, 'alpha':0.8},
+                fmt='{:.0f}%', pe_kwargs={'linewidth':2.0, 'alpha':0.8},
             )
             ax[1,col].set_title(labels.get(tech,tech), y=0.9)
             plots.addcolorbarhist(
@@ -6676,7 +6676,7 @@ def map_stressors(
         )
         label_region_value(
             df=dflevel, ax=ax[1,3], column='temperature_rank',
-            fmt='{:.0%}', pe_kwargs={'linewidth':2.0, 'alpha':0.8},
+            fmt='{:.0f}%', pe_kwargs={'linewidth':2.0, 'alpha':0.8},
         )
         ax[1,3].set_title('Temperature', y=0.9)
         plots.addcolorbarhist(
@@ -6694,7 +6694,7 @@ def map_stressors(
             dflevel[f'outage_{tech}'] = outage_region.loc[(y,m,d), tech]
             label_region_value(
                 df=dflevel, ax=ax[2,col], column=f'outage_{tech}',
-                fmt='{:.0%}',
+                fmt='{:.0f}%',
                 pe_kwargs={'linewidth':2.0, 'alpha':0.8},
             )
             ax[2,col].set_title(label, y=0.9)
@@ -6734,6 +6734,20 @@ def map_stressors(
         ## Keep the data for debugging
         dfout = {'dfba':dfba, 'dflevel':dflevel}
         yield f, ax, dfout, plotlabel
+
+
+def plot_stressors(case, t, iteration=0, seed=False, onlyseed=False):
+    """
+    Map demand/CF/FOR using map_stressors()
+    """
+    plot_generator = map_stressors(case=case, t=t, iteration=iteration, seed=seed)
+    while True:
+        try:
+            f, ax, df, plotlabel = next(plot_generator)
+            savename = f"stress{t}i{iteration}-{plotlabel.split(':')[0].replace('-','')}.png"
+            plt.savefig(Path(case, 'outputs', 'figures', 'resource_adequacy', savename))
+        except StopIteration:
+            break
 
 
 def plot_eue_events(
@@ -6942,7 +6956,7 @@ def map_output_byyear(
     return f, ax, dictplot
 
 
-def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = 'dr_shift_1',weather_year=2012):
+def dr_shift_resource_compare(case, year,savepath, region_filt = 'max_cap', shift_tech = 'dr_shift_1',weather_year=2012):
 
     dr_shift_input_files = {'Charge':'dr_shift_profile_increase.h5',
                                 'Discharge':'dr_shift_profile_decrease.h5',
@@ -6956,7 +6970,7 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
                             'Discharge':'gen_h.csv',
                             'Energy':'stor_level.csv',}
 
-    if region =='ex':
+    if region_filt =='max_cap':
         cap = pd.read_csv(os.path.join(case,'outputs','cap.csv'))
         cap = cap.loc[(cap.i == shift_tech) & (cap.t == year)]
         region = cap.loc[cap['Value'].idxmax(), 'r']
@@ -6969,7 +6983,6 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
         df = df[['year'] + cols_tech]
         df = df.loc[df.index.year == weather_year]
         baseline_dfs[k] = df
-        temp = df.rename(columns = {cols_tech[0]:f'baseline_{k}'})
 
 
     rep_dfs = {}
@@ -6994,9 +7007,8 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
         df = pd.merge(left = df,right = hr_map, on = 'h', how = 'outer')
         df = df.loc[(df.t == year)& (df['i']== shift_tech)]
         df = df.loc[df.r == region].sort_values('yearhour').rename(columns = {'t':'year'})
-        temp = pd.DataFrame({'yearhour': range(1, 8761), 'date': pd.date_range(start=f'1/1/{year}', periods=8760, freq='h')})
-        # # temp = pd.concat([temp] * len(shift_techs), ignore_index=True)
-        df = pd.merge(left = temp, right = df, how = 'outer').fillna(0)
+        hourly_timestamps = pd.DataFrame({'yearhour': range(1, 8761), 'date': pd.date_range(start=f'1/1/{year}', periods=8760, freq='h')})
+        df = pd.merge(left = hourly_timestamps, right = df, how = 'outer').fillna(0)
         df.set_index('date', inplace=True)
         df['Values'] = df.GEN/df.CAP
         df.Values
@@ -7004,29 +7016,28 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
         df = df[['Values']].fillna(0)
         rep_gen[k] = df
 
-    plots_dr = {'DR Shift Resource Potential': {'Energy':(baseline_dfs['Energy'],'k','line'),
-                                'Charge':(baseline_dfs['Charge'],'red','fill'),
-                                'Discharge':(baseline_dfs['Discharge'],'green','fill')},
-                'DR Shift Rep-period: Charge': {'Potential':(baseline_dfs['Charge'],'k','line'),
-                                            'Rep':(rep_dfs['Charge'],'grey','fill'),
-                                            'Deploy':(rep_gen['Charge'],'red','line')},
-                'DR Shift Rep-period: Discharge': {'Potential':(baseline_dfs['Discharge'],'k','line'),
-                                            'Rep':(rep_dfs['Discharge'],'grey','fill'),
+    plots_dr = {       
+                'DR Shift Hourly Resource Potential: Charge_Discharge': {'Charge':(-baseline_dfs['Charge'],'red','fill'),
+                                                                         'Discharge':(baseline_dfs['Discharge'],'green','fill')},
+                'DR Shift Rep-period: Charge': {
+                                            'Rep-period Potential':(-rep_dfs['Charge'],'grey','fill'),
+                                            'Deploy':(-rep_gen['Charge'],'red','line')},
+                'DR Shift Rep-period: Discharge': {
+                                            'Rep-period Potential':(rep_dfs['Discharge'],'grey','fill'),
                                             'Deploy':(rep_gen['Discharge'],'red','line')},
-                'DR Shift Rep-period: Energy': {'Potential':(baseline_dfs['Energy'],'k','line'),
-                                            'Rep':(rep_dfs['Energy'],'grey','fill'),
+                'DR Shift Rep-period: SOC': {'Rep-period Deferment Window':(rep_dfs['Energy'],'grey','fill'),                                        
                                             'Deploy':(rep_gen['Energy'],'red','line')},
                 'DR Shift Dispatch': {'Deployed Discharge':(rep_gen['Discharge'],'green','line'),
-                                       'Deployed Charge':(rep_gen['Charge'],'red','line'),
-                                        'Charge limits':(baseline_dfs['Charge'],'red','fill'),
-                                        'Discharge limits':(baseline_dfs['Discharge'],'green','fill')},
+                                       'Deployed Charge':(-rep_gen['Charge'],'red','line'),
+                                        'Charge limits':(-rep_dfs['Charge'],'red','fill'),
+                                        'Discharge limits':(rep_dfs['Discharge'],'green','fill')},
             }
 
-
     # Plot Charge, Discharge, Energy together through year
+    dr_figs = {}
     for title, plot_dict in plots_dr.items():
         key = list(plot_dict.keys())
-        plot_dict[key[0]][0]['Unit'] = 1
+        plot_dict[key[0]][0]['Unit'] = 0
         f,ax = plots.plotyearbymonth(
             plot_dict[key[0]][0],
             plotcols= ('Unit'),
@@ -7034,20 +7045,18 @@ def dr_shift_resource_compare(case, year,savepath, region = 'ex', shift_tech = '
         )
         for k in key:
             plots.plotyearbymonth(
-                plot_dict[k][0], 
+                plot_dict[k][0],
                 plotcols= ([shift_tech + '|' +region] if shift_tech + '|' +region in plot_dict[k][0].columns else 'Values'),
                 colors=[plot_dict[k][1]], alpha = 0.5,
                 style = plot_dict[k][2],
-                f=f, ax=ax, 
+                f=f, ax=ax,
             )
         ax.flat[0].set_title(f'{title}: {year}, {region}')
         handles = [plt.Line2D([0], [0], color=plot_dict[k][1], lw=2) for k in key]
         ax.flat[0].legend(handles, [f'{k}' for k in key], loc='upper left', bbox_to_anchor=(1, 1))
+        dr_figs[title] = f
 
-        savename = f"dr_shift-{title.replace(':','').replace(' ','_')}-{region}-{year}.png"
-        f.savefig(os.path.join(savepath, savename))
-
-    return f
+    return dr_figs
 
 def map_prm(case, tmin=2023, cmap=cmocean.cm.rain, scale=3, fontsize=7, vmax=None):
     dfmap = reeds.io.get_dfmap(case)
@@ -7275,3 +7284,21 @@ def validate_regional_capacity(
     reeds.plots.trim_subplots(ax, nrows, ncols, len(rs))
     reeds.plots.despine(ax)
     return f, ax, dictout
+
+
+def get_state_subplots(layout:Literal['alpha','geo']='geo') -> pd.DataFrame:
+    """
+    Generate a mapping from state abbreviations to (row, col) according to the specified layout:
+        alpha: Sort states alphabetically (top left to bottom right) in 6 rows and 8 columns
+        geo: Sort states pseudo-geographically in 6 rows and 11 columns
+    """
+    fpath = Path(reeds.io.reeds_path, 'postprocessing', 'plots', 'state_subplots.csv')
+    state_subplots = (
+        pd.read_csv(fpath, index_col=[0,1], header=0)
+        .loc[layout]
+        .stack().dropna()
+        .rename_axis(['row','col']).rename('state').reset_index().set_index('state')
+        .astype({'row':int, 'col':int})
+    )
+    state_subplots['ax'] = state_subplots[['row','col']].apply(lambda row: tuple(row), axis=1)
+    return state_subplots

@@ -11,4 +11,4 @@
 
 - `tech-subset-table.csv`: Lookup table assigning technologies (rows) to technology groups (columns), where `YES` marks membership
   - Read into GAMS as `i_subsets(i,i_subtech)`
-  - Row labels can use GAMS range notation (e.g., `evmc_storage_1*evmc_storage_10`)
+  - Row labels can use GAMS range notation (e.g., `upv_1*upv_10`)

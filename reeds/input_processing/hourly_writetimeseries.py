@@ -429,8 +429,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .set_index("r")
     )
 
-    val_r = hierarchy.index.tolist()
-
+  
     modeledyears = (
         pd.read_csv(os.path.join(inputs_case, "modeledyears.csv"))
     ).columns.tolist()
@@ -626,7 +625,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .set_index('hour')
         .timestamp.dt.month.map(month2quarter)
         .rename('quarter')
-        .map(lambda x: x[:4])
     )
 
     ccseasons = (
@@ -1430,7 +1428,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         ## Seasonal peak demand
         "peak_ccseason": [peak_all.round(decimals), False, False],
         ## Capacity factors (i,c,r,h)
-        'cf_vre': [cf_vre.round(5), False, False],
+        'cf_vre': [cf_vre[['i','c','r','h','cf']].round(5), False, False],
         ## Exports to Canada [fraction] (h)
         "can_exports_h_frac": [
             (
