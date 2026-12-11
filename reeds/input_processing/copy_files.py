@@ -1229,7 +1229,7 @@ def write_miscellaneous_files(
     discrete_techs = reeds.inputs.parse_discrete_techs(sw.GSw_UnitInvTechs)
     unitsize = unitsize.loc[discrete_techs]
     reeds.io.write_to_inputs_h5(
-        unitsize, 'unitsize', inputs_case, gamstype='parameter', units='MW',
+        unitsize.rename_axis('i'), 'unitsize', inputs_case, gamstype='parameter', units='MW',
         comment='Characteristic unit sizes for generation technologies',
     )
 
