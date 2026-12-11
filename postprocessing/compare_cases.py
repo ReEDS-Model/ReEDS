@@ -130,7 +130,7 @@ interactive = False
 
 
 #%%### Fixed inputs
-cmap = cmocean.cm.rain
+cmap = cmocean.cm.tempo
 cmap_diff = plt.cm.RdBu_r
 ## https://www.whitehouse.gov/wp-content/uploads/2023/11/CircularA-4.pdf
 discountrate_social = DEFAULT_DISCOUNT_RATE
@@ -530,7 +530,7 @@ dictin_health_central_mort = {}
 for case in tqdm(cases, desc='health'):
     try:
         dictin_health[case] = (
-            reeds.io.read_output(cases[case], 'health_damages_caused_r.csv')
+            reeds.io.read_output(cases[case], 'health_damages_caused_r')
             .groupby(['year','pollutant','model','cr']).sum()
         )
         dictin_health_central[case] = (
@@ -2213,7 +2213,7 @@ try:
         case=list(cases.values()),
         colors={v: colors[k] for k,v in cases.items()},
         casenames={v:k for k,v in cases.items()},
-        level='nercr', tstart=startyear,
+        level='transreg', tstart=startyear,
     )
     ### Save it
     slide = reeds.report_utils.add_to_pptx(
@@ -2535,16 +2535,7 @@ if detailed:
 #%%### Copy some premade single-case plots
 wide = 1 if len(hierarchy[basecase]['transreg'].unique()) > 6 else 0
 weatheryear = sw.GSw_HourlyWeatherYears.split('_')[0]
-metrics = [
-    'cap',
-    'rep_mean',
-    'stress_mean',
-    'stress_top5_load',
-    'stress_top5_netload',
-    'stress_bottom5_vregen',
-    'stress_max_load',
-    'stress_max_price',
-]
+metrics = reedsplots.DEFAULT_STRESS_MIX_METRICS
 for figname, width, height in [
     (f'map_gencap_transcap-{lastyear}', None, SLIDE_HEIGHT),
     ('plot_stressperiod_evolution-neue', SLIDE_WIDTH, None),
@@ -2552,7 +2543,7 @@ for figname, width, height in [
     ## Include both versions for backwards compatibility
     ('plot_stressperiod_evolution-sum-transgrp', SLIDE_WIDTH, None),
     (f'plot_dispatch-yearbymonth-1-{lastyear}-w{weatheryear}', SLIDE_WIDTH, None),
-    ('plot_stress_cf-interconnect-stress_top10_price', SLIDE_WIDTH, None),
+    ('plot_stress_cf-interconnect-stress_weight_price', SLIDE_WIDTH, None),
 ] + [
     (
         f"plot_techmix-transreg-{lastyear}-{units}-{reedsplots.stress_metrics_shorten(metrics)}",
@@ -2600,7 +2591,7 @@ try:
                 year=lastyear, casebase=casebase, casecomp=casecomp,
                 level=level,
                 plot='base', f=f, ax=ax[0],
-                cmap=cmocean.cm.rain,
+                cmap=cmap,
             )
             ax[0].annotate(
                 casebase_name,
@@ -2611,7 +2602,7 @@ try:
                 year=lastyear, casebase=casebase, casecomp=casecomp,
                 level=level,
                 plot='comp', f=f, ax=ax[1],
-                cmap=cmocean.cm.rain,
+                cmap=cmap,
             )
             ax[1].annotate(
                 casecomp_name,
@@ -2687,6 +2678,7 @@ try:
                     ax=ax[coords[case]], column='GW', cmap=cmap, vmin=vmin, vmax=vmax,
                     legend=False,
                 )
+                reedsplots.label_region_value(dfplot, ax=ax[coords[case]], column="GW", text_kwargs={'fontsize': 5})
                 ## Legend
                 if coords[case] == legendcoords:
                     plots.addcolorbarhist(
@@ -2758,6 +2750,7 @@ try:
                     vmax=(absmax if case == basecase else diffmax),
                     legend=False,
                 )
+                reedsplots.label_region_value(dfplot, ax=ax[coords[case]], column="GW", text_kwargs={'fontsize': 5})
                 ## Difference legend
                 if coords[case] == legendcoords:
                     plots.addcolorbarhist(

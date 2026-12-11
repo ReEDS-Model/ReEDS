@@ -7,6 +7,7 @@ import datetime
 import argparse
 import h5py
 from pathlib import Path
+import cmocean
 sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
 reeds_path = reeds.io.reeds_path
@@ -19,6 +20,7 @@ tz_in = 'UTC'
 tz_out = 'Etc/GMT+6'
 temp_min = -50
 temp_max = 60
+cmap = cmocean.cm.tempo
 ## Only use during_quarters for techs without a monthly scheduled outage rate
 during_quarters = ['spring', 'fall']
 ## Cap the extrapolation of forced outage rates at high/low temperatures to 0.4 because
@@ -134,12 +136,11 @@ def fill_empty_techs(df_prefill, inputs_case, fillvalues_tech=None, during_quart
     ### Parse inputs
     quarters = (
         reeds.io.read_input(inputs_case, 'quarter')
-        .squeeze(1).map(lambda x: x[:4]).tolist()
+        .squeeze(1).tolist()
     )
     if isinstance(during_quarters, str):
         assert during_quarters == 'all'
     elif isinstance(during_quarters, list):
-        during_quarters = [q[:4] for q in during_quarters]
         assert all([i in quarters for i in during_quarters])
     else:
         raise ValueError(
@@ -185,7 +186,7 @@ def fill_empty_techs(df_prefill, inputs_case, fillvalues_tech=None, during_quart
             month2quarter = pd.read_csv(
                 os.path.join(inputs_case, 'month2quarter.csv'),
                 index_col='month',
-            ).squeeze(1).map(lambda x: x[:4])
+            ).squeeze(1)
             total_hours = len(dfout_filled)
             outage_hours = (
                 dfout_filled.index.month.map(month2quarter)
@@ -383,7 +384,7 @@ def plot_outage_forced(
 
         plt.close()
         f, ax = reeds.plots.map_years_months(
-            dfzones=dfzones, dfdata=dfdata, aggfunc=aggfunc,
+            dfzones=dfzones, dfdata=dfdata, cmap=cmap, aggfunc=aggfunc,
             title=f"Monthly {aggfunc}\nforced outage rate,\n{nicelabels.get(pm,pm)} [%]",
         )
         plt.savefig(os.path.join(figpath, f'FOR_monthly-{aggfunc}-{pm}.png'))

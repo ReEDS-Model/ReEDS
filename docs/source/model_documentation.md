@@ -1212,7 +1212,7 @@ PSH fixed O&M costs and round-trip efficiency are taken from {cite}`mongird2020G
 
 ```{admonition} PSH options
 - `pshsupplycurve`: Determines the PSH supply-curve dataset used.
-  - PSH storage duration is either 8, 10, or 12 hours depending on the chosen PSH supply curve (with 12 hours as the default). Supply curves with wEph or wEphemeral in the filename allow sites that intersect with ephemeral streams. Supply curves with wExist in the filename allow sites that utilize existing reservoirs. The repository typically includes the latest and previous data vintages.
+  - Specified as `{duration}hr_{siting}` with entries from `inputs/supply_curve/supplycurve_psh-{pshsupplycurve}.csv`. The PSH storage duration options are 8, 10, or 12 hours and the siting scenario options are `limited`, `reference`, or `open`. The default is `8hr_reference`.
 
 - `GSw_PSHwatercon`: Requires new PSH to purchase water access from water supply supply curves.
   - `0`: Ignore water access costs (default).
@@ -1226,7 +1226,7 @@ PSH fixed O&M costs and round-trip efficiency are taken from {cite}`mongird2020G
 - `GSw_PSHfillyears`: Scales the water requirement by the number of years it is assumed to take to fill the PSH reservoirs.
   - Default setting: 3 years.
 
-**`GSw_PSHwatertypes` and `GSw_PSHfillyears` are only relevant when `GSw_watercon = 1`.**
+**`GSw_PSHwatertypes` is only relevant when `GSw_WaterMain = 1`, and `GSw_PSHfillyears` is only relevant when `GSw_PSHwatercon = 1` (which also requires `GSw_WaterMain = 1`).**
 
 ```
 
@@ -1267,7 +1267,7 @@ By default, the model uses the third option (endogenous representation with zona
 ```{admonition} Hydrogen options
 
 - `GSw_H2` (default `2`): Controls the representation of hydrogen.
-  - `0`: **drop-in fuel** — no endogenous representation of hydrogen production or transport; if `GSw_H2CT=1` fuel is assumed to be available at the cost specified by `h2ctfuelscen`.
+  - `0`: **drop-in fuel** — no endogenous representation of hydrogen production or transport; if `GSw_H2Combustion=1`, fuel for H2-CT and H2-CC is assumed to be available at the cost specified by `h2combustionfuelscen`.
   - `1`: **production, national balancing** — endogenous representation of hydrogen production represented with national balancing (no network constraints).
   - `2`: **production, regional balancing** — endogenous representation of hydrogen production and transport network.
 
@@ -1302,9 +1302,9 @@ ReEDS assumes electrolyzer units have a 20-year lifespan and a 10-year electroly
 
 | Technology | Year | Capital Cost (\$/kW) | Variable O&M (\$/kWh) | Fixed O&M (\$/kW-yr) | Electricity Use (kWh/kg) | Natural Gas Use (MMBtu/kg) |
 |:--:|:--:|:--:|:--:|:--:|:--:|:--:|
-| Electrolyzer | 2020 | 1750 | 0 | 101.9 | 56.1 | -- |
-| Electrolyzer | 2035 | 550 | 0 | 32.0 | 53.8 | -- |
-| Electrolyzer | 2050 | 550 | 0 | 25.0 | 51.5 | -- |
+| Electrolyzer | 2020 | 1750 | 0 | 87.5 | 56.1 | -- |
+| Electrolyzer | 2035 | 550 | 0 | 27.5 | 53.8 | -- |
+| Electrolyzer | 2050 | 550 | 0 | 27.5 | 51.5 | -- |
 | Steam methane reforming | 2020 | 649 | 0.087 | 20.9 | 0.88 | 0.192 |
 | Steam methane reforming | 2035 | 634 | 0.087 | 20.4 | 0.88 | 0.192 |
 | Steam methane reforming | 2050 | 622 | 0.087 | 20.0 | 0.88 | 0.192 |
@@ -1379,8 +1379,8 @@ Fixed and variable O&M assumptions are taken from Exhibit 5-19 (Case B31A) of th
 ### Direct Air Capture
 
 The model can also procure negative emissions by removing and storing CO<sub>2</sub> from the atmosphere using direct air capture.
-DAC is represented as a sorbent design that uses only electricity as an input, with an energy consumption of 3.72 MWh per tonne of CO<sub>2</sub> removed.
-Overnight capital costs are assumed to be \$1,932 per tonne-year capture capacity, with annual FOM costs of 4.6% of the capital costs and nonfuel VOM costs of \$21 per tonne.
+DAC is represented as a sorbent design that uses only electricity as an input, with an energy consumption of 4.40 MWh per tonne of CO<sub>2</sub> removed.
+In 2019 dollars, overnight capital costs are assumed to be \$931 per tonne-year of capture capacity, with annual FOM costs of 3.74% of the capital costs and nonfuel VOM costs of \$46.69 per tonne.
 
 
 ### CO<sub>2</sub> Transport and Storage
@@ -2389,8 +2389,9 @@ if any regions do not meet the specified threshold,
 the days with highest EUE in the failing regions are added as "dynamic" stress periods ({numref}`figure-ra-flowcharts`)
 and another ReEDS-PRAS iteration is performed.
 This process is illustrated graphically in {numref}`figure-ra-iteration-example`.
-Once all regions meet the reliability threshold (or once a user-specified maximum number of iterations is reached),
+Once all regions meet the reliability threshold,
 the simulation progresses to the next model year, and the process begins again ({numref}`figure-reeds-pras`).
+If the reliability threshold is not met after the user-defined maximum number of iterations, the simulation is halted.
 The default reliability threshold of 1 ppm NEUE is roughly equivalent to a loss of load expectation of 0.1 days/year in many regions {cite}`epriMetricsCriteriaInsights2024`.
 
 ```{figure} figs/docs/ra-iteration-example.png
@@ -2427,8 +2428,15 @@ The syntax for these switches is described in the "Description" column of `cases
 - Choose between stress periods vs. capacity credit
   - `GSw_PRM_CapCredit` (default 0): Use stress periods if 0, capacity credit if 1
 - Control the iteration between ReEDS and PRAS
-  - `GSw_PRM_StressThreshold` (default `transgrp_1_EUE_sum`): Regional RA threshold for stress period iteration
-  - `GSw_PRM_StressIterateMax` (default 5): Max number of times to iterate on a particular solve year
+  - `GSw_PRM_StressThresholdMetrics` (default `NEUE`): RA metric(s) checked during stress period iteration
+  - `GSw_PRM_StressThresholdNEUE` (default `transgrp_1`): Region level at which to apply the NEUE threshold and the value of the threshold in parts per million [ppm]
+    - NEUE is the only RA threshold active by default. Other thresholds that can be activated, in conjunction with the `GSw_PRM_StressThresholdMetrics` switch, are:
+      - `GSw_PRM_StressThresholdDepth`: Outage depth threshold [MW_EUE/MW_peak_load] (fraction)
+      - `GSw_PRM_StressThresholdDuration`: Outage duration threshold [hours]
+      - `GSw_PRM_StressThresholdLOLD`: Loss-of-load-days threshold [event-days/year]
+      - `GSw_PRM_StressThresholdLOLE`: Loss-of-load-events threshold [events/year]
+      - `GSw_PRM_StressThresholdLOLH`: Loss-of-load-hours threshold [event-hours/year]
+  - `GSw_PRM_StressIterateMax` (default 5): Max number of times to iterate on a particular solve year before halting the run
   - `GSw_PRM_StressIncrement` (default 2): How many stress periods to add per region per iteration
   - `GSw_PRM_StressStorageCutoff` (default `EUE_0.1`): How to select "shoulder" stress periods for interday storage
   - `GSw_PRM_StressModel` (default `pras`): Interface for specifying fixed user-defined stress periods; when set to `pras`, stress periods are identified dynamically
@@ -2445,7 +2453,7 @@ The syntax for these switches is described in the "Description" column of `cases
 - Additional RA modeling details
   - `resource_adequacy_years` (default `2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023`): Weather years to include in resource adequacy calculations
   - `GSw_HourlyChunkLengthStress` (default 3): Hours per time chunk modeled during stress periods
-  - `pras_samples` (default 10): Number of Monte Carlo outage draws modeled in PRAS
+  - `pras_samples` (default 100): Number of Monte Carlo outage draws modeled in PRAS
   - `GSw_PRM_StressLoadAggMethod` (default `max`): How to aggregate load within time chunks: "mean" or "max"
   - `GSw_PRM_StressOutages` (default 1): Turn on (1) / off (0) outages during stress periods in ReEDS
 ```
@@ -2523,8 +2531,8 @@ In all cases, the VRE profile is compared against the aggregated regional load p
 Many settings related to capacity credit calculations can be adjusted by the user.
 - `capcredit_hierarchy_level` (default `transreg` for the 11 planning regions shown in {numref}`figure-spatial_layers_zones`): Level at which to aggregate net load for capacity credit calculation
 - `GSw_PRM_CapCreditHours` (default 20): Number of peak net load hours per capacity credit season considered in capacity credit calculation
-- `marg_vre_mw` (default 1000): Amount of marginal VRE capacity to add in MW for marginal capacity credit calculation
-- `marg_stor_mw` (default 100): Amount of marginal storage capacity to add in MW for marginal capacity credit calculation
+- `marg_vre_mw` (default 1000): Minimum amount of marginal VRE capacity in MW to add for marginal capacity credit calculation; the specific amount used is the maximum of this value and the the most recent average new VRE investment per capacity credit region (looking back the number of solve years specified by `marg_vre_steps`)
+- `cc_stor_stepsize` (default 100): Amount of marginal storage capacity in MW to add for marginal storage capacity credit calculation
 ```
 
 
@@ -2841,7 +2849,7 @@ The emission output files will include both upstream and process emissions regar
 - If setting `GSw_AnnualCap = 0` (model default): There are no emission caps for both CO<sub>2 and CO<sub>2</sub>e.
 - If setting `GSw_AnnualCap = 1`: Only CO<sub>2</sub> emission is capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv` (can be both upstream + process or just process depending on `GSw_Upstream` setting).
 - If setting `GSw_AnnualCap = 2`: CO<sub>2</sub>e emission is capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv` (can be both upstream + process or just combustion depending on `GSw_Upstream` setting).
-- If setting `GSw_AnnualCap = 3`: H<sub>2</sub> leakage from H<sub>2</sub> production, by SMR, SMR-CC and electrolyzer as well as electricity production from H<sub>2</sub> combustion plants and fuel cells, is also included in CO<sub>2</sub>e emissions, which are capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv`.
+  - If `GSw_GWPH2 = 1`, H<sub>2</sub> leakage from H<sub>2</sub> production, by SMR, SMR-CC and electrolyzer as well as electricity production from H<sub>2</sub> combustion plants and fuel cells, is also included in CO<sub>2</sub>e emissions, which are capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv`.
 ```
 
 ### SO<sub>2</sub> and NO<sub>x</sub>
@@ -2865,15 +2873,6 @@ This section primarily focuses on existing policies, but additional frameworks t
 
 
 ### Federal and State Emission Standards
-
-#### Clean Air Act
-ReEDS represents EPA's greenhouse gas emissions standards for power plants under Section 111 of the Clean Air Act {cite}`epaNewSourcePerformance2024`.
-For existing coal plants, ReEDS models an emissions rate-based compliance mechanism, enforced at the state level.
-This mechanism is enforced in 2032 and beyond, and requires that the CO<sub>2</sub> emissions from the state's coal fleet must be no greater than what it would be if each coal unit captured 90% of its CO<sub>2</sub> stack emissions.
-This enables some unabated coal plants to remain online after 2032 if that state also has coal-CCS plants with higher capture rates that stay online and generate, because those plants would emit less than their own allowance.
-Also starting in 2032, new gas plants must either retrofit with CCS or operate below a 40% capacity factor.
-Existing gas plants fall outside the scope of this rule.
-
 
 #### Cross-State Air Pollution Rule
 
@@ -2901,9 +2900,8 @@ For imported electricity, the model calculates the regional emissions rate (metr
 In scenarios that also have a national carbon cap that reaches zero emissions, the emission intensity of California imports is also set to zero for years when the national carbon cap is zero.
 
 Because California's greenhouse gas reduction targets are legislated for all economic sectors whereas ReEDS models only the electricity sector, we rely on published economywide modeling results to estimate electric-sector-specific caps that are used in ReEDS.
-In particular, we apply power sector caps based on the annual California electric sector emissions (from in-state and imported electricity) from the California Public Utilities Commission {cite}`cpucDecisionSettingRequirements2018`, which provides guidance for a 42 million tCO<sub>2</sub> cap by 2030.
-We enforce that cap from 2030 to 2050.
-The pre-2030 cap ramps linearly from 60 million tCO<sub>2</sub> in 2020 to the 42 million tCO<sub>2</sub> in 2030.
+In particular, we apply power sector caps based on annual California electric sector emissions (from in-state and imported electricity) and guidance from the California Public Utilities Commission {cite}`cpucDecisionSettingRequirements2018,cpuc_2022`.
+The modeled trajectory declines from approximately 59 million tCO<sub>2</sub> in 2020 to 38 million tCO<sub>2</sub> in 2030 and 15 million tCO<sub>2</sub> in 2045, then remains at 15 million tCO<sub>2</sub> through 2050.
 California's RPS policy is also included in ReEDS.
 
 #### Delaware carbon cap
@@ -2936,8 +2934,8 @@ Four clean electricity production and investment tax credits are represented in 
 
 - **Production Tax Credit (PTC):** \$26/MWh for 10 years (2022 dollars) plus a bonus credit that starts at \$1.3/MWh and increases to \$2.6/MWh by 2028 for eligible technologies.
 - **Investment Tax Credit (ITC):** 30%, plus a domestic content bonus credit that starts at an additional 2.5% and increases to 5% by 2028 (for totals of 32.5% and 35%, respectively).
-Energy community bonuses are also applied based on the location of the new build, with an additional 10% bonus for building within an energy community.
-For ReEDS regions that are only partially covered by energy communities, the 10% bonus is derated by the portion of the region (by land area) that is made up of energy communities.
+Energy community bonuses are also applied based on the location of the new build, adding 10 percentage points to the ITC for new builds within an energy community.
+For ReEDS regions that are only partially covered by energy communities, the 10-percentage-point bonus is derated by the share of counties within that region that are energy communities.
 - **Captured CO<sub>2</sub> Incentive (45Q):** \$85 per metric ton of CO<sub>2</sub> for 12 years for fossil-CCS and bioenergy-CCS and \$180 per metric ton of CO<sub>2</sub> for 12 years for direct air capture; nominal through 2026 and inflation adjusted after that.
 - **Existing Nuclear Production Tax Credit (45U):** This tax credit is \$15/MWh (2022 dollars), but it is reduced if the market value of the electricity produced by the generator exceeds \$25/MWh.
 As a simplification, this dynamic calculation was not directly represented in ReEDS.
@@ -3050,10 +3048,18 @@ All policy-mandated offshore wind capacity is assumed to be rebuilt if retiring 
 [^refoffshorenote]: For Maryland, Barbose {cite:year}`barboseStateRenewablesPortfolio2026` shows a nonzero offshore wind carveout beginning in 2024.
 However, the ReEDS offshore wind mandate for Maryland already captures this requirement, so we zero out the wind carveout.
 
-Finally, voluntary renewable energy credits are also represented in ReEDS.
+Voluntary renewable energy credits are also represented in ReEDS.
 Only renewable energy technologies are allowed to supply voluntary RECs, and Canadian imports are not allowed.
 The voluntary REC requirement is based on the observed amount of voluntary RECs from {cite}`heeterStatusTrendsVoluntary2021`, and the requirement is assumed to grow by the smallest amount that has been observed year-over-year (0.1208% in absolute terms).
 The voluntary requirement includes an alternative compliance payment of \$10/MWh (in 2004\$).
+
+By default, RPS (and CES) requirements are enforced during representative periods only, with an option to also enforce them during stress periods.
+
+```{admonition} RPS/CES stress period settings
+`GSw_StateRPS_Stress` allows the requirements to also be enforced during stress periods: 0=off (default), 1=weight all modeled stress hours equally, 2=weight only each state's own peak-load stress period(s).
+
+Voluntary REC requirements and solar/wind set-asides are only ever enforced during representative periods irrespective of `GSw_StateRPS_Stress`.
+```
 
 ```{table} Cumulative Offshore Wind Capacity (MW) Mandated in ReEDS
 :name: offshore-wind-capacity
@@ -3129,7 +3135,7 @@ For example, when evaluating whether to build a gas-CC unit 5 years before the s
 
 ### Storage Mandates
 
-Ten state storage mandates are represented in ReEDS and are summarized in {numref}`energy-storage-mandates`.
+Eleven state storage mandates are represented in ReEDS and are summarized in {numref}`energy-storage-mandates`.
 The mandates are required to be met with battery storage, and any duration of storage qualifies.
 
 ```{table} Energy storage mandates, with required capacity listed in MW.
@@ -3139,7 +3145,7 @@ The mandates are required to be met with battery storage, and any duration of st
 |----|:--:|:--:|:--:|
 | CA | 1,325 | 2,325 | 2,325 |
 | IL |   | 1,038 | 3,000 |
-| MA | 50 | 50 | 50 |
+| MA | 50 | 3,500 | 3,500 |
 | MD |   | 2,102 | 3,000 |
 | MI |   | 2,500 | 2,500 |
 | NJ | 600 | 2,000 | 2,000 |
@@ -3147,10 +3153,10 @@ The mandates are required to be met with battery storage, and any duration of st
 | NY | 500 | 3,000 | 3,000 |
 | OR | 2.5 | 2.5 | 2.5 |
 | RI |   | 195 | 195 |
-| VA | 42.7 | 1,350 | 3,100 |
+| VA | 42.7 | 4,260 | 16,780 |
 ```
 
-Note: The required capacity in Illinois increases to 3,000 MW in 2031. 
+Note: The required capacity in Illinois increases to 3,000 MW in 2031, and long-duration storage requirements that include an off-ramp (e.g., required only if available at reasonable cost) are not represented.
 
 ### Nuclear Power Plant Policies
 
@@ -3159,7 +3165,8 @@ For these states, the nuclear power plants are not allowed to retire until after
 The policy end dates are taken from EIA {cite:year}`eiaElectricPowerMonthly2019a`.
 
 In addition, there are [several states that do not allow new nuclear power](https://www.ncsl.org/environment-and-natural-resources/states-restrictions-on-new-nuclear-power-facility-construction).
-These states include California, Illinois, Maine, Massachusetts, Minnesota, New York (Long Island only), Oregon, Rhode Island, and Vermont. Nuclear ban is not imposed for Connecticut since Act25-127 allows construction of advanced nuclear facilities in municipalities with referendums.
+These states include California, Maine, Massachusetts, Minnesota, New York (Long Island only), Oregon, Rhode Island, and Vermont.
+A nuclear ban is not imposed for Connecticut since Act25-127 allows construction of advanced nuclear facilities in municipalities with referendums.
 
 
 ### Other Policy Capabilities
@@ -3189,6 +3196,18 @@ Users can restrict negative emissions technologies to offset emissions only from
 - **Alternative ITC and PTC Schedules:** In addition to the ITC and PTC schedules described in the [Federal and State Tax Incentives](#federal-and-state-emission-standards) section, the ITC and PTC can be modified to apply for any number of years and to any technology.
 
 - **Alternative Financing Measures:** Policy-related financing impacts such as MACRS or the under-construction provisions for the ITC and PTC can be modified as specified by the user.
+
+- **Clean Air Act, Section 111:**
+ReEDS can represent EPA's greenhouse gas emissions standards for power plants under Section 111 of the Clean Air Act {cite}`epaNewSourcePerformance2024`.
+For existing coal plants, ReEDS models an emissions rate-based compliance mechanism, enforced at the state level.
+This mechanism is enforced in 2032 and beyond, and requires that the CO<sub>2</sub> emissions from the state's coal fleet must be no greater than what it would be if each coal unit captured 90% of its CO<sub>2</sub> stack emissions.
+This enables some unabated coal plants to remain online after 2032 if that state also has coal-CCS plants with higher capture rates that stay online and generate, because those plants would emit less than their own allowance.
+Also starting in 2032, new gas plants must either retrofit with CCS or operate below a 40% capacity factor.
+Existing gas plants fall outside the scope of this rule.
+
+```{admonition} Clean Air Act settings
+The Section 111 standards are turned off by default but can be turned on in `cases.csv` by setting `GSw_Clean_Air_Act` to 1.
+```
 
 
 ## Capital Financing, System Costs, and Economic Metrics
@@ -3761,10 +3780,11 @@ $$\text{PresentValueDepr} = \sum_t{\frac{1}{\left(1 + d_n\right)^t} \cdot f_t^\t
 
 $$\text{PresentValueDepr} \left(1 - \frac{\text{ITC}_\text{eff}}{2} \right)$$
 
-**Investment Tax Credit:** The value of the ITC is reduced to reflect the costs of monetizing it ($m_\text{ITC}$).
-The effective investment tax credit value (${ITC}_{eff}$) reduces the tax burden of the investments.
+**Investment Tax Credit:** The value of the ITC is reduced by the fractional cost of monetizing it ($m_\text{ITC}$).
+The effective investment tax credit value ($\text{ITC}_\text{eff}$) reduces the tax burden of the investments.
+It includes the domestic content bonus ($\text{ITC}_\text{DC}$) and the energy community bonus ($\text{ITC}_\text{EC}$), the latter of which is scaled by the share of counties within a region that belongs to energy communities ($s_r$):
 
-$$\text{ITC}_\text{eff} = \text{ITC} \cdot m_\text{ITC}$$
+$$\text{ITC}_\text{eff} = \left(\text{ITC} + \text{ITC}_\text{DC} + \text{ITC}_\text{EC} \cdot s_r\right) \cdot \left(1 - m_\text{ITC}\right)$$
 
 **Taxes:** The denominator term of the financial multiplier equation ($1-T$) reflects the additional revenues necessary to pay taxes.
 The tax burden is adjusted for depreciation expenses as well as the effective investment tax credit.

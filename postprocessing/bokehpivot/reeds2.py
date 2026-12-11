@@ -644,6 +644,8 @@ def pre_val_streams(dfs, **kw):
         dfs['p']['p'] = inflate_series(dfs['p']['p'])
         df_bm = pd.merge(left=dfs['q'], right=dfs['p'], how='left', on=['type', 'subtype', 'rb', 'timeslice', 'year'], sort=False)
         df_bm['p'] = df_bm['p'].fillna(0)
+        #Stress-period RPS/CES value comes from the same eq_rec_requirement value stream, so benchmark it together
+        df_bm['type'] = df_bm['type'].replace({'state_rps_stress': 'state_rps'})
         #Add con_name:
         types = ['load','res_marg','oper_res','state_rps','curt_realize','curt_cause'] #the curt ones don't exist, they are just placeholders for the mapping.
         df_bm = df_bm[df_bm['type'].isin(types)].copy()
@@ -966,6 +968,11 @@ def pre_prices(dfs, **kw):
     #Calculate $
     df['$'] = df['p'] * df['q']
     df.drop(['p', 'q'], axis='columns',inplace=True)
+    #Combine the stress-period state RPS/CES price component into the base state_rps category.
+    if (df['type'] == 'state_rps_stress').any():
+        df['type'] = df['type'].replace({'state_rps_stress': 'state_rps'})
+        group_cols = [c for c in ['type', 'subtype', 'rb', 'timeslice', 'year'] if c in df.columns]
+        df = df.groupby(group_cols, sort=False, as_index=False)['$'].sum()
     #Calculate total $
     df_tot = df[df['type'].isin(price_types)].copy()
     df_tot = df_tot.drop(columns=['type','subtype'])
@@ -1102,6 +1109,27 @@ def pre_runtime(dictin, **kw):
     #All processes with year 0 will be year 2000
     df['year'] = df['year'].replace(0, 2000)
 
+    return df
+
+def cumulative_capacity(dfs, **kw):
+    df = dfs['cap'].copy()
+    myears = [int(x) for x in dfs['modelyears'].columns.tolist()] 
+    # Scale capacity to GW
+    df[kw['cumulated_col']] *= kw['scale_factor']
+    df = df.set_index(kw['index'])
+    other_levels = [x for x in df.index.names if x != 'year']
+    if other_levels:
+        other_vals = df.index.droplevel('year').unique()
+        new_idx = pd.MultiIndex.from_product(
+            [*[other_vals.get_level_values(lvl).unique() for lvl in other_levels], myears],
+            names=other_levels + ['year']
+        )
+    else:
+        new_idx = pd.Index(myears, name='year')
+    df = df.reindex(new_idx, fill_value=0).reset_index()
+    # Calculate cumulative capacity
+    df[f'Cumulative {kw['cumulated_col']}'] = df.groupby(kw['group_cols'])[kw['cumulated_col']].cumsum()
+    
     return df
 
 def net_co2(dfs, **kw):
@@ -1500,6 +1528,33 @@ results_meta = collections.OrderedDict((
             ('Explode By Tech',{'x':'year', 'y':'Capacity (GW)', 'series':'scenario', 'explode':'tech', 'chart_type':'Line'}),
             ('PCA Map Final by Tech',{'x':'rb', 'y':'Capacity (GW)', 'explode':'scenario', 'explode_group':'tech', 'chart_type':'Area Map', 'filter': {'year':'last'}}),
             ('State Map Final by Tech',{'x':'st', 'y':'Capacity (GW)', 'explode':'scenario', 'explode_group':'tech', 'chart_type':'Area Map', 'filter': {'year':'last'}}),
+        )),
+        }
+    ),
+
+    ('New Capacity BA (GW)',
+        {'sources': [
+            {'name':'cap', 'file':'cap_new_out', 'columns': ['tech', 'rb', 'year', 'Capacity (GW)']},
+            {'name':'modelyears', 'file':'../inputs_case/modeledyears.csv'},
+        ],
+        'preprocess': [
+            {'func': cumulative_capacity, 'args': {'scale_factor': .001, 'index': ['tech','rb','year'], 'group_cols': ['tech','rb'], 'cumulated_col':'Capacity (GW)'}}
+        ],
+        'index': ['tech', 'rb', 'year'],
+        'presets': collections.OrderedDict((
+            ('Stacked Area',{'x':'year', 'y':'Capacity (GW)', 'series':'tech', 'explode':'scenario', 'chart_type':'Area'}),
+            ('Stacked Bars',{'x':'year', 'y':'Capacity (GW)', 'series':'tech', 'explode':'scenario', 'chart_type':'Bar', 'bar_width':'1.75'}),
+            ('Stacked Bars Cumulative',{'x':'year', 'y':'Cumulative Capacity (GW)', 'series':'tech', 'explode':'scenario', 'chart_type':'Bar', 'bar_width':'1.75'}),
+            ('Stacked Bars by State',{'x':'year', 'y':'Capacity (GW)', 'series':'tech', 'explode':'scenario', 'explode_group':'st', 'chart_type':'Bar', 'bar_width':'1.75', 'sync_axes':'No'}),
+            ('Explode By Tech',{'x':'year', 'y':'Capacity (GW)', 'series':'scenario', 'explode':'tech', 'chart_type':'Line'}),
+            ('PCA Map Final by Tech',{'x':'rb', 'y':'Capacity (GW)', 'explode':'scenario', 'explode_group':'tech', 'chart_type':'Area Map', 'filter': {'year':'last'}}),
+            ('State Map Final by Tech',{'x':'st', 'y':'Capacity (GW)', 'explode':'scenario', 'explode_group':'tech', 'chart_type':'Area Map', 'filter': {'year':'last'}}),
+            ('State Map 2025-2050 Cumulative',{'x':'st', 'y':'Cumulative Capacity (GW)', 'explode':'scenario', 'explode_group':'year', 'chart_type':'Area Map', 
+                                                  'filter':{'year':['2025','2050']},
+                                                  'adv_op':'Difference', 'adv_col':'year', 'adv_col_base':'2025',
+                                                  'plot_title':' '
+                                                }
+            )
         )),
         }
     ),
