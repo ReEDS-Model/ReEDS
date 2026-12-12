@@ -834,7 +834,7 @@ To avoid double-counting, in a linked run the estimated 'reference' electricity 
 - The activation of the FINITO supply curves is controlled by the `tfinito_all` set, which is populated for any years running with FINITO. In a standalone ReEDS run `tfinito_all` will not include any solve years; in a linked run it will include all t >= `FINITO_first_year`. Any years not in `tfinito_all` use the ReEDS supply curve representation.
 - When linked, the output reporting in `report.gms` utilizes the FINITO marginals for calculating prices on the relevant quantities.
 - The fuel supply curves can be adjusted by scenario by the `GSw_supply_scen` in FINITO, which includes scenarios from the AEO (e.g., Reference, HOG, LOG).
-- Setting `GSw_DetailedNG=1` in FINITO enables explicit representation of natural gas production and interstate pipeline transport. 
+- Including 'gasp' (short for gas processing) when setting the `cf_select` switch in FINITO enables explicit representation of natural gas production and interstate pipeline transport. 
 - Projections for transportation and buildings sector demand are scenario based and can be toggled using `GSw_demand_scen`. Scenarios derived from both AEO and EER data are supported.
 
 **Hydrogen**
