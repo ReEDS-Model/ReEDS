@@ -8,4 +8,4 @@
   - When `GSw_HydroPSHDurData` is on, region- and vintage-specific durations derived from `cap_existing_psh.csv` override this value for the existing PSH fleet
 
 - `storage_duration.csv`: Storage duration [hours] by technology
-  - Covers the PSH, CSP, and EVMC storage technologies
+  - Covers the PSH, and CSP, storage technologies

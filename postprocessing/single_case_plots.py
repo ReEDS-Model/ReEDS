@@ -974,3 +974,24 @@ try:
 except Exception:
     print('map_hybrids failed:')
     print(traceback.format_exc())
+
+
+#%% DR Shift resource plots
+try: 
+    if int(sw.GSw_DRShift) == 1:
+        dr_plots = reedsplots.dr_shift_resource_compare(
+            case = case,
+            year = year,
+            savepath = savepath,
+        )
+
+        for plot_title, fig in dr_plots.items():
+            savename = f"dr_shift-{plot_title.replace(':','').replace(' ','_')}-{year}.png"
+            if write:
+                fig.savefig(os.path.join(savepath, savename))
+            if interactive:
+                plt.show()
+            print(savename)
+            
+except Exception:
+    print('dr_shift_resource plots failed')
