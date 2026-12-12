@@ -343,6 +343,7 @@ The eligibility of technologies for state RPS policies depends on the state's sp
 RPS targets over time are based on an externally defined profile.
 Penalties for noncompliance can be imposed for each megawatt-hour shortfall occurring in the country or a given state.
 In the same way, a clean energy standard constraint can be implemented to include nonrenewable low-emissions energy resources, such as nuclear and fossil fuels with carbon capture and storage (CCS) (see the [Clean Energy Standards](#clean-energy-standards) section).
+State RPS and CES policies are defined by the group of files contained in `inputs/state_policies/rps_ces/{GSw_StateRPSScen}`. The default settings are held in the `rps_ces/default` folder.
 
 [^ref8]: CO<sub>2</sub> equivalent emissions from upstream methane are sensitive to assumptions regarding leakage rate and the time horizon for methane global warming potential.
 Other life-cycle emissions (often with considerable uncertainty) are not included here, such as methane from hydropower, biomass net emissions, CO<sub>2</sub> leakage from CCS, and other emissions.
@@ -2916,7 +2917,7 @@ Because compliance with the Mercury and Air Toxic Standards (MATS) has already b
 
 California's Global Warming Solutions Act of 2006 (referred to as Assembly Bill 398 or AB 398) established a program to reduce economywide greenhouse gas emissions to 1990 levels by 2020.
 In 2017, legislation was passed that codified the 2030 greenhouse gas target to 40% below 1990 levels {cite}`garciaAB398CaliforniaGlobal2017`.
-In ReEDS, these state carbon caps are modeled as a cap on electricity-system CO<sub>2</sub> emissions from generators either located in California or serving load in the state.
+By default in ReEDS, these state carbon caps are modeled as a cap on electricity-system CO<sub>2</sub> emissions from generators either located in California or serving load in the state.
 Direct CO<sub>2</sub> emissions from generators located in California count toward the cap.
 For imported electricity, the model calculates the regional emissions rate (metric tons CO<sub>2</sub>/MWh) after each solve year and then applies that rate to imports in the next solve year.
 In scenarios that also have a national carbon cap that reaches zero emissions, the emission intensity of California imports is also set to zero for years when the national carbon cap is zero.
@@ -3041,7 +3042,7 @@ Solar includes UPV and ro­oftop PV, wind includes both land-based and offshore 
 ReEDS also models alternative compliance payments for unmet RPS requirement for both the main RPS targets and solar/wind set-asides, consistent with the available data.
 
 ```{admonition} RPS input data
-RPS targets and technology set-asides for 2010-2050 can be found in `/inputs/state_policies/rps_fraction.csv`.
+RPS targets and technology set-asides for 2010-2050 can be found in `/inputs/state_policies/rps_ces/{scenario}/rps_fraction.csv`. Default scenario: `default`
 ```
 
 Technology eligibility for state RPS requirements is modeled for each state.[^ref55] For instance, California's RPS does not allow in-state rooftop solar technologies to contribute toward its RPS.
@@ -3108,13 +3109,13 @@ CES values are effective values[^ref56] and are taken from {cite}`barboseStateRe
 These CESs are in effect generalized versions of RPSs; their model representations are very similar, with technology eligibility being the primary difference.
 
 ```{admonition} CES input data
-The annual compliance for states with a CES policy can be found in `inputs/state_policies/ces_fraction.csv`.
+The annual compliance for states with a CES policy can be found in `inputs/state_policies/rps_ces/{GSw_StateRPSScen}/ces_fraction.csv`.
 ```
 
 [^ref56]: Not all electricity produced in a state is subject to the state law.
 For example, electricity co-ops or federal entities might not be required to comply with the CES, leading to an effective CES fraction that is smaller than the one stated in the law.
 
-For all but one of the CES policies (Massachusetts), we assume all zero-carbon-emitting sources (on a direct emissions basis) can contribute to the CES requirement.
+For all but one of the CES policies (Massachusetts) shipped with ReEDS, we assume all zero-carbon-emitting sources (on a direct emissions basis) can contribute to the CES requirement.
 This includes all renewable energy technologies (including hydropower and distributed PV), nuclear power, and imports from Canada.[^ref57] The modeled CES policies set a floor on electricity generated from clean energy technologies but does not cap generation from conventional sources.
 As a result, in the model representation, a state can continue to generate from existing fossil plants if the amount of clean energy generation exceeds the requirement (even if the requirement approaches 100% of sales).
 Most of the CES policies are assumed to start in 2030 and ramp to their final targets by 2040 or 2050.[^ref58]
@@ -3157,7 +3158,7 @@ For example, when evaluating whether to build a gas-CC unit 5 years before the s
 
 ### Storage Mandates
 
-Eleven state storage mandates are represented in ReEDS and are summarized in {numref}`energy-storage-mandates`.
+Eleven state storage mandates are represented by default in ReEDS and are summarized in {numref}`energy-storage-mandates`.
 The mandates are required to be met with battery storage, and any duration of storage qualifies.
 
 ```{table} Energy storage mandates, with required capacity listed in MW.
