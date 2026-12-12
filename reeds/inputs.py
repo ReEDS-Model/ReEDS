@@ -2,6 +2,7 @@
 import os
 import re
 import sys
+import json
 import yaml
 import hashlib
 import shapely
@@ -98,6 +99,15 @@ def parse_yearset(yearset:str) -> list:
     return out
 
 
+def parse_discrete_techs(GSw_UnitInvTechs:str) -> list:
+    """Parse the GSw_UnitInvTechs into a list of lower-case tech names"""
+    discrete_techs = (
+        [] if GSw_UnitInvTechs.lower() in ['none', '0', '']
+        else [i.lower() for i in GSw_UnitInvTechs.split('/')]
+    )
+    return discrete_techs
+
+
 def add_intermediate_switches(dfcases:pd.DataFrame) -> pd.DataFrame:
     """Determine some switch settings from other switches"""
     ignore_columns = ['Choices', 'Description', 'Default Value']
@@ -124,6 +134,13 @@ def add_intermediate_switches(dfcases:pd.DataFrame) -> pd.DataFrame:
             int(sw['numbins_upv']),
             15,
         ))
+        ## Some switches turn the model into MILP instead of LP
+        if sw['GSw_UnitInvTechs'].lower() in ['none', '0', '']:
+            new_switches[case]['GSw_UnitInv'] = '0'
+            new_switches[case]['GSw_SolverType'] = 'lp'
+        else:
+            new_switches[case]['GSw_UnitInv'] = '1'
+            new_switches[case]['GSw_SolverType'] = 'mip'
         ## add intermediate ReEDS-FINITO switches
         new_switches = reeds.finito.update_FINITO_switches(case, sw, new_switches)
 
@@ -374,6 +391,7 @@ def solvestring_sequential(
             'GSw_StateCO2ImportLevel',
             'GSw_StartMarkets',
             'GSw_ValStr',
+            'GSw_SolverType',
             'GSw_FINITO_Link',
             'FINITO_first_year',
             'FINITO_dollaryear',
@@ -1092,3 +1110,37 @@ def get_ngdemand_cendiv_parameter(
 
     dfout = pd.concat(df_dict, names=('s')).squeeze(1)
     return dfout
+
+
+def get_unitsizes(case:str|Path|None=None, **kwargs) -> pd.Series:
+    """
+    Read a mapping from tech names to characteristic unit sizes [MW].
+
+    Parameters
+    ----------
+    case: Filepath to a ReEDS case or None. If None, the defaults from cases.csv are used.
+    **kwargs: key/value pairs from cases.csv that override the values in the provided case.
+        The only relevant switch here is 'pras_unitsize_source'.
+
+    Returns
+    -------
+    pd.Series
+        index = lower-case tech names (str)
+        values = unit capacity in MW (numeric)
+    """
+    sw = reeds.io.get_switches(case, **kwargs)
+    fdir = Path(reeds.io.reeds_path, 'inputs', 'plant_characteristics')
+    if sw['pras_unitsize_source'] == 'atb':
+        fpath = Path(fdir, 'unitsize_atb.csv')
+        unitsize = pd.read_csv(fpath, index_col='tech').MW
+    elif sw['pras_unitsize_source'] == 'r2x':
+        fpath = Path(fdir, 'pcm_defaults.json')
+        with open(fpath) as f:
+            pcm_defaults = json.load(f)
+        unitsize = pd.Series(
+            index=pcm_defaults.keys(),
+            data=[pcm_defaults[tech]['avg_capacity_MW'] for tech in pcm_defaults.keys()],
+            name='MW',
+        ).rename_axis('tech').dropna().astype(int)
+    unitsize.index = unitsize.index.str.lower()
+    return unitsize

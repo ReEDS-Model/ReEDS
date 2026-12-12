@@ -267,6 +267,17 @@ def check_compatibility(sw):
             err = f"GSw_Region: {', '.join(invalid_regions)} need to be in {hierarchy[level].unique()}"
             raise Exception(err)
 
+    ## Make sure discrete-investment techs have unit sizes
+    unitsize = reeds.inputs.get_unitsizes(pras_unitsize_source=sw['pras_unitsize_source'])
+    discrete_techs = reeds.inputs.parse_discrete_techs(sw['GSw_UnitInvTechs'])
+    wrong = [i for i in discrete_techs if i not in unitsize.index]
+    if len(wrong):
+        err = (
+            f"{sw['GSw_UnitInvTechs']=} includes {wrong}, which are not in the unit size table "
+            f"specified by {sw['pras_unitsize_source']=}"
+        )
+        raise ValueError(err)
+
     ### Compatible switch combinations
     if sw['GSw_LoadProfiles'] == 'historic':
         if ('demand_' + sw['demandscen'] +'.csv') not in os.listdir(os.path.join(reeds.io.reeds_path, 'inputs','load')) :
@@ -568,6 +579,37 @@ def check_cases_format(dfcases:pd.DataFrame):
         raise ValueError(err)
 
 
+def warn_experimental(sw, force=0):
+    """Warn the user when experimental feature are turned on"""
+    experimental_features = {
+        'GSw_UnitInvTechs': '\n'.join([
+            ('  - Investments for specified technologies are discretized to the unit capacities '
+             'in the file specified by `pras_unitsize_source`, but retirements and upgrades '
+             'are not. Consider using a reduced `yearset` or setting `GSw_Retire = 0` to avoid '
+             'partial retirement of endogenously added units.'),
+            ('  - The default CPLEX solver options have not been optimized for MILP problems. '
+             'If solve times are slow, consider creating a new reeds/solver/cplex.op* file with '
+             'different settings.'),
+        ]),
+        'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.'
+    }
+    off_if = {
+        'GSw_UnitInvTechs': 'none',
+        'GSw_LoadSiteCF': '0',
+    }
+    assert set(off_if.keys()) == set(experimental_features.keys())
+    for key, off_val in off_if.items():
+        if sw[key] != off_val:
+            msg = f'\n{key} is an experimental feature:\n' + experimental_features[key]
+            print(msg)
+            if force:
+                warn(msg)
+            else:
+                proceed = str(input(f'Do you want to proceed with {key} = {sw[key]} ? y/[n] '))
+                if proceed.lower() not in ['y','yes']:
+                    quit()
+
+
 def check_switches(dfcases:pd.DataFrame, force=0):
     """Run all the checks"""
     for case in dfcases:
@@ -575,6 +617,7 @@ def check_switches(dfcases:pd.DataFrame, force=0):
         if force < 1:
             check_numperiods(sw)
             check_islands(sw)
+            warn_experimental(sw)
         if force < 2:
             check_compatibility(sw)
             check_GSw_LoadSiteReg(sw)

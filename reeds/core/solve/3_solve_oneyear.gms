@@ -253,13 +253,13 @@ $ifthen.valstr %GSw_ValStr% == 1
 OPTION lp = convert ;
 ReEDSmodel.optfile = 1 ;
 $echo dumpgdx ReEDSmodel_jacobian.gdx > convert.opt
-solve ReEDSmodel minimizing z using lp ;
+solve ReEDSmodel minimizing z using %GSw_SolverType% ;
 OPTION lp = %solver% ;
 ReEDSmodel.optfile = %GSw_gopt% ;
 OPTION savepoint = 1 ;
 $endif.valstr
 
-solve ReEDSmodel minimizing z using lp ;
+solve ReEDSmodel minimizing z using %GSw_SolverType% ;
 tsolved(t)$tmodel(t) = yes ;
 
 * record objective function values right after solve
@@ -278,7 +278,7 @@ $ifthene.mga1 %cur_year%>=%GSw_StartMarkets%
 *## Activate MGA mode
 Sw_MGA = 1 ;
 ReEDSmodel.optfile = %GSw_gopt_mga%  ;
-solve ReEDSmodel %GSw_MGA_Direction%imizing MGA_OBJ using lp ;
+solve ReEDSmodel %GSw_MGA_Direction%imizing MGA_OBJ using %GSw_SolverType% ;
 *## Deactivate MGA mode
 Sw_MGA = 0 ;
 $endif.mga1
@@ -302,6 +302,6 @@ $endif.linked_finito_varfix
 $include reeds%ds%core%ds%solve%ds%6_data_dump.gms
 
 *** Abort if the solver returns an error
-if (ReEDSmodel.modelStat > 1,
+if (ReEDSmodel.modelStat <> 1 and ReEDSmodel.modelStat <> 8,
     abort "Model did not solve to optimality",
     ReEDSmodel.modelStat) ;
