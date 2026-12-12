@@ -1549,14 +1549,20 @@ These minimum growth sizes are shown in {numref}`min-growth-size-per-tech` and a
 ```
 
 #### Interconnection queues
-To incentivize near-term capacity deployments to be more aligned with the current grid interconnection capacity queues as of the end of 2024 {cite}`randUSInterconnectionQueue2025`,
-ReEDS includes a constraint that limits capacity deployment and refurbishment by technology and ReEDS region,
-starting in by default in 2025 and ending in 2030.
-The 2026 limits are based on plants with a signed interconnection agreement, and the 2030 limits are based on the total amount of capacity seeking interconnection.
-Values between years are interpolated based on the 2026 and 2030 points.
-The limits are applied regionally by technology.
+To incentivize near-term capacity deployments to be more aligned with the current grid interconnection queues {cite}`randQueued2026Edition2026`,
+ReEDS includes a constraint that limits cumulative capacity deployment and refurbishment since `interconnection_start` (the year after the queue data vintage; 2026 by default) by technology group and ReEDS region.
+The queue input (`inputs/capacity_exogenous/interconnection_queues.csv`) gives the active queue capacity by county and technology group in two categories from the LBNL queue data:
+"IA Executed" capacity (active requests with an executed interconnection agreement) and "All Active" capacity (all active requests, including those with a missing agreement status).
+The annual limit is built within ReEDS from these two values:
+the limit equals the IA Executed capacity in the first constrained year (the year after `interconnection_start`; 2027) and rises linearly to the All Active capacity over `queue_phasein_years` (default 3, so 2030), after which it is held constant;
+`queue_phasein_years = 0` applies the All Active capacity from the first constrained year on.
+The constraint is applied for `GSw_QueueConstraintYears` (default 3) calendar years starting the year after `interconnection_start` (2027–2029 by default), so the end of the phase-in is only constrained if the window reaches it; setting `GSw_QueueConstraintYears = 0` turns the constraint off.
+Because the window is defined in calendar years, the constraint is only enforced in modeled years that fall inside it; with sparse model years (for example 5-year steps) it may apply in fewer years or not at all (with the default `yearset` of 5-year steps and `GSw_QueueConstraintYears = 3` it is inactive; setting `GSw_QueueConstraintYears = 4` applies it in 2030 with the All Active capacity as the limit).
 
-To avoid infeasibility, the constraint allows a technology to be built over the capacity limits with a penalty of $10,000/kW.
+To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty of \$10,000/kW (`queue_penalty` in `inputs/scalars.csv`, in 2004\$/MW).
+The penalty is charged on increases in the running maximum of capacity above the limit across consecutive constrained modeled years, so persistent excess capacity is not charged again in later years.
+The `cap_above_limit` output and its map show this running maximum, not the current-year excess; if the queue limit increases and the excess falls, the previously penalized amount is retained and only excess beyond that amount incurs another penalty.
+The penalty is a modeling penalty rather than a system cost: it is reported separately (`queue_penalty_cost`) and is not included in the reported system costs.
 
 
 ### Regional Parameter Variations and Adjustments
