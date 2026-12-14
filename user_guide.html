@@ -407,9 +407,13 @@ The <code class="docutils literal notranslate"><span class="pre">GSw_LoadProfile
 <h3>Demand Response<a class="headerlink" href="#demand-response" title="Link to this heading"></a></h3>
 <p>Demand response is turned off by default. To enable it the following switches are needed:</p>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">GSw_DRShed</span></code>: turns on/off the demand response resource</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GSw_DRShed</span></code>: turns on/off the demand response shed resource</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">GSw_MaxDailyCF</span></code> : turns on/off daily maximum capacity factor constraint</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">dr_shedscen</span></code>: scenario to define which scalars will be used for the supply curve cost and capacity</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shedscen</span></code>: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profile</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GSw_DRShape</span></code>: turns on/off the demand response shape resource</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shapescen</span></code>: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GSw_DRShift</span></code>: turns on/off the demand response shift resource</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shiftscen</span></code>: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles</p></li>
 </ul>
 </section>
 </section>
@@ -1869,7 +1873,7 @@ These characteristics include:</p>
 
   <div role="contentinfo">
     <p>&#169; Copyright 2024, NREL.
-      <span class="lastupdated">Last updated on December 11, 2026.
+      <span class="lastupdated">Last updated on December 14, 2026.
       </span></p>
   </div>
 

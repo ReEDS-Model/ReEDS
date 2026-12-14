@@ -64,7 +64,12 @@
 <li class="toctree-l2"><a class="reference internal" href="#consume-input-files">Consume Input Files</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#ctus-input-files">Ctus Input Files</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#degradation-input-files">Degradation Input Files</a></li>
-<li class="toctree-l2"><a class="reference internal" href="#demand-response-input-files">Demand Response Input Files</a></li>
+<li class="toctree-l2"><a class="reference internal" href="#demand-response-input-files">Demand Response Input Files</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="#dr-shed-input-files">DR Shed Input Files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#dr-shape-input-files">DR Shape Input Files</a></li>
+<li class="toctree-l3"><a class="reference internal" href="#dr-shift-input-files">DR Shift Input Files</a></li>
+</ul>
+</li>
 <li class="toctree-l2"><a class="reference internal" href="#dgen-input-files">dGen Input Files</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#disaggregation-input-files">Disaggregation Input Files</a></li>
 <li class="toctree-l2"><a class="reference internal" href="#emission-constraints-input-files">Emission Constraints Input Files</a><ul>
@@ -226,7 +231,7 @@
 <li><p><code class="docutils literal notranslate"><span class="pre">tech-subset-table.csv</span></code>: Lookup table assigning technologies (rows) to technology groups (columns), where <code class="docutils literal notranslate"><span class="pre">YES</span></code> marks membership</p>
 <ul>
 <li><p>Read into GAMS as <code class="docutils literal notranslate"><span class="pre">i_subsets(i,i_subtech)</span></code></p></li>
-<li><p>Row labels can use GAMS range notation (e.g., <code class="docutils literal notranslate"><span class="pre">evmc_storage_1*evmc_storage_10</span></code>)</p></li>
+<li><p>Row labels can use GAMS range notation (e.g., <code class="docutils literal notranslate"><span class="pre">upv_1*upv_10</span></code>)</p></li>
 </ul>
 </li>
 </ul>
@@ -364,20 +369,51 @@
 </section>
 <section id="demand-response-input-files">
 <h2>Demand Response Input Files<a class="headerlink" href="#demand-response-input-files" title="Link to this heading"></a></h2>
+<section id="dr-shed-input-files">
+<h3>DR Shed Input Files<a class="headerlink" href="#dr-shed-input-files" title="Link to this heading"></a></h3>
 <ul class="simple">
-<li><p><code class="docutils literal notranslate"><span class="pre">dr_shed_avail_scalar.csv</span></code>: Peak availability [fraction of capacity] of shed demand response by year</p>
-<ul>
-<li><p>The hourly shed-DR availability profile is normalized to its own maximum and then scaled by this value</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">dr_shed_hourly_{dr_shedscen}.h5</span></code></strong>: Hourly DR shed resource availability.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/supply_curve/dr_shed_cost_{dr_shedscen}.csv</span></code></strong>: Supply curve cost [$/MW]. Represents the installation cost for the DR-enabling technology (program implementation or procurement costs are not included) in 2020 dollars.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shed_capcost_scalars_{dr_shedscen}.csv</span></code></strong>: Supply curve populated with 2030 cost data, scaled in the model to reflect additional years through 2050.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/supply_curve/dr_shed_cap_{dr_shedscen}.csv</span></code></strong>: Supply curve capacity [MW], populated with maximum technical potential in 2030 for each ReEDS zone from the hourly shed data.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/demand_response/dr_shed_cap_scalar_{dr_shedscen}.csv</span></code></strong>: Supply curve populated with 2030 capacity data, scaled in the model to reflect additional years through 2050.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shed_vom_{dr_shedscen}.csv</span></code></strong>: Variable operation and maintenance costs for the DR Shed resource [$/MWh].</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shed_fom_{dr_shedscen}.csv</span></code></strong>: Fixed operation and maintenance costs for the DR Shed resource [$/MW-yr].</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/demand_response/dr_shed_avail_scalar.csv</span></code></strong>: Scalar representing the response rate of the resource by decrementing availability. Set to 1 by default.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/maxdailycf.csv</span></code></strong>: Defines the maximum daily capacity factor for any technology. Default is 4 hours per day for DR shed (0.167 = 4/24).</p></li>
+<li><p>Available <code class="docutils literal notranslate"><span class="pre">dr_shedscen</span></code> demonstration data: <a class="reference external" href="https://zenodo.org/records/18761062">demo_data_January_2025</a></p></li>
 </ul>
-</li>
-<li><p><code class="docutils literal notranslate"><span class="pre">dr_shed_capacity_scalar_demo_data_January_2025.csv</span></code>: Shed demand response capacity multiplier [unitless] over time by technology and state</p>
-<ul>
-<li><p>The file is selected by the <code class="docutils literal notranslate"><span class="pre">dr_shedscen</span></code> switch and is only used when <code class="docutils literal notranslate"><span class="pre">GSw_DRShed</span></code> is on</p></li>
-<li><p>Generated by <a class="reference external" href="https://github.com/ReEDS-Model/ReEDS_Input_Processing/tree/main/demand_response"><code class="docutils literal notranslate"><span class="pre">demand_response/</span></code></a> in the ReEDS_Input_Processing repo</p></li>
+</section>
+<section id="dr-shape-input-files">
+<h3>DR Shape Input Files<a class="headerlink" href="#dr-shape-input-files" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">dr_shape_decrease_profile_{dr_shapescen}.h5</span></code></strong>: Hourly time series of fractions representing the amount of “generation” (load that can be delayed).</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">dr_shape_increase_profile_{dr_shapescen}.h5</span></code></strong>: Hourly time series of fractions representing the amount of added load in a later hour (payback).</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/supply_curve/dr_shape_cost_{dr_shapescen}.csv</span></code></strong>: Supply curve cost [$/MW]. Assumed to be 0 in the demonstration data.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/supply_curve/dr_shape_cap_{dr_shapescen}.csv</span></code></strong>: Supply curve capacity [MW], populated with maximum technical potential in 2030 for each state from the hourly shape data.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shape_cost_scalars_{dr_shapescen}.csv</span></code></strong>: Supply curve populated with 2030 cost data, scaled in the model to reflect additional years through 2050.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/demand_response/dr_shape_capacity_scalar_{dr_shapescen}.csv</span></code></strong>: Supply curve populated with 2030 capacity data, scaled in the model to reflect additional years through 2050.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shape_vom_{dr_shapescen}.csv</span></code></strong>: Variable operation and maintenance costs for the DR Shape resource [$/MWh].</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shape_fom_{dr_shapescen}.csv</span></code></strong>: Fixed operation and maintenance costs for the DR Shape resource [$/MW-yr].</p></li>
+<li><p>Available <code class="docutils literal notranslate"><span class="pre">dr_shapescen</span></code> demonstration data: <a class="reference external" href="https://zenodo.org/records/20821467">ex_dr1</a></p></li>
 </ul>
-</li>
+</section>
+<section id="dr-shift-input-files">
+<h3>DR Shift Input Files<a class="headerlink" href="#dr-shift-input-files" title="Link to this heading"></a></h3>
+<ul class="simple">
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">dr_shift_decrease_profile_{dr_shiftscen}.h5</span></code></strong>: Baseline/discharge profile of DR resource available to be deferred (or immediate charging/use if not participating in DR).</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">dr_shift_increase_profile_{dr_shiftscen}.h5</span></code></strong>: Outer bound on when DR resource can be shifted (or latest possible charging/payback).</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">dr_shift_energy_profile_{dr_shiftscen}.h5</span></code></strong>: Deferment/flexibility potential.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/supply_curve/dr_shift_cost_{dr_shiftscen}.csv</span></code></strong>: Supply curve cost [$/MW]. Assumed to be 0 in the demonstration data.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/supply_curve/dr_shift_cap_{dr_shiftscen}.csv</span></code></strong>: Supply curve capacity [MW], populated with maximum technical potential in 2030 for each state from the hourly shift data.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shift_cost_scalars_{dr_shiftscen}.csv</span></code></strong>: Supply curve populated with 2030 cost data, scaled in the model to reflect additional years through 2050.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/demand_response/dr_shift_capacity_scalar_{dr_shiftscen}.csv</span></code></strong>: Supply curve populated with 2030 capacity data, scaled in the model to reflect additional years through 2050.</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shift_vom_{dr_shiftscen}.csv</span></code></strong>: Variable operation and maintenance costs for the DR Shift resource [$/MWh].</p></li>
+<li><p><strong><code class="docutils literal notranslate"><span class="pre">inputs/plant_characteristics/dr_shift_fom_{dr_shiftscen}.csv</span></code></strong>: Fixed operation and maintenance costs for the DR Shift resource [$/MW-yr].</p></li>
+<li><p>Available <code class="docutils literal notranslate"><span class="pre">dr_shiftscen</span></code> demonstration data: <a class="reference external" href="https://zenodo.org/records/20821467">ex_dr1</a></p></li>
 </ul>
 <p><a id='inputsdgen_model_inputs'></a></p>
+</section>
 </section>
 <section id="dgen-input-files">
 <h2>dGen Input Files<a class="headerlink" href="#dgen-input-files" title="Link to this heading"></a></h2>
@@ -1170,17 +1206,25 @@ The scenario is chosen with the <code class="docutils literal notranslate"><span
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">csp_SunShot2030.csv</span></code>: CSP costs from the SunShot2030 cost scenario</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">dollaryear.csv</span></code>: Dollar year mapping for each plant cost scenario</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">dr_shed_*_demo_data_January_2025.csv</span></code>: Shed demand response cost trajectories by technology, region, and year; selected by <code class="docutils literal notranslate"><span class="pre">dr_shedscen</span></code> and used only when <code class="docutils literal notranslate"><span class="pre">GSw_DRShed</span></code> is on</p>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shed_*_demo_data_January_2025.csv</span></code>: Shed demand response cost trajectories by technology, region, and year; selected by <code class="docutils literal notranslate"><span class="pre">dr_shedscen</span></code> and used only when <code class="docutils literal notranslate"><span class="pre">GSw_DRShed</span></code> is on. Demonstration data are only populated for 11 states as described <a class="reference external" href="https://zenodo.org/records/18761062">here</a></p>
 <ul>
 <li><p><code class="docutils literal notranslate"><span class="pre">dr_shed_capcost_scalars_demo_data_January_2025.csv</span></code>: Capital cost scalar [unitless] applied over time</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">dr_shed_fom_demo_data_January_2025.csv</span></code>: Fixed O&amp;M cost [$/MW-yr]</p></li>
 <li><p><code class="docutils literal notranslate"><span class="pre">dr_shed_vom_demo_data_January_2025.csv</span></code>: Variable O&amp;M cost [$/MWh]</p></li>
 </ul>
 </li>
-<li><p><code class="docutils literal notranslate"><span class="pre">evmc_*_Baseline.csv</span></code>: Electric vehicle managed charging (EVMC) cost and performance by year; selected by <code class="docutils literal notranslate"><span class="pre">evmcscen</span></code></p>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shape_*_ex_dr1.csv</span></code>: Shape demand response cost trajectories by technology, region, and year; selected by <code class="docutils literal notranslate"><span class="pre">dr_shapescen</span></code> and used only when <code class="docutils literal notranslate"><span class="pre">GSw_DRShape</span></code> is on. The cost data are placeholders and populated such that demand response shape is a zero cost resource.</p>
 <ul>
-<li><p><code class="docutils literal notranslate"><span class="pre">evmc_shape_Baseline.csv</span></code>: EVMC resources that shift charging load in response to prices</p></li>
-<li><p><code class="docutils literal notranslate"><span class="pre">evmc_storage_Baseline.csv</span></code>: EVMC resources under direct load control, modeled like storage</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shape_cost_scalars_ex_dr1.csv</span></code>: Capital cost scalar [unitless] applied over time</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shape_fom_ex_dr1.csv</span></code>: Fixed O&amp;M cost [$/MW-yr]</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shape_vom_ex_dr1.csv</span></code>: Variable O&amp;M cost [$/MWh]</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shift_*_ex_dr1.csv</span></code>: Shift demand response cost trajectories by technology, region, and year; selected by <code class="docutils literal notranslate"><span class="pre">dr_shiftscen</span></code> and used only when <code class="docutils literal notranslate"><span class="pre">GSw_DRShift</span></code> is on. The cost data are placeholders and populated such that demand response shift is a zero cost resource.</p>
+<ul>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shift_cost_scalars_ex_dr1.csv</span></code>: Capital cost scalar [unitless] applied over time</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shift_fom_ex_dr1.csv</span></code>: Fixed O&amp;M cost [$/MW-yr]</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shift_vom_ex_dr1.csv</span></code>: Variable O&amp;M cost [$/MWh]</p></li>
 </ul>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">fuelcell_ATB_2024_*.csv</span></code>: Fuel cell cost and performance from the 2024 ATB; selected by <code class="docutils literal notranslate"><span class="pre">plantchar_fuelcell</span></code></p>
@@ -1653,7 +1697,7 @@ So if the set <code class="docutils literal notranslate"><span class="pre">food<
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">storage_duration.csv</span></code>: Storage duration [hours] by technology</p>
 <ul>
-<li><p>Covers the PSH, CSP, and EVMC storage technologies</p></li>
+<li><p>Covers the PSH, and CSP, storage technologies</p></li>
 </ul>
 </li>
 </ul>
@@ -1696,6 +1740,30 @@ So if the set <code class="docutils literal notranslate"><span class="pre">food<
 <li><p><code class="docutils literal notranslate"><span class="pre">dr_shed_cost_demo_data_January_2025.csv</span></code>: Cost [$/MW] of shed demand response supply by technology and state</p>
 <ul>
 <li><p>Selected by the <code class="docutils literal notranslate"><span class="pre">dr_shedscen</span></code> switch; deflated to 2004$ during input processing using the <code class="docutils literal notranslate"><span class="pre">dr_shed</span></code> dollar year in <code class="docutils literal notranslate"><span class="pre">dollaryear.csv</span></code></p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shift_cap_ex_dr1.csv</span></code>: Available shift demand response capacity [MW] by technology and state</p>
+<ul>
+<li><p>Selected by the <code class="docutils literal notranslate"><span class="pre">dr_shiftscen</span></code> switch</p></li>
+<li><p>Populated with demonstration data based on the top 5% of peak load in each transmission planning region as described in the <a class="reference external" href="https://zenodo.org/records/20821467">zenodo record</a></p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shift_cost_ex_dr1.csv</span></code>: Cost [$/MW] of shift demand response supply by technology and state</p>
+<ul>
+<li><p>Selected by the <code class="docutils literal notranslate"><span class="pre">dr_shiftscen</span></code> switch; deflated to 2004$ during input processing using the <code class="docutils literal notranslate"><span class="pre">dr_shift</span></code> dollar year in <code class="docutils literal notranslate"><span class="pre">dollaryear.csv</span></code></p></li>
+<li><p>Populated with placeholder data such that demand response shift is a zero cost resource</p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shape_cap_ex_dr1.csv</span></code>: Available shape demand response capacity [MW] by technology and state</p>
+<ul>
+<li><p>Selected by the <code class="docutils literal notranslate"><span class="pre">dr_shapescen</span></code> switch</p></li>
+<li><p>Populated with demonstration data based on the top 5% of peak load in each transmission planning region as described in the <a class="reference external" href="https://zenodo.org/records/20821467">zenodo record</a></p></li>
+</ul>
+</li>
+<li><p><code class="docutils literal notranslate"><span class="pre">dr_shape_cost_ex_dr1.csv</span></code>: Cost [$/MW] of shape demand response supply by technology and state</p>
+<ul>
+<li><p>Selected by the <code class="docutils literal notranslate"><span class="pre">dr_shapescen</span></code> switch; deflated to 2004$ during input processing using the <code class="docutils literal notranslate"><span class="pre">dr_shape</span></code> dollar year in <code class="docutils literal notranslate"><span class="pre">dollaryear.csv</span></code></p></li>
+<li><p>Populated with placeholder data such that demand response shape is a zero cost resource</p></li>
 </ul>
 </li>
 <li><p><code class="docutils literal notranslate"><span class="pre">hyd_add_upg_cap.csv</span></code>: Cumulative increase in available hydropower upgrade capacity [MW] relative to the base year, by region, technology, resource bin, and year</p></li>
@@ -2160,7 +2228,7 @@ Turned on for some zone sets with single-county zones that have no high-voltage 
 
   <div role="contentinfo">
     <p>&#169; Copyright 2024, NREL.
-      <span class="lastupdated">Last updated on December 11, 2026.
+      <span class="lastupdated">Last updated on December 14, 2026.
       </span></p>
   </div>
 
