@@ -234,11 +234,10 @@ set
   csp4(i)              "csp-tes generation technologies 4",
   dac(i)               "direct air capture technologies",
   distpv(i)            "distpv (i.e., rooftop PV) generation technologies",
-  demand_flex(i)       "demand flexibility technologies (includes DR and EVMC)",
-  dr_shed(i)           "DR shed technologies"
-  evmc(i)              "ev flexibility technologies",
-  evmc_storage(i)      "ev flexibility as direct load control",
-  evmc_shape(i)        "ev flexibility as adoptable change to load from response to pricing",
+  demand_flex(i)       "demand flexibility technologies (includes DR)",
+  dr_shed(i)           "DR shed technologies",
+  dr_shape(i)          "DR shape technologies",
+  dr_shift(i)          "DR shift technologies",
   fossil(i)            "fossil technologies"
   ng_fuel_cell(i)      "natural gas fuel cell technologies",
   gas_cc_ccs(i)        "techs that are gas combined cycle and have CCS",
@@ -437,10 +436,6 @@ if(Sw_DAC_Gas = 0,
   ban("dac_gas") = yes ;
 );
 
-if(Sw_EVMC = 0,
-  ban(i)$i_subsets(i,'evmc') = yes ;
-) ;
-
 if(Sw_GasCT_Aero = 0,
   ban('Gas-CT_aero') = yes ;
 ) ;
@@ -523,6 +518,14 @@ if(Sw_OnsWind6to10 = 0,
 
 if(Sw_DRShed = 0,
   ban(i)$i_subsets(i,'DR_SHED') = yes ; 
+) ;
+
+if(Sw_DRShape = 0,
+  ban(i)$i_subsets(i,'DR_SHAPE') = yes ; 
+) ;
+
+if(Sw_DRShift = 0,
+  ban(i)$i_subsets(i,'DR_SHIFT') = yes ; 
 ) ;
 
 * always allow PSH to use fresh surface water (fsa, fsu)
@@ -701,10 +704,9 @@ csp4(i)$(not ban(i))                = yes$i_subsets(i,'csp4') ;
 dac(i)$(not ban(i))                 = yes$i_subsets(i,'dac') ;
 distpv(i)$(not ban(i))              = yes$i_subsets(i,'distpv') ;
 dr_shed(i)$(not ban(i))             = yes$i_subsets(i,'dr_shed') ;
+dr_shape(i)$(not ban(i))             = yes$i_subsets(i,'dr_shape') ;
+dr_shift(i)$(not ban(i))            = yes$i_subsets(i,'dr_shift') ;
 demand_flex(i)$(not ban(i))         = yes$i_subsets(i,'demand_flex') ;
-evmc(i)$(not ban(i))                = yes$i_subsets(i,'evmc') ;
-evmc_storage(i)$(not ban(i))        = yes$i_subsets(i,'evmc_storage') ;
-evmc_shape(i)$(not ban(i))          = yes$i_subsets(i,'evmc_shape') ;
 fossil(i)$(not ban(i))              = yes$i_subsets(i,'fossil') ;
 ng_fuel_cell(i)$(not ban(i))        = yes$i_subsets(i,'ng_fuel_cell') ;
 gas_cc_ccs(i)$(not ban(i))          = yes$i_subsets(i,'gas_cc_ccs') ;
@@ -775,6 +777,8 @@ tg_i('geothermal',i)$geo(i) = yes ;
 tg_i('biomass',i)$bio(i) = yes ;
 tg_i('pumped-hydro',i)$psh(i) = yes ;
 tg_i('dr_shed',i)$dr_shed(i) = yes ;
+tg_i('dr_shape',i)$dr_shape(i) = yes ;
+tg_i('dr_shift',i)$dr_shift(i) = yes ;
 
 *add non-numeraire CSPs in index i of already defined set tg_i(tg,i)
 tg_i("csp",i)$[(csp1(i) or csp2(i) or csp3(i) or csp4(i))$Sw_WaterMain] = yes ;
@@ -830,7 +834,7 @@ set dispatchtech(i)                 "technologies that are dispatchable",
 noret_upgrade_tech(i)$hyd_add_pump(i) = yes ;
 noret_upgrade_tech(i)$[(coal_ccs(i) or gas_cc_ccs(i))$upgrade(i)$Sw_CCS_NoRetire] = yes ;
 dispatchtech(i)$[not(vre(i) or hydro_nd(i) or ban(i))] = yes ;
-sccapcosttech(i)$[hydro(i) or psh(i) or dr_shed(i)] = yes ;
+sccapcosttech(i)$[hydro(i) or psh(i) or demand_flex(i) ] = yes ;
 
 *initialize sets to "no"
 retiretech(i,v,r,t) = no ;
@@ -2161,6 +2165,9 @@ valgen(i,v,r,t)$valcap(i,v,r,t) = yes ;
 * consuming technologies are not allowed to generate
 valgen(i,v,r,t)$consume(i) = no ;
 
+* load modification technologies not allowed to generate
+valgen(i,v,r,t)$dr_shape(i) = no ;
+
 * Remove technologies that are required to retire
 valgen(i,v,r,t)$forced_retire(i,r,t) = no ;
 
@@ -2387,14 +2394,14 @@ hydro_capcredit_delta(i,t)$hydro_d(i) =
 *         --- RPS data ---
 *====================================
 
-set RPSCat_i(RPSCat,i,st)     "mapping between rps category and technologies for each state",
-    RecMap(i,RPSCat,st,ast,t) "Mapping set for technologies to RPS categories and indicates if credits can be sent from st to ast",
-    RecStates(RPSCat,st,t)    "states that can generate RECS for their own or other states' requirements",
-    RecTrade(RPSCat,st,ast,t) "mapping set between states that can trade RECs with each other (from st to ast)",
-    RecTech(RPSCat,i,st,t)    "set to indicate which technologies and classes can contribute to a state's RPSCat",
-    r_st_rps(r,st)            "mapping of eligible regions to each state for RPS/CES purposes" ;
+set RPSCat_i(RPSCat,i,st)           "mapping between rps category and technologies for each state",
+    RecMap(i,RPSCat,st,ast,htype,t) "Mapping set for technologies to RPS categories and indicates if credits can be sent from st to ast",
+    RecStates(RPSCat,st,t)          "states that can generate RECS for their own or other states' requirements",
+    RecTrade(RPSCat,st,ast,t)       "mapping set between states that can trade RECs with each other (from st to ast)",
+    RecTech(RPSCat,i,st,t)          "set to indicate which technologies and classes can contribute to a state's RPSCat",
+    r_st_rps(r,st)                  "mapping of eligible regions to each state for RPS/CES purposes" ;
 
-Parameter RecPerc(RPSCat,st,t)     "--fraction-- fraction of total generation for each state that must be met by RECs for each category"
+Parameter RecPerc(RPSCat,st,htype,t) "--fraction-- fraction of total generation for each state that must be met by RECs for each category"
           RPSTechMult(RPSCat,i,st) "--fraction-- fraction of generation from each technology that counts towards the requirement for each category"
 ;
 
@@ -2458,14 +2465,22 @@ $onlisting
 ;
 $offempty
 
-RecPerc(RPSCat,st,t) = sum{allt$att(allt,t), rps_fraction(allt,st,RPSCat) } ;
-RecPerc(RPSCat,st,t)$[(Sw_StateRPS_Carveouts = 0)$(sameas(RPSCat, "RPS_solar") or sameas(RPSCat, "RPS_Wind"))] = 0;
-RecPerc("CES",st,t) = ces_fraction(t,st) ;
+RecPerc(RPSCat,st,htype,t) = sum{allt$att(allt,t), rps_fraction(allt,st,RPSCat) } ;
+RecPerc(RPSCat,st,htype,t)$[(Sw_StateRPS_Carveouts = 0)$(sameas(RPSCat, "RPS_solar") or sameas(RPSCat, "RPS_Wind"))] = 0;
+RecPerc("CES",st,htype,t) = ces_fraction(t,st) ;
 
 * RE generation creates both CES and RPS credits, which can cause double-counting
 * if a state has an RPS but not a CES. By setting each state's CES as the maximum
 * of its RPS or CES, we prevent the double-counting.
-RecPerc("CES",st,t) = max(RecPerc("CES",st,t), RecPerc("RPS_all",st,t)) ;
+RecPerc("CES",st,htype,t) = max(RecPerc("CES",st,htype,t), RecPerc("RPS_all",st,htype,t)) ;
+
+* The stress-period requirement is populated above with the same target as the
+* representative-period requirement; zero it out unless explicitly enabled.
+RecPerc(RPSCat,st,"stress",t)$[not Sw_StateRPS_Stress] = 0 ;
+* Voluntary REC purchases and wind and solar carve-outs are never applied in stress
+* periods regardless of switch setting
+RecPerc(RPSCat,"voluntary","stress",t) = 0 ;
+RecPerc(RPSCat,st,"stress",t)$[sameas(RPSCat,"RPS_solar") or sameas(RPSCat,"RPS_wind")] = 0 ;
 
 *Some links (value in RECtable = 2) restricted to bundled trading, while
 *some (value in RECtable = 1) allowed to also trade unbundled RECs.
@@ -2488,7 +2503,7 @@ $offdelim
 $onlisting
 ;
 
-RecStates(RPSCat,st,t)$[RecPerc(RPSCat,st,t) or sum{ast, rectable(ast,st) }] = yes ;
+RecStates(RPSCat,st,t)$[sum{htype, RecPerc(RPSCat,st,htype,t) } or sum{ast, rectable(ast,st) }] = yes ;
 
 *If both states have an RPS for the RPSCat and if they're allowed to trade, they can trade
 RecTrade(RPSCat,st,ast,t)$((rectable(ast,st)=1)$RecStates(RPSCat,ast,t)) = yes ;
@@ -2559,9 +2574,9 @@ $offempty
 
 *CCS technologies have a variety of capture rates, so we assign them below after reading in capture rates
 
-RecMap(i,RPSCat,st,ast,t)$[
+RecMap(i,RPSCat,st,ast,htype,t)$[
 *if the receiving state has a requirement for RPSCat
-      RecPerc(RPSCat,ast,t)
+      RecPerc(RPSCat,ast,htype,t)
 *if both states can use that technology
       $RecTech(RPSCat,i,st,t)
       $RecTech(RPSCat,i,ast,t)
@@ -2569,9 +2584,9 @@ RecMap(i,RPSCat,st,ast,t)$[
       $RecTrade(RPSCat,st,ast,t)
                ] = yes ;
 
-RecMap(i,"RPS_bundled",st,ast,t)$(
+RecMap(i,"RPS_bundled",st,ast,htype,t)$(
 *if the receiving state has a requirement for RPSCat
-      RecPerc("RPS_all",ast,t)
+      RecPerc("RPS_all",ast,htype,t)
 *if both states can use that technology
       $RecTech("RPS_bundled",i,st,t)
       $RecTech("RPS_bundled",i,ast,t)
@@ -2580,9 +2595,9 @@ RecMap(i,"RPS_bundled",st,ast,t)$(
                ) = yes ;
 
 
-RecMap(i,"CES_bundled",st,ast,t)$(
+RecMap(i,"CES_bundled",st,ast,htype,t)$(
 *if the receiving state has a requirement for RPSCat
-      RecPerc("CES",ast,t)
+      RecPerc("CES",ast,htype,t)
 *if both states can use that technology
       $RecTech("CES_bundled",i,st,t)
       $RecTech("CES_bundled",i,ast,t)
@@ -2591,43 +2606,43 @@ RecMap(i,"CES_bundled",st,ast,t)$(
                ) = yes ;
 
 *states can "import" their own RECs (except for "voluntary")
-RecMap(i,RPSCat,st,ast,t)$[
+RecMap(i,RPSCat,st,ast,htype,t)$[
     sameas(st,ast)
     $RecTech(RPSCat,i,st,t)
-    $RecPerc(RPSCat,st,t)
+    $RecPerc(RPSCat,st,htype,t)
     $(not sameas(st,"voluntary"))
       ] = yes ;
 
 *states that allow hydro to fulfill their RPS requirements can trade hydro recs
-RecMap(i,RPSCat,st,ast,t)$[
+RecMap(i,RPSCat,st,ast,htype,t)$[
       hydro(i)
       $RPSTechMult(RPSCat,i,st)
       $RPSTechMult(RPSCat,i,ast)
-      $RecMap("hydro",RPSCat,st,ast,t)
+      $RecMap("hydro",RPSCat,st,ast,htype,t)
       $valcap_i(i)
       ] = yes ;
 
 *Do not allow banned imports
-RecMap(i,RPSCat,st,ast,t)$[
+RecMap(i,RPSCat,st,ast,htype,t)$[
       (sameas(RPSCat,"RPS_All") or sameas(RPSCat,"RPS_bundled"))
       $(not sameas(st,ast))
       $techs_banned_imports_rps(i,ast)
       ] = no ;
 
 *Only allow voluntary market to use renewable energy when consuming CES credits
-RecMap(i,RPSCat,st,"voluntary",t)$[
+RecMap(i,RPSCat,st,"voluntary",htype,t)$[
       (not re(i))
       $(sameas(RPSCat,"CES") or sameas(RPSCat,"CES_bundled"))
       ] = no ;
 
 *Do not allow voluntary market to use canadian imports
-RecMap(i,RPSCat,st,"voluntary",t)$[
+RecMap(i,RPSCat,st,"voluntary",htype,t)$[
       (canada(i))
       ] = no ;
 
 if(Sw_WaterMain=1,
-  RecMap(i,RPSCat,st,ast,t)$[i_water_cooling(i)$(not RecMap(i,RPSCat,st,ast,t))]
-     = sum{ii$ctt_i_ii(i,ii), RecMap(ii,RPSCat,st,ast,t) } ;
+  RecMap(i,RPSCat,st,ast,htype,t)$[i_water_cooling(i)$(not RecMap(i,RPSCat,st,ast,htype,t))]
+     = sum{ii$ctt_i_ii(i,ii), RecMap(ii,RPSCat,st,ast,htype,t) } ;
 ) ;
 
 $onempty
@@ -3418,52 +3433,6 @@ $onlisting
 ;
 
 * Written by plantcostprep.py
-$onempty
-table dr_shed_capmult(i,r,allt) "--unitless-- dr_shed capital cost multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%dr_shed_capcostmult.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-$onempty
-table dr_shed_capacity_scalar(i,r,allt) "--unitless-- dr_shed capacity multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%dr_shed_capacity_scalar.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-
-*Written in copy_files.py
-$onempty
-table vom_dr_shed(i,r,allt) "--$/MWh-- dr_shed vom costs over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%plantchar_dr_shed_vom.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-
-*Written in copy_files.py
-$onempty
-table fom_dr_shed(i,r,allt) "--$/MW-yr-- dr_shed fom costs over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%plantchar_dr_shed_fom.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-
-* Written by plantcostprep.py
 table ofswind_rsc_mult(allt,i) "--unitless-- multiplier by year for supply curve cost"
 $offlisting
 $ondelim
@@ -3471,8 +3440,6 @@ $include inputs_case%ds%ofswind_rsc_mult.csv
 $offdelim
 $onlisting
 ;
-
-
 
 hydrocapmult(t,i)$[i_water_cooling(i)$Sw_WaterMain] =
   sum{ii$ctt_i_ii(i,ii), hydrocapmult(t,ii) } ;
@@ -3506,6 +3473,11 @@ cost_vom(i,v,r,t)$[valcap(i,v,r,t)$hydro(i)] = vom_hyd ;
 * Add VOM cost for dr shed resource to cost_vom
 cost_vom(i,v,r,t)$[valcap(i,v,r,t)$dr_shed(i)] = vom_dr_shed(i,r,t) ;
 
+* Add VOM cost for dr shape resource to cost_vom
+cost_vom(i,v,r,t)$[valcap(i,v,r,t)$dr_shape(i)] = vom_dr_shape(i,r,t) ;
+
+* Add VOM cost for dr shift resource to cost_vom
+cost_vom(i,v,r,t)$[valcap(i,v,r,t)$dr_shift(i)] = vom_dr_shift(i,r,t) ;
 
 * Assign hybrid PV+battery to have the same value as UPV
 parameter cost_vom_pvb_p(i,v,r,t) "--2004$/MWh-- variable OM for the PV portion of hybrid PV+battery " ;
@@ -3615,6 +3587,12 @@ cost_fom(i,v,r,t)$[valcap(i,v,r,t)$hydro(i)$hyd_fom(i,r)] = hyd_fom(i,r) ;
 
 * Add FOM cost for dr shed resource to cost_fom
 cost_fom(i,v,r,t)$[valcap(i,v,r,t)$dr_shed(i)] = fom_dr_shed(i,r,t) ;
+
+* Add FOM cost for dr shape resource to cost_fom
+cost_fom(i,v,r,t)$[valcap(i,v,r,t)$dr_shape(i)] = fom_dr_shape(i,r,t) ;
+
+* Add FOM cost for dr shift resource to cost_fom
+cost_fom(i,v,r,t)$[valcap(i,v,r,t)$dr_shift(i)] = fom_dr_shift(i,r,t) ;
 
 cost_fom(i,initv,r,t)$[(not Sw_BinOM)$valcap(i,initv,r,t)] = sum{tt$tfirst(tt), cost_fom(i,initv,r,tt) } ;
 
@@ -4604,7 +4582,6 @@ parameter storage_eff(i,t) "--fraction-- round-trip efficiency of storage techno
 storage_eff(i,t)$storage(i) = 1 ;
 storage_eff(i,t)$psh(i) = storage_eff_psh ;
 storage_eff(i,t)$[storage(i)$plant_char0(i,t,'rte')] = plant_char0(i,t,'rte') ;
-storage_eff(i,t)$[evmc_storage(i)$plant_char0(i,t,'rte')] = plant_char0(i,t,'rte') ;
 storage_eff(i,t)$pvb(i) = storage_eff("battery_li",t) ;
 
 parameter storage_eff_pvb_p(i,t) "--fraction-- efficiency of hybrid PV+battery when charging from the coupled PV"
@@ -5095,7 +5072,8 @@ parameter rsc_reduct_frac(i,r)   "--unitless-- fraction of renewable resource th
           rsc_capacity_scalar(i,r,t)    "--unitless-- resource scalar for any technology that has a change in the supply curve capacity over time"
 ;
 
-set rsc_capacity_scalar_i(i) "technologies that have a capacity resource scalar" ;
+set rsc_capacity_scalar_i(i) "technologies that have a capacity resource scalar" 
+;
 
 rsc_reduct_frac(i,r) = 0 ;
 prescrip_rsc_frac(i,r) = 0 ;
@@ -5215,7 +5193,7 @@ geo_bin1_add(i,r)$[geo_hydro(i)$(geo_bin1_add(i,r) < 0)] = 0 ;
 m_rsc_dat(r,i,"bin1","cap")$[geo_hydro(i)$geo_bin1_add(i,r)] =
     m_rsc_dat(r,i,"bin1","cap") + geo_bin1_add(i,r) ;
 
-rsc_capacity_scalar(i,r,t) =  ceil(1000 *geo_discovery(i,r,t) + dr_shed_capacity_scalar(i,r,t) ) / 1000 ;
+rsc_capacity_scalar(i,r,t) =  ceil(1000 *geo_discovery(i,r,t) + 1000*dr_shed_capacity_scalar(i,r,t) + 1000*dr_shape_capacity_scalar(i,r,t) + 1000*dr_shift_capacity_scalar(i,r,t)) / 1000 ;
 rsc_capacity_scalar_i(i)$[sum{(r,t), rsc_capacity_scalar(i,r,t) }] = yes ;
 
 * * Apply spur-line cost multiplier for relevant technologies
@@ -5403,6 +5381,7 @@ Set
     h_preh(allh, allh)                     "mapping set between one timeslice and all other timeslices earlier in that period"
     h_rep(allh)                            "representative timeslices"
     h_stress(allh)                         "stress timeslices"
+    h_htype(allh,htype)                    "mapping of representative/stress timeslices to htype"
     h_t(allh,allt)                         "representative and stress timeslices by model year"
     h_stress_t(allh,t)                     "stress timeslices by model year"
 * "Seasons" (both seasons and representative days/weks)
@@ -5449,6 +5428,8 @@ Parameter
 * Hour/period weighting
     hours(allh)                            "--hours-- number of hours in each time block"
     hours_t(allh,t)                        "--hours-- number of hours in each time block by model year"
+    rps_hours(allh,st,htype)               "--hours-- number of hours for weighting state RPS/CES requirements"
+    rps_hours_t(allh,st,htype,t)           "--hours-- number of hours for weighting state RPS/CES requirements by model year"
     numdays(allszn)                        "--days-- number of days for each season"
     numpartitions(allszn)                  "--days-- number of partitions for each season in timeseries"
     hours_daily(allh)                      "--hours-- number of hours represented by time-slice 'h' during one day"
@@ -5492,14 +5473,11 @@ Parameter
     load_exog_flex(flex_type,r,allh,t)     "the amount of exogenous load that is flexible"
     load_exog_static(r,allh,t)             "the amount of exogenous load that is static"
     dr_shed_out(i,r,allh)                  "--fraction-- dr shed capacity availability"
-* EVMC storage
-    evmc_storage_discharge_frac(i,r,allh,allt) "--fraction-- fraction of adopted EV storage discharge capacity that can be discharged (deferred charging) in each timeslice h"
-    evmc_storage_charge_frac(i,r,allh,allt)    "--fraction-- fraction of adopted EV storage discharge capacity that can be charged (add back deferred charging) in each timeslice h"
-    evmc_storage_energy_hours(i,r,allh,allt)    "--hours-- Allowable EV storage SOC (quantity deferred EV charge) [MWh] divided by nameplate EVMC discharge capacity [MW]"
-* EVMC load
-    evmc_baseline_load(r,allh,allt)        "--MW-- baseline electricity load from EV charging by timeslice h and year t"
-    evmc_shape_load(i,r,allh)              "--fraction-- fraction of adopted price-responsive (shaped) EV load added by timeslice"
-    evmc_shape_gen(i,r,allh)               "--fraction-- fraction of adopted price-responsive (shaped) EV load subtracted by timeslice"
+    dr_shape_load(i,r,allh,allt)                "--fraction-- fraction of adopted price-responsive DR shape load added by timeslice"
+    dr_shape_gen(i,r,allh,allt)                 "--fraction-- fraction of adopted price-responsive DR shape load subtracted by timeslice"
+    dr_shift_discharge_frac(i,r,allh,allt) "--fraction-- fraction of adopted DR shift capacity that can be discharged (deferred charging) in each timeslice h"
+    dr_shift_charge_frac(i,r,allh,allt)    "--fraction-- fraction of adopted DR shift capacity that can be charged (add back deferred charging) in each timeslice h"
+    dr_shift_energy_hours(i,r,allh,allt)   "--hours-- Allowable DR shift device storage SOC (quantity deferred charge) [MWh] divided by nameplate discharge capacity [MW]"
 * Flexible Canadian imports/exports [Sw_Canada=1]
     can_imports_szn(r,allszn,t)            "--MWh-- [Sw_Canada=1] seasonal imports from Canada by year"
     can_imports_szn_frac(allszn)           "--fraction-- [Sw_Canada=1] fraction of annual imports that occur in each season"

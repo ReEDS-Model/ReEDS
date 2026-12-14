@@ -146,9 +146,13 @@ For EER’s load profiles, “weather” includes everything considered by NLR's
 
 Demand response is turned off by default. To enable it the following switches are needed:
 
-- `GSw_DRShed`: turns on/off the demand response resource
+- `GSw_DRShed`: turns on/off the demand response shed resource
 - `GSw_MaxDailyCF` : turns on/off daily maximum capacity factor constraint
-- `dr_shedscen`: scenario to define which scalars will be used for the supply curve cost and capacity
+- `dr_shedscen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profile
+- `GSw_DRShape`: turns on/off the demand response shape resource
+- `dr_shapescen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles
+- `GSw_DRShift`: turns on/off the demand response shift resource
+- `dr_shiftscen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles
 
 ## Hydrogen inputs
 
@@ -458,6 +462,17 @@ However, for zones with relatively low load and low interzonal transmission capa
 using larger unit sizes (particularly unit sizes greater than the reserve margin) can increase the level of unserved energy;
 if a single unit is larger than the planning reserve margin, unserved energy is likely whenever that unit experiences on outage.
 This approach should therefore be used with caution.
+
+
+## State RPS/CES stress-period requirement
+
+By default, state RPS/CES compliance (`GSw_StateRPS`) is calculated over representative periods only. `GSw_StateRPS_Stress` adds a parallel requirement over stress periods, reusing the same compliance target. Settings `1` and `2` require `GSw_StateRPS=1`, and `GSw_PRM_CapCredit=0` since stress periods are modeled only with the stress-period PRM formulation:
+
+- `0` (default): off.
+- `1`: weight all modeled stress hours equally.
+- `2`: weight only each state's own peak-load stress period(s) — the seeded peak-load period(s) that the state's regions belong to (a state spanning multiple `GSw_PRM_StressSeedLoadLevel` groups gets the union of all of them). Also requires `GSw_PRM_StressSeedLoadLevel` to be enabled and is not supported with user-defined stress periods (`GSw_PRM_StressModel=user...`).
+
+The voluntary REC market and the wind and solar carve-outs (`GSw_StateRPS_Carveouts`) are enforced over representative periods only; they have no stress-period requirement under either setting.
 
 
 ## Monte Carlo Sampling (MCS)
