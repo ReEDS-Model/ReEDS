@@ -62,8 +62,14 @@ A range of values for global warming potentials (GWP) of CH<sub>4</sub> and N<su
 - `methane_leakage_rate.csv`: Fractional leakage of methane from upstream natural gas production by year, for a range of named scenarios
   - The column used is selected by the `GSw_MethaneLeakageScen` switch, which also accepts a fixed float rate
 
-- `state_cap.csv`: State-level CO<sub>2</sub> cap [metric tons CO<sub>2</sub>] by state and year
+- `state_cap_{GSw_StateCapScen}.csv`: State-level CO<sub>2</sub> cap [metric tons CO<sub>2</sub>] by state and year
   - Active when `GSw_StateCap` is on
+  - Selected by the `GSw_StateCapScen` (default: `default`)
+
+> [!IMPORTANT]
+> By default, the state emissions cap is calculated as the sum of emissions from in-state 
+> generation and out-of-state imports (using an emissions intensity from the previous solve
+> year).
 
 ### Clean Air Act, Section 111
 
