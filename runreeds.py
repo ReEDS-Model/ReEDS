@@ -290,6 +290,45 @@ def check_compatibility(sw):
             f"GSw_Region={sw['GSw_Region']}, GSw_GasCurve={sw['GSw_GasCurve']}"
         )
 
+    if (
+        int(sw['GSw_DIM']) or int(sw['GSw_TradeLimit']) or int(sw['GSw_TradeLimitState'])
+    ) and (sw['timetype'] != 'seq'):
+        raise ValueError(
+            'GSw_DIM, GSw_TradeLimit and GSw_TradeLimitState require timetype=seq\n'
+            f"timetype={sw['timetype']}, GSw_DIM={sw['GSw_DIM']}, "
+            f"GSw_TradeLimit={sw['GSw_TradeLimit']}, "
+            f"GSw_TradeLimitState={sw['GSw_TradeLimitState']}"
+        )
+
+    if int(sw['GSw_TradeLimitState']):
+        trade_hist_st_path = os.path.join(
+            reeds.io.reeds_path, 'inputs', 'transmission', 'trade_hist_st.csv')
+        if not os.path.isfile(trade_hist_st_path):
+            raise FileNotFoundError(
+                f'GSw_TradeLimitState=1 but {trade_hist_st_path} does not exist')
+
+    if int(sw['GSw_TradeLimit']):
+        trade_hist_path = os.path.join(
+            reeds.io.reeds_path, 'inputs', 'transmission', f"trade_hist_{sw['GSw_TradeLimitLevel']}.csv")
+        if not os.path.isfile(trade_hist_path):
+            raise FileNotFoundError(f'GSw_TradeLimit=1 but {trade_hist_path} does not exist')
+
+    if int(sw['GSw_DIM']):
+        link_path = Path(sw['GSw_DIM_LinkFile'])
+        if (not link_path.is_absolute()) or (not link_path.is_file()):
+            raise ValueError(
+                f"GSw_DIM=1 but GSw_DIM_LinkFile={sw['GSw_DIM_LinkFile']} "
+                'is not an existing absolute path'
+            )
+        reeds.dim.launch.read_link_file(link_path)
+        if float(sw['GSw_MGA_CostDelta']) > 0:
+            raise ValueError(
+                'GSw_DIM=1 is not supported with MGA (GSw_MGA_CostDelta>0) because the '
+                'prices passed to DIM would be marginals of the MGA objective'
+            )
+        if int(sw['GSw_ValStr']):
+            raise ValueError('GSw_DIM=1 is not supported with GSw_ValStr=1')
+
     if (int(sw['MCS_runs']) > 1 and int(sw['GSw_MGA_RV_runs']) > 1):
         raise ValueError(
             'Running Monte Carlo analysis (MCS_runs > 1) and random vector \n'
@@ -628,7 +667,7 @@ def setup_sequential(
         OPATH.writelines(f"python {Path('reeds','core','solve','1_tc_phaseout.py')} {cur_year} {casedir}\n\n")
 
         ### Write the GAMS LP and resource adequacy calls
-        if int(caseSwitches['GSw_PRM_StressIterateMax']):
+        if int(caseSwitches['GSw_PRM_StressIterateMax']) or int(caseSwitches['GSw_DIM']):
             OPATH.writelines(
                 f"python {Path('reeds','core','solve','solve.py')} {casedir} {cur_year}\n"
             )
@@ -1248,6 +1287,7 @@ def write_batch_script(
     #make the reeds_data folder
     os.makedirs(os.path.join(casedir,'handoff','reeds_data'), exist_ok=True)
     os.makedirs(os.path.join(casedir,'handoff','PRAS'), exist_ok=True)
+    os.makedirs(os.path.join(casedir,'handoff','dim'), exist_ok=True)
 
     ###### Replace files according to 'file_replacements' in cases. Ignore quotes in input text.
     # << is used to separate the file that is to be replaced from the file that is used
@@ -1365,7 +1405,7 @@ def write_batch_script(
         if not LINUXORMAC:
             OPATH.writelines("setlocal enabledelayedexpansion\n")
         ### If not iterating, run for iteration 0
-        if not int(caseSwitches['GSw_PRM_StressIterateMax']):
+        if not (int(caseSwitches['GSw_PRM_StressIterateMax']) or int(caseSwitches['GSw_DIM'])):
             OPATH.writelines(
                 f"r={os.path.join('g00files', f'{batch_case}_{max(solveyears)}i0')}\n"
                 if LINUXORMAC else

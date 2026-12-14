@@ -1,0 +1,82 @@
+ba,country,transreg,review,basis
+AEC,USA,SERTP,ok,Alabama cooperative; AL is entirely SERTP
+AECI,USA,MISO,test_later,Mostly Missouri; MO has 4 MISO zones and 2 SPP zones
+AVA,USA,NorthernGrid,ok,Eastern WA and northern ID
+AVRN,USA,NorthernGrid,test_later,Generation-only BA; EIA region Northwest; plant states not verified
+AZPS,USA,WestConnect,ok,Arizona; AZ is entirely WestConnect
+BANC,USA,CAISO,test_later,Northern California; not a CAISO member but CA zones are in the CAISO transreg except one
+BHBA,USA,WestConnect,test_later,Black Hills in western SD and WY; new BA 2026-04; SD and WY are split
+BPAT,USA,NorthernGrid,ok,Pacific Northwest
+CHPD,USA,NorthernGrid,ok,Washington
+CISO,USA,CAISO,ok,California ISO
+CPLE,USA,SERTP,ok,Eastern NC and SC
+CPLW,USA,SERTP,ok,Western NC
+DEAA,USA,WestConnect,ok,Generation-only BA in Arizona
+DOPD,USA,NorthernGrid,ok,Washington
+DUK,USA,SERTP,ok,NC and SC
+EEI,USA,MISO,test_later,Generation-only BA in southern Illinois; retired 2020; IL has 3 MISO zones and 1 PJM zone
+EPE,USA,WestConnect,test_later,El Paso TX and southern NM; TX and NM each have one WestConnect zone
+ERCO,USA,ERCOT,ok,ERCOT
+FMPP,USA,FRCC,ok,Florida peninsula
+FPC,USA,FRCC,ok,Florida peninsula
+FPL,USA,FRCC,test_later,Florida peninsula plus former Gulf Power area in the panhandle; FL has one SERTP zone
+GCPD,USA,NorthernGrid,ok,Washington
+GLHB,USA,MISO,test_later,GridLiance generation-only BA; EIA region Midwest; location not verified
+GRID,USA,NorthernGrid,test_later,Generation-only BA; EIA region Northwest; plant states not verified
+GRIF,USA,WestConnect,ok,Generation-only BA in Arizona
+GRMA,USA,WestConnect,ok,Generation-only BA in Arizona
+GVL,USA,FRCC,ok,Florida peninsula
+GWA,USA,NorthernGrid,test_later,Generation-only wind BA in Montana; MT has 4 NorthernGrid zones and 1 SPP zone
+HGMA,USA,WestConnect,ok,Generation-only BA in Arizona
+HST,USA,FRCC,ok,Florida peninsula
+IID,USA,CAISO,test_later,Southern California; not a CAISO member but CA zones are in the CAISO transreg except one
+IPCO,USA,NorthernGrid,ok,Idaho; ID is entirely NorthernGrid
+ISNE,USA,ISONE,ok,ISO New England
+JEA,USA,FRCC,ok,Florida peninsula
+LDWP,USA,CAISO,test_later,Southern California; not a CAISO member but CA zones are in the CAISO transreg except one
+LGEE,USA,SERTP,test_later,Kentucky; KY has 2 PJM zones and 1 MISO zone and 1 SERTP zone
+MISO,USA,MISO,ok,MISO
+NEVP,USA,NorthernGrid,test_later,Nevada; NV is entirely NorthernGrid in the ReEDS hierarchy
+NSB,USA,FRCC,ok,Florida peninsula; retired 2020
+NWMT,USA,NorthernGrid,ok,Montana
+NYIS,USA,NYISO,ok,New York ISO
+OVEC,USA,PJM,test_later,Ohio Valley; retired 2018 and absorbed into PJM
+PACE,USA,NorthernGrid,test_later,UT and WY and ID; UT and ID are NorthernGrid but WY is split with WestConnect
+PACW,USA,NorthernGrid,ok,OR and WA and northern CA
+PGE,USA,NorthernGrid,ok,Oregon
+PJM,USA,PJM,ok,PJM
+PNM,USA,WestConnect,test_later,New Mexico; NM has one WestConnect zone and one SPP zone
+PSCO,USA,WestConnect,ok,Colorado; CO is entirely WestConnect
+PSEI,USA,NorthernGrid,ok,Washington
+SC,USA,SERTP,ok,South Carolina; SC is entirely SERTP
+SCEG,USA,SERTP,ok,South Carolina; SC is entirely SERTP
+SCL,USA,NorthernGrid,ok,Washington
+SEC,USA,FRCC,ok,Florida peninsula
+SEPA,USA,SERTP,test_later,Generation-only hydro BA in the Southeast; plant states not verified
+SIKE,USA,MISO,test_later,Sikeston in southeast Missouri; new BA 2025-06; MO is split between MISO and SPP
+SOCO,USA,SERTP,ok,GA and AL and MS
+SPA,USA,SPP,test_later,Federal hydro in AR and MO and OK; AR and MO are split between MISO and SPP
+SRP,USA,WestConnect,ok,Arizona
+SWPP,USA,SPP,ok,Southwest Power Pool
+SWPW,USA,WestConnect,test_later,SPP West BA from 2026-04 replacing WACM and WAUW; footprint spans CO and WY and MT
+TAL,USA,FRCC,test_later,Tallahassee in the Florida panhandle; FL has one SERTP zone
+TEC,USA,FRCC,ok,Florida peninsula
+TEPC,USA,WestConnect,ok,Arizona
+TIDC,USA,CAISO,test_later,Central California; not a CAISO member but CA zones are in the CAISO transreg except one
+TPWR,USA,NorthernGrid,ok,Washington
+TVA,USA,SERTP,test_later,TN and parts of KY and MS and AL; TN is entirely SERTP
+WACM,USA,WestConnect,test_later,CO and WY; retired 2026-04; WY is split
+WALC,USA,WestConnect,test_later,AZ and southern NV and CA border; NV is NorthernGrid in ReEDS
+WAUE,USA,SPP,test_later,Upper Great Plains East; retired 2015-10 into SWPP
+WAUW,USA,NorthernGrid,test_later,Western MT; retired 2026-04; MT has one SPP zone
+WWA,USA,NorthernGrid,test_later,Generation-only wind BA in Montana; retired 2025-10
+YAD,USA,SERTP,ok,Generation-only hydro BA in NC
+AESO,CAN,,ok,Foreign
+BCHA,CAN,,ok,Foreign
+HQT,CAN,,ok,Foreign
+IESO,CAN,,ok,Foreign
+MHEB,CAN,,ok,Foreign
+NBSO,CAN,,ok,Foreign
+SPC,CAN,,ok,Foreign
+CEN,MEX,,ok,Foreign
+CFE,MEX,,ok,Foreign

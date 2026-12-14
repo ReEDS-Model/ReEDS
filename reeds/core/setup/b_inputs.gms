@@ -2871,6 +2871,69 @@ routes_transreg(transreg,transregg,r,rr)$[
     $(not sameas(r,rr))
 ] = yes ;
 
+set dimtg "technology groups whose capacity is exchanged with DIM" / set.tg, 'lfill-gas' / ;
+set dimtg_i(dimtg,i) "technologies that belong in DIM technology group dimtg" ;
+dimtg_i(dimtg,i)$sum{tg$[sameas(tg,dimtg)$tg_i(tg,i)], 1 } = yes ;
+dimtg_i('gas',i)$ogs(i) = yes ;
+dimtg_i('lfill-gas',i)$lfill(i) = yes ;
+set dim_fix(dimtg,r,t) "tech group, zone and year whose total capacity is fixed to the DIM result" ;
+set dim_energy_fix(r,t) "zone and year whose total battery energy capacity is fixed to the DIM result" ;
+parameter dim_cap_total(dimtg,r,t) "--MW-- DIM total capacity by tech group and zone" ;
+parameter dim_energy_total(r,t) "--MWh-- DIM total battery energy capacity by zone" ;
+set dim_retire(i,v,r,t) "capacity that can retire only because its total is fixed to the DIM result" ;
+dim_retire(i,v,r,t) = no ;
+set dim_fix_i(i,r,t) "technology, zone and year whose tech group total is fixed to the DIM result" ;
+set dim_fix_r(r,t) "zone and year with any tech group total fixed to the DIM result" ;
+set dim_fix_st(st,t) "state and year in which every model zone is fixed to the DIM result" ;
+dim_fix_i(i,r,t) = no ;
+dim_fix_r(r,t) = no ;
+dim_fix_st(st,t) = no ;
+dim_fix(dimtg,r,t) = no ;
+dim_energy_fix(r,t) = no ;
+dim_cap_total(dimtg,r,t) = 0 ;
+dim_energy_total(r,t) = 0 ;
+
+set routes_tradereg(tradereg,traderegg,r,rr) "AC routes between trade-limit regions" ;
+routes_tradereg(tradereg,traderegg,r,rr)$[
+    sum{t, routes(r,rr,"AC",t) }
+    $r_tradereg(r,tradereg)
+    $r_tradereg(rr,traderegg)
+    $(not sameas(tradereg,traderegg))
+    $(not sameas(r,rr))
+] = yes ;
+
+set trade_limit(tradereg,traderegg,t) "directed region pairs and years with a trade limit" ;
+trade_limit(tradereg,traderegg,t)$[
+    Sw_TradeLimit
+    $trade_pair(tradereg,traderegg)
+    $(trade_t_hist(t) or trade_t_roll(t))
+    $sum{(r,rr), routes_tradereg(tradereg,traderegg,r,rr) }
+] = yes ;
+
+parameter
+    trade_ref(tradereg,traderegg,t)      "--GWh-- reference annual AC trade from tradereg to traderegg"
+    trade_flow_ann(tradereg,traderegg,t) "--GWh-- modeled annual AC trade from tradereg to traderegg over representative hours"
+;
+trade_ref(tradereg,traderegg,t) = 0 ;
+trade_flow_ann(tradereg,traderegg,t) = 0 ;
+trade_ref(tradereg,traderegg,t)$[trade_limit(tradereg,traderegg,t)$trade_t_hist(t)] =
+    trade_hist_ref(tradereg,traderegg,t) ;
+
+set trade_st_limit(st,t) "states and years with a limit on annual net imports" ;
+trade_st_limit(st,t)$[
+    Sw_TradeLimitState
+    $trade_st(st)
+    $(trade_st_t_hist(t) or trade_st_t_roll(t))
+] = yes ;
+
+parameter
+    trade_st_ref(st,t)      "--GWh-- reference annual net imports into the state"
+    trade_st_flow_ann(st,t) "--GWh-- modeled annual net imports into the state over representative hours, after transmission losses"
+;
+trade_st_ref(st,t) = 0 ;
+trade_st_flow_ann(st,t) = 0 ;
+trade_st_ref(st,t)$[trade_st_limit(st,t)$trade_st_t_hist(t)] = trade_st_hist_ref(st,t) ;
+
 parameter routes_itlgrp(itlgrp,itlgrpp,r,rr) "collection of routes between itlgrps" ;
 routes_itlgrp(itlgrp,itlgrpp,r,rr)$[
     sum{(t,trtype), routes(r,rr,trtype,t) }

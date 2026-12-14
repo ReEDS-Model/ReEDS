@@ -93,7 +93,13 @@ def main(casepath, t, overwrite=False):
     """
     ### Get the run settings
     sw = reeds.io.get_switches(casepath)
-    for iteration in range(int(sw.GSw_PRM_StressIterateMax)):
+    dim_active = reeds.dim.link.is_active(sw, t)
+    max_iterations = int(sw.GSw_PRM_StressIterateMax)
+    if int(sw.GSw_DIM):
+        max_iterations = max(max_iterations, 1)
+    if dim_active:
+        max_iterations = int(sw.GSw_PRM_StressIterateMax) + int(sw.GSw_DIM_IterateMax) + 1
+    for iteration in range(max_iterations):
         #%% If not overwriting, skip iterations that have already finished
         if (
             (not overwrite)
@@ -117,18 +123,32 @@ def main(casepath, t, overwrite=False):
             continue
 
         #%% Run ReEDS and RA calculations
-        run_reeds(casepath, t, iteration=iteration)
+        if dim_active:
+            run_reeds(casepath, t, iteration=iteration, onlygams=True)
+            dim_converged = reeds.dim.link.main(casepath, t, iteration)
+            run_reeds(casepath, t, iteration=iteration, onlyra=True)
+        else:
+            run_reeds(casepath, t, iteration=iteration)
 
         #%% Stop here if there's no stress period data for the next iteration
         ### (either because we're not iterating or because the threshold was met)
-        if not os.path.isfile(
+        new_stress_periods = os.path.isfile(
             os.path.join(
                 sw.casedir, 'inputs_case', f'stress{t}i{iteration+1}', 'set_h.csv')
-        ):
+        )
+        if dim_active and (not dim_converged) and (iteration + 1 < max_iterations):
+            if not new_stress_periods:
+                reeds.dim.link.reuse_stress_periods(casepath, t, iteration)
+            print(f'DIM capacity has not converged, so performing iteration {iteration+1}')
+        elif not new_stress_periods:
+            if dim_active and (not dim_converged):
+                print(f'WARNING: DIM capacity did not converge for {t} in {max_iterations} iterations')
             print('No new stress periods to add, so moving to next solve year')
             break
         ### Otherwise continue iterating
         else:
+            if dim_active and (not dim_converged) and (iteration + 1 == max_iterations):
+                print(f'WARNING: DIM capacity did not converge for {t} in {max_iterations} iterations')
             print(f'NEUE threshold was not met, so performing iteration {iteration+1}')
 
     ### Delete old restart files if desired

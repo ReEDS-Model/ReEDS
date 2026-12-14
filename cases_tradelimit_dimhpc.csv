@@ -1,0 +1,14 @@
+,DIMercot,DIMercotQuick,DIMutahWestReal,DIMnyZ90,DIMercotZ90,DIMercotZ90Quick,DIMnyZ90State
+GSw_Region,interconnect/texas,interconnect/texas,interconnect/western,st/MA.RI.CT.NY.NJ.PA.OH.VT,interconnect/texas,interconnect/texas,st/MA.RI.CT.NY.NJ.PA.OH.VT
+endyear,2035,2030,2035,2035,2035,2030,2035
+yearset,2010_2015_2020_2025_2030_2035,2010_2015_2020_2025_2030_2035,2010_2015_2020_2025_2030_2035,2010_2015_2020_2025_2030_2035,2010_2015_2020_2025_2030_2035,2010_2015_2020_2025_2030_2035,2010_2015_2020_2025_2030_2035
+GSw_ZoneSet,z54,z54,z54,z90,z90,z90,z90
+GSw_PRM_StressIterateMax,0,0,0,0,0,0,0
+GSw_TradeLimit,0,0,1,1,0,0,1
+GSw_GasCurve,2,2,2,2,2,2,2
+GSw_HourlyWeatherYears,2012_2013,2012_2013,2012_2013,2012_2013,2012_2013,2012_2013,2012_2013
+GSw_DIM,1,1,1,1,1,1,1
+GSw_DIM_StartYear,2030,2030,2030,2030,2030,2030,2030
+GSw_DIM_LinkFile,C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/dim_link_tx.yaml,C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/dim_link_tx_quick.yaml,C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/dim_link_ut.yaml,C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/dim_link_ny_z90.yaml,C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/dim_link_tx_z90.yaml,C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/dim_link_tx_z90_quick.yaml,C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/dim_link_ny_z90_state.yaml
+GSw_TradeLimitPartialRegions,0,0,1,1,0,0,1
+keep_g00_files,1,1,1,1,1,1,1

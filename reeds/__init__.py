@@ -4,6 +4,7 @@ from . import hpc as hpc
 from . import resource_adequacy as resource_adequacy
 
 from . import checks as checks
+from . import dim as dim
 from . import financials as financials
 from . import inputs as inputs
 from . import io as io

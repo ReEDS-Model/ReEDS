@@ -1,0 +1,11 @@
+,TradeLimitState,TradeLimitBoth
+GSw_Region,st/MA.RI.CT.NY.NJ.PA.OH,st/MA.RI.CT.NY.NJ.PA.OH
+endyear,2030,2030
+yearset,2010_2015_2020_2025_2030,2010_2015_2020_2025_2030
+GSw_ZoneSet,z134,z134
+GSw_PRM_StressIterateMax,0,0
+GSw_TradeLimit,0,1
+GSw_TradeLimitState,1,1
+GSw_GasCurve,2,2
+GSw_HourlyWeatherYears,2012_2013,2012_2013
+GSw_TradeLimitPartialRegions,0,1

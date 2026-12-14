@@ -129,3 +129,15 @@ $else.stateco2
             co2_emit_rate_regional(%GSw_StateCO2ImportLevel%,t) }
     ;
 $endif.stateco2
+
+trade_flow_ann(tradereg,traderegg,t)$[tmodel(t)$sum{(r,rr), routes_tradereg(tradereg,traderegg,r,rr) }] =
+    sum{(r,rr,h)$[routes_tradereg(tradereg,traderegg,r,rr)$routes(r,rr,"AC",t)$h_rep(h)],
+        hours(h) * FLOW.l(r,rr,h,t,"AC") } / 1000 ;
+
+trade_st_flow_ann(st,t)$[tmodel(t)$sum{r, r_st(r,st) }] =
+    (
+        sum{(r,rr,trtype,h)$[r_st(r,st)$(not r_st(rr,st))$routes(rr,r,trtype,t)$h_rep(h)],
+            hours(h) * (1 - tranloss(rr,r,trtype)) * FLOW.l(rr,r,h,t,trtype) }
+        - sum{(r,rr,trtype,h)$[r_st(r,st)$(not r_st(rr,st))$routes(r,rr,trtype,t)$h_rep(h)],
+            hours(h) * FLOW.l(r,rr,h,t,trtype) }
+    ) / 1000 ;

@@ -1,0 +1,7 @@
+,NatOff,NatBoth
+endyear,2035,2035
+yearset,2010_2015_2020_2025_2030_2035,2010_2015_2020_2025_2030_2035
+GSw_ZoneSet,z54,z54
+GSw_PRM_StressIterateMax,0,0
+GSw_TradeLimit,0,1
+GSw_TradeLimitState,0,1

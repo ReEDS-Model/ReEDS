@@ -66,6 +66,10 @@ positive variables
   FLOW(r,rr,allh,t,trtype)         "--MW-- electricity flow on transmission lines in hour h"
   OPRES_FLOW(ortype,r,rr,allh,t)   "--MW-- interregional trade of operating reserves by operating reserve type"
   PRMTRADE(r,rr,trtype,ccseason,t) "--MW-- planning reserve margin capacity traded from r to rr"
+  TRADE_OVER(tradereg,traderegg,t)  "--GWh-- annual AC trade above the upper trade limit"
+  TRADE_UNDER(tradereg,traderegg,t) "--GWh-- annual AC trade below the lower trade limit"
+  TRADE_ST_OVER(st,t)               "--GWh-- annual state net imports above the upper limit"
+  TRADE_ST_UNDER(st,t)              "--GWh-- annual state net imports below the lower limit"
 
 * operating reserve variables
   OPRES(ortype,i,v,r,allh,t)       "--MW-- operating reserves by type"
@@ -154,6 +158,7 @@ EQUATION
  eq_cap_init_retub(i,v,r,t)               "--MW-- Existing capacity that can be retired is less than or equal to exogenously-specified amount"
  eq_cap_new_noret(i,v,r,t)                "--MW-- New power capacity that cannot be retired is equal to sum of all previous years investment"
  eq_cap_energy_new_noret(i,v,r,t)         "--MWh-- New energy capacity that cannot be retired is equal to sum of all previous years investment"
+ eq_cap_energy_dim_retub(i,v,r,t)         "--MWh-- energy capacity that can retire because its zone total is fixed to the DIM result is at most the sum of all previous years investment"
  eq_cap_new_retmo(i,v,r,t)                "--MW-- New capacity that can be retired must be monotonically decreasing unless increased by investment"
  eq_cap_new_retub(i,v,r,t)                "--MW-- New capacity that can be retired is less than or equal to all previous years investment"
  eq_cap_rsc(i,v,r,rscbin,t)               "--MW-- Capacity accounting for techs with exogenous capacity tracked by rscbin"
@@ -295,6 +300,12 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
  eq_CAPTRAN_ITL(itlgrp,itlgrpp,t)            "--MW-- combined flow capacity between ITL groups"
  eq_itlgrp_limit_energy(itlgrp,itlgrpp,allh,t) "--MW-- limit on combined interface energy flows for ITLs"
  eq_itlgrp_limit_prm(itlgrp,itlgrpp,ccseason,t) "--MW-- limit on combined interface PRM flows for ITLs"
+ eq_dim_cap_fix(dimtg,r,t)                         "--MW-- total capacity by tech group and zone equals the DIM result"
+ eq_dim_energy_fix(r,t)                         "--MWh-- total battery energy capacity by zone equals the DIM result"
+ eq_trade_limit_upper(tradereg,traderegg,t)     "--GWh-- upper limit on annual AC trade between trade-limit regions"
+ eq_trade_limit_lower(tradereg,traderegg,t)     "--GWh-- lower limit on annual AC trade between trade-limit regions"
+ eq_trade_st_limit_upper(st,t)                  "--GWh-- upper limit on annual net imports into a state"
+ eq_trade_st_limit_lower(st,t)                  "--GWh-- lower limit on annual net imports into a state"
  eq_firm_transfer_limit(transreg,allh,t)        "--MW-- limit net firm capacity imports into FERC regions when using stress periods"
  eq_firm_transfer_limit_cc(transreg,ccseason,t) "--MW-- limit net firm capacity imports into FERC regions when using capacity credit"
  eq_offshore_no_backflow(r,rr,trtype,allh,t) "--MW-- disallow transmission flows from land to offshore zones"
@@ -646,7 +657,7 @@ eq_cap_init_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
 * ---------------------------------------------------------------------------
 
 eq_cap_init_retmo(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
-                           $retiretech(i,v,r,t)$(not Sw_PCM)]..
+                           $retiretech(i,v,r,t)$(not dim_retire(i,v,r,t))$(not Sw_PCM)]..
 
     sum{tt$[tprev(t,tt)$valcap(i,v,r,tt)],
 
@@ -729,7 +740,8 @@ eq_cap_new_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
 
 * ---------------------------------------------------------------------------
 
-eq_cap_energy_new_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$battery(i)$(not Sw_PCM)]..
+eq_cap_energy_new_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$battery(i)
+                                 $(not dim_retire(i,v,r,t))$(not Sw_PCM)]..
     
     sum{tt$[inv_cond(i,v,r,t,tt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,tt)],
               degrade_new(i,tt,t) * (INV_ENERGY(i,v,r,tt))
@@ -742,6 +754,27 @@ eq_cap_energy_new_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$battery(i)$(not Sw_P
     + m_capacity_exog_energy(i,v,r,t)
 
     =e=
+
+    CAP_ENERGY(i,v,r,t)
+
+;
+
+* ---------------------------------------------------------------------------
+
+eq_cap_energy_dim_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$battery(i)
+                                 $dim_retire(i,v,r,t)$(not Sw_PCM)]..
+
+    sum{tt$[inv_cond(i,v,r,t,tt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,tt)],
+              degrade_new(i,tt,t) * (INV_ENERGY(i,v,r,tt))
+        }
+
+    - sum{(tt,ttt)$[inv_cond(i,v,r,tt,ttt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,ttt)$(tt.val>=ttt.val)$(t.val>=tt.val)],
+               degrade_new(i,ttt,tt) * prescribed_retirements_energy(i,v,r,tt,ttt)
+        }
+
+    + m_capacity_exog_energy(i,v,r,t)
+
+    =g=
 
     CAP_ENERGY(i,v,r,t)
 
@@ -786,7 +819,7 @@ eq_cap_new_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
 * ---------------------------------------------------------------------------
 
 eq_cap_new_retmo(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
-                          $retiretech(i,v,r,t)$(not Sw_PCM)]..
+                          $retiretech(i,v,r,t)$(not dim_retire(i,v,r,t))$(not Sw_PCM)]..
 
     sum{tt$[tprev(t,tt)$valcap(i,v,r,tt)],
          degrade_new(i,tt,t) * CAP(i,v,r,tt)
@@ -932,6 +965,7 @@ eq_ener_up(i,v,r,rscbin,t)$[tmodel(t)$allow_ener_up(i,v,r,rscbin,t)$(not Sw_PCM)
 eq_forceprescription_power(i,newv,r,t)
     $[tmodel(t)$force_prescribe(i,newv,r,t)$Sw_ForcePrescription
     $valinv(i,newv,r,t)
+    $(not dim_fix_i(i,r,t))
     $(not Sw_PCM)]..
 
 *capacity built in the current period or prior
@@ -960,6 +994,7 @@ eq_forceprescription_power(i,newv,r,t)
 eq_forceprescription_energy(i,newv,r,t)
     $[tmodel(t)$force_prescribe(i,newv,r,t)$Sw_ForcePrescription
     $valinv(i,newv,r,t)
+    $(not dim_fix_i(i,r,t))
     $(not Sw_PCM)
     $battery(i)]..
 
@@ -1028,6 +1063,7 @@ eq_rsc_INVlim(r,i,rscbin,t)$[tmodel(t)
                             $m_rscfeas(r,i,rscbin)
                             $m_rsc_con(r,i)
                             $(not flag_eq_rsc_INVlim(r,i,rscbin,t))
+                            $(not dim_fix_i(i,r,t))
                             $(not Sw_PCM)]..
 *With water constraints, some RSC techs are expanded to include cooling technologies
 *but the combination of m_rsc_con and rsc_agg allows for those investments
@@ -1056,6 +1092,7 @@ eq_rsc_INVlim(r,i,rscbin,t)$[tmodel(t)
 eq_growthlimit_relative(i,st,t)$[sum{r$[r_st(r,st)], valinv_irt(i,r,t) }
                                 $tmodel(t)
                                 $stfeas(st)
+                                $(not dim_fix_st(st,t))
                                 $Sw_GrowthPenalties
                                 $(yeart(t)<=Sw_GrowthPenLastYear)
                                 $(yeart(t)>=model_builds_start_yr)
@@ -1077,6 +1114,7 @@ eq_growthlimit_relative(i,st,t)$[sum{r$[r_st(r,st)], valinv_irt(i,r,t) }
 eq_growthbin_limit(gbin,st,tg,t)$[valinv_tg(st,tg,t)
                                  $tmodel(t)
                                  $stfeas(st)
+                                 $(not dim_fix_st(st,t))
                                  $Sw_GrowthPenalties
                                  $(yeart(t)<=Sw_GrowthPenLastYear)
                                  $(yeart(t)>=model_builds_start_yr)
@@ -1370,6 +1408,7 @@ eq_interconnection_queues(tg,r,t)
     $[tmodel(t)$(yeart(t)>=model_builds_start_yr)
     $(sum{(tgg,rr), queue_limit(tgg,rr,t)})
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
+    $(not sum{i$[tg_i(tg,i)$dim_fix_i(i,r,t)], 1 })
     $Sw_QueueConstraintYears
     $(not Sw_PCM)]..
 
@@ -2092,6 +2131,94 @@ eq_transgrp_limit_energy(transgrp,transgrpp,h,t)
 
 * ---------------------------------------------------------------------------
 
+eq_dim_cap_fix(dimtg,r,t)
+    $[tmodel(t)
+    $dim_fix(dimtg,r,t)
+    $(not Sw_PCM)]..
+
+    sum{(i,v)$[dimtg_i(dimtg,i)$valcap(i,v,r,t)], CAP(i,v,r,t) }
+
+    =e=
+
+    dim_cap_total(dimtg,r,t)
+;
+
+* ---------------------------------------------------------------------------
+
+eq_dim_energy_fix(r,t)
+    $[tmodel(t)
+    $dim_energy_fix(r,t)
+    $(not Sw_PCM)]..
+
+    sum{(i,v)$[battery(i)$valcap(i,v,r,t)], CAP_ENERGY(i,v,r,t) }
+
+    =e=
+
+    dim_energy_total(r,t)
+;
+
+eq_trade_limit_upper(tradereg,traderegg,t)
+    $[tmodel(t)
+    $trade_limit(tradereg,traderegg,t)]..
+
+    trade_ref(tradereg,traderegg,t)
+    + trade_band(tradereg,traderegg,t)
+    + TRADE_OVER(tradereg,traderegg,t)
+
+    =g=
+
+    sum{(r,rr,h)$[routes_tradereg(tradereg,traderegg,r,rr)$routes(r,rr,"AC",t)$h_rep(h)],
+        hours(h) * FLOW(r,rr,h,t,"AC") } / 1000
+;
+
+eq_trade_limit_lower(tradereg,traderegg,t)
+    $[tmodel(t)
+    $trade_limit(tradereg,traderegg,t)]..
+
+    sum{(r,rr,h)$[routes_tradereg(tradereg,traderegg,r,rr)$routes(r,rr,"AC",t)$h_rep(h)],
+        hours(h) * FLOW(r,rr,h,t,"AC") } / 1000
+    + TRADE_UNDER(tradereg,traderegg,t)
+
+    =g=
+
+    max{0, trade_ref(tradereg,traderegg,t) - trade_band(tradereg,traderegg,t) }
+;
+
+eq_trade_st_limit_upper(st,t)
+    $[tmodel(t)
+    $trade_st_limit(st,t)]..
+
+    trade_st_ref(st,t)
+    + trade_st_band(st,t)
+    + TRADE_ST_OVER(st,t)
+
+    =g=
+
+    (
+        sum{(r,rr,trtype,h)$[r_st(r,st)$(not r_st(rr,st))$routes(rr,r,trtype,t)$h_rep(h)],
+            hours(h) * (1 - tranloss(rr,r,trtype)) * FLOW(rr,r,h,t,trtype) }
+        - sum{(r,rr,trtype,h)$[r_st(r,st)$(not r_st(rr,st))$routes(r,rr,trtype,t)$h_rep(h)],
+            hours(h) * FLOW(r,rr,h,t,trtype) }
+    ) / 1000
+;
+
+eq_trade_st_limit_lower(st,t)
+    $[tmodel(t)
+    $trade_st_limit(st,t)]..
+
+    (
+        sum{(r,rr,trtype,h)$[r_st(r,st)$(not r_st(rr,st))$routes(rr,r,trtype,t)$h_rep(h)],
+            hours(h) * (1 - tranloss(rr,r,trtype)) * FLOW(rr,r,h,t,trtype) }
+        - sum{(r,rr,trtype,h)$[r_st(r,st)$(not r_st(rr,st))$routes(r,rr,trtype,t)$h_rep(h)],
+            hours(h) * FLOW(r,rr,h,t,trtype) }
+    ) / 1000
+    + TRADE_ST_UNDER(st,t)
+
+    =g=
+
+    trade_st_ref(st,t) - trade_st_band(st,t)
+;
+
 eq_transgrp_limit_prm(transgrp,transgrpp,ccseason,t)
     $[tmodel(t)
     $Sw_PRM_CapCredit
@@ -2807,6 +2934,7 @@ eq_REC_launder(RPSCat,st,t)$[RecStates(RPSCat,st,t)$(not tfirst(t))$(yeart(t)>=f
 * ---------------------------------------------------------------------------
 
 eq_RPS_OFSWind(st,t)$[tmodel(t)$stfeas(st)$offshore_cap_req(st,t)$Sw_StateRPS
+                      $(not dim_fix_st(st,t))
                       $sum{(i,v,r)$[r_st(r,st)$ofswind(i)], valcap(i,v,r,t) }
                       $(yeart(t)>=firstyear_RPS)$(not Sw_PCM)]..
 
@@ -2828,6 +2956,7 @@ eq_RPS_OFSWind(st,t)$[tmodel(t)$stfeas(st)$offshore_cap_req(st,t)$Sw_StateRPS
 eq_batterymandate(st,t)
     $[tmodel(t)$batterymandate(st,t)$(yeart(t)>=firstyear_battery)
     $Sw_BatteryMandate
+    $(not dim_fix_st(st,t))
     $(not Sw_PCM)]..
 *battery capacity
     sum{(i,v,r)$[r_st(r,st)$valcap(i,v,r,t)$(battery(i) or pvb(i))], bcr(i) * CAP(i,v,r,t) }
@@ -3211,7 +3340,8 @@ eq_storage_in_minloading(i,v,r,h,hh,t)$[(storage_standalone(i) or hyd_add_pump(i
 * ---------------------------------------------------------------------------
 * for batteries
 * when power capacity is built, energy capacity must be greater than the minimum duration
-eq_battery_minduration(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$battery(i)]..
+eq_battery_minduration(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$battery(i)
+                                $(not dim_fix_i(i,r,t))]..
 
     CAP_ENERGY(i,v,r,t)
 

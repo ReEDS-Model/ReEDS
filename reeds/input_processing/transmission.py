@@ -514,6 +514,237 @@ def get_hurdle_rates(case, hurdle_level=1):
     return cost_hurdle_rate.reset_index()
 
 
+def get_zones_in_run(case, all_zones):
+    county2zone = pd.read_csv(Path(case, 'inputs_case', 'county2zone.csv'))
+    zones_in_run = set(county2zone['ba'])
+    unknown = sorted(zones_in_run - set(all_zones['r']))
+    if unknown:
+        raise ValueError(
+            f'Zones in inputs_case/county2zone.csv that are not in the zone hierarchy: {unknown}'
+        )
+    return zones_in_run
+
+
+def get_trade_reference_and_band(hist_gwh, solveyears, band_mult):
+    first_hist_year = int(hist_gwh.index.min())
+    last_hist_year = int(hist_gwh.index.max())
+    hist_years = []
+    roll_years = []
+    refs = {}
+    bands = {}
+    for previous_year, year in zip(solveyears[:-1], solveyears[1:]):
+        step = year - previous_year
+        window_start = year - step + 1
+        if year > last_hist_year:
+            roll_years.append(year)
+        elif window_start >= first_hist_year:
+            hist_years.append(year)
+        else:
+            print(
+                f'Trade limit: {year} has no limit because its {step}-year window '
+                f'starts before {first_hist_year}'
+            )
+            continue
+        rolling_mean = hist_gwh.rolling(step).mean().dropna()
+        if len(rolling_mean) < 2:
+            raise ValueError(
+                f'Trade limit: a {step}-year step ({previous_year} to {year}) leaves fewer '
+                f'than two rolling means in {first_hist_year}-{last_hist_year}, '
+                'so the band is undefined'
+            )
+        bands[year] = rolling_mean.diff().abs().max() * band_mult
+        if year in hist_years:
+            refs[year] = rolling_mean.loc[year]
+    return hist_years, roll_years, refs, bands
+
+
+def check_every_year(hist_gwh, filename):
+    first_hist_year = int(hist_gwh.index.min())
+    last_hist_year = int(hist_gwh.index.max())
+    if hist_gwh.index.tolist() != list(range(first_hist_year, last_hist_year + 1)):
+        raise ValueError(
+            f'{filename} does not cover every year from {first_hist_year} to {last_hist_year}'
+        )
+    if hist_gwh.isna().any().any():
+        missing = hist_gwh.columns[hist_gwh.isna().any()].tolist()
+        raise ValueError(f'{filename} is missing years for {missing}')
+
+
+def get_trade_limit(case):
+    sw = reeds.io.get_switches(case)
+    level = sw.GSw_TradeLimitLevel
+    hierarchy = reeds.io.get_hierarchy(case).reset_index()
+    r_tradereg = (
+        hierarchy[['r', level]].rename(columns={level: 'tradereg'}).drop_duplicates()
+    )
+    tradereg = pd.Series(sorted(r_tradereg['tradereg'].unique()))
+    pair = ['tradereg', 'traderegg']
+    outputs = {
+        'tradereg': tradereg,
+        'r_tradereg': r_tradereg,
+        'trade_pair': pd.DataFrame(columns=pair),
+        'trade_t_hist': pd.DataFrame(columns=['t']),
+        'trade_t_roll': pd.DataFrame(columns=['t']),
+        'trade_hist_ref': pd.DataFrame(columns=pair + ['t', 'GWh']),
+        'trade_band': pd.DataFrame(columns=pair + ['t', 'GWh']),
+    }
+    if not int(sw.GSw_TradeLimit):
+        return outputs
+
+    wide = pd.read_csv(
+        Path(reeds.io.reeds_path, 'inputs', 'transmission', f'trade_hist_{level}.csv')
+    )
+    forward = wide.rename(
+        columns={f'{level}_a': 'tradereg', f'{level}_b': 'traderegg', 'mwh_a_to_b': 'MWh'}
+    )[pair + ['t', 'MWh']]
+    reverse = wide.rename(
+        columns={f'{level}_b': 'tradereg', f'{level}_a': 'traderegg', 'mwh_b_to_a': 'MWh'}
+    )[pair + ['t', 'MWh']]
+    directed = pd.concat([forward, reverse], ignore_index=True)
+
+    in_run = directed['tradereg'].isin(tradereg) & directed['traderegg'].isin(tradereg)
+    dropped = directed.loc[~in_run, pair].drop_duplicates()
+    if len(dropped) > 0:
+        print(
+            'Trade limit: boundaries with a region outside this run are not limited: '
+            f'{dropped.values.tolist()}'
+        )
+    directed = directed.loc[in_run]
+    if len(directed) == 0:
+        raise ValueError(
+            'GSw_TradeLimit=1 but no historical boundary has both regions inside this run'
+        )
+
+    all_zones = pd.read_csv(
+        Path(reeds.io.reeds_path, 'inputs', 'zones', sw.GSw_ZoneSet, 'hierarchy.csv')
+    )
+    zones_in_run = get_zones_in_run(case, all_zones)
+    limited_regions = sorted(set(directed['tradereg']) | set(directed['traderegg']))
+    partly_modeled = {}
+    for region in limited_regions:
+        region_zones = set(all_zones.loc[all_zones[level] == region, 'r'])
+        missing_zones = sorted(region_zones - zones_in_run)
+        if missing_zones:
+            partly_modeled[region] = missing_zones
+    if partly_modeled and int(sw.GSw_TradeLimitPartialRegions):
+        print(
+            'Trade limit: these regions are only partly inside this run and '
+            f'GSw_TradeLimitPartialRegions=1, so they are limited anyway: {sorted(partly_modeled)}'
+        )
+    if partly_modeled and not int(sw.GSw_TradeLimitPartialRegions):
+        raise ValueError(
+            'GSw_TradeLimit=1 but these trade-limit regions are only partly inside this run, '
+            'so their historical trade may not describe the modeled boundary. '
+            'Set GSw_TradeLimitPartialRegions=1 to limit them anyway. '
+            f'Zones missing by region: {partly_modeled}'
+        )
+
+    hist_gwh = directed.assign(GWh=directed['MWh'] / 1000).pivot(
+        index='t', columns=pair, values='GWh'
+    )
+    check_every_year(hist_gwh, f'trade_hist_{level}.csv')
+
+    solveyears = pd.read_csv(
+        Path(case, 'inputs_case', 'modeledyears.csv')
+    ).columns.astype(int).tolist()
+    hist_years, roll_years, refs, bands = get_trade_reference_and_band(
+        hist_gwh, solveyears, float(sw.GSw_TradeLimitBandMult)
+    )
+
+    print(f'Trade limit: historical reference in {hist_years}; previous-year reference in {roll_years}')
+    outputs['trade_pair'] = hist_gwh.columns.to_frame(index=False)
+    outputs['trade_t_hist'] = pd.DataFrame({'t': hist_years})
+    outputs['trade_t_roll'] = pd.DataFrame({'t': roll_years})
+    if refs:
+        outputs['trade_hist_ref'] = (
+            pd.concat(refs, names=['t']).rename('GWh').reset_index()[pair + ['t', 'GWh']]
+        )
+    if bands:
+        outputs['trade_band'] = (
+            pd.concat(bands, names=['t']).rename('GWh').reset_index()[pair + ['t', 'GWh']]
+        )
+    return outputs
+
+
+def get_trade_limit_state(case):
+    sw = reeds.io.get_switches(case)
+    outputs = {
+        'trade_st': pd.DataFrame(columns=['st']),
+        'trade_st_t_hist': pd.DataFrame(columns=['t']),
+        'trade_st_t_roll': pd.DataFrame(columns=['t']),
+        'trade_st_hist_ref': pd.DataFrame(columns=['st', 't', 'GWh']),
+        'trade_st_band': pd.DataFrame(columns=['st', 't', 'GWh']),
+    }
+    if not int(sw.GSw_TradeLimitState):
+        return outputs
+
+    history = pd.read_csv(Path(reeds.io.reeds_path, 'inputs', 'transmission', 'trade_hist_st.csv'))
+    all_zones = pd.read_csv(
+        Path(reeds.io.reeds_path, 'inputs', 'zones', sw.GSw_ZoneSet, 'hierarchy.csv')
+    )
+    zones_in_run = get_zones_in_run(case, all_zones)
+    states_in_run = sorted(reeds.io.get_hierarchy(case)['st'].unique())
+    no_history = sorted(set(states_in_run) - set(history['st']))
+    if no_history:
+        raise ValueError(f'GSw_TradeLimitState=1 but trade_hist_st.csv has no rows for {no_history}')
+
+    open_states = {}
+    for state in states_in_run:
+        state_zones = all_zones.loc[all_zones['st'] == state]
+        interconnects = sorted(state_zones['interconnect'].unique())
+        connected_zones = set(all_zones.loc[all_zones['interconnect'].isin(interconnects), 'r'])
+        missing_zones = sorted(connected_zones - zones_in_run)
+        if missing_zones:
+            open_states[state] = interconnects
+    if open_states and int(sw.GSw_TradeLimitPartialRegions):
+        print(
+            'State trade limit: these states can trade with zones outside this run and '
+            f'GSw_TradeLimitPartialRegions=1, so they are limited anyway: {sorted(open_states)}'
+        )
+        limited_states = states_in_run
+    else:
+        if open_states:
+            print(
+                'State trade limit: these states are not limited because their '
+                f'interconnection is not fully inside this run: {open_states}'
+            )
+        limited_states = [state for state in states_in_run if state not in open_states]
+    if len(limited_states) == 0:
+        raise ValueError(
+            'GSw_TradeLimitState=1 but no state has its whole interconnection inside this run. '
+            'Set GSw_TradeLimitPartialRegions=1 to limit states anyway.'
+        )
+
+    history = history.loc[history['st'].isin(limited_states)]
+    hist_gwh = history.assign(GWh=history['net_import_mwh'] / 1000).pivot(
+        index='t', columns='st', values='GWh'
+    )
+    check_every_year(hist_gwh, 'trade_hist_st.csv')
+
+    solveyears = pd.read_csv(
+        Path(case, 'inputs_case', 'modeledyears.csv')
+    ).columns.astype(int).tolist()
+    hist_years, roll_years, refs, bands = get_trade_reference_and_band(
+        hist_gwh, solveyears, float(sw.GSw_TradeLimitBandMult)
+    )
+    print(
+        f'State trade limit: historical reference in {hist_years}; '
+        f'previous-year reference in {roll_years}'
+    )
+    outputs['trade_st'] = pd.DataFrame({'st': limited_states})
+    outputs['trade_st_t_hist'] = pd.DataFrame({'t': hist_years})
+    outputs['trade_st_t_roll'] = pd.DataFrame({'t': roll_years})
+    if refs:
+        outputs['trade_st_hist_ref'] = (
+            pd.concat(refs, names=['t']).rename('GWh').reset_index()[['st', 't', 'GWh']]
+        )
+    if bands:
+        outputs['trade_st_band'] = (
+            pd.concat(bands, names=['t']).rename('GWh').reset_index()[['st', 't', 'GWh']]
+        )
+    return outputs
+
+
 def calculate_adjacent_routes(case):
     """Determine which pairs of model regions are adjacent to each other"""
     dfzones = reeds.io.get_dfmap(case, levels=['r'], exclude_water_areas=True)['r']
@@ -707,6 +938,9 @@ def main(case):
     for hurdle_level in [1, 2]:
         outputs[f'cost_hurdle_rate{hurdle_level}'] = get_hurdle_rates(case, hurdle_level)
 
+    outputs.update(get_trade_limit(case))
+    outputs.update(get_trade_limit_state(case))
+
     for captype, level in [
         ('energy', 'r'),
         ('transgroup', 'transgrp'),
@@ -789,7 +1023,11 @@ def main(case):
         'val_cs': False,
         'tscbin': False,
     }
-    sets = ['tscbin', 'routes_adjacent', 'r_cs', 'cs']
+    sets = [
+        'tscbin', 'routes_adjacent', 'r_cs', 'cs',
+        'tradereg', 'r_tradereg', 'trade_pair', 'trade_t_hist', 'trade_t_roll',
+        'trade_st', 'trade_st_t_hist', 'trade_st_t_roll',
+    ]
     ## Write some copies for r2x (would be better to avoid by adding compatibility with inputs.h5)
     csvs = ['trancap_init_energy']
     units_comment = {
@@ -804,7 +1042,19 @@ def main(case):
         'pipeline_cost_mult': ('fraction', 'cost multiplier for H2 pipelines (will be added to 1)'),
         'r_cs_distance': ('miles', 'Euclidean distance between BA transmission endpoints and storage formations'),
         'r_cs': ('', 'mapping from BA to carbon storage sites'),
+        'r_tradereg': ('', 'mapping from BA to trade-limit region'),
         'routes_adjacent': ('', 'all pairs of adjacent land-based BAs'),
+        'trade_band': ('GWh', 'allowed deviation of annual AC trade from its reference'),
+        'trade_hist_ref': ('GWh', 'historical rolling-mean annual trade from tradereg to traderegg'),
+        'trade_pair': ('', 'directed trade-limit region pairs with historical trade'),
+        'trade_st': ('', 'states with a limit on annual net imports'),
+        'trade_st_band': ('GWh', 'allowed deviation of annual state net imports from their reference'),
+        'trade_st_hist_ref': ('GWh', 'historical rolling-mean annual net imports into the state'),
+        'trade_st_t_hist': ('', 'solve years whose state net-import reference is historical'),
+        'trade_st_t_roll': ('', 'solve years whose state net-import reference is the previous solve year'),
+        'trade_t_hist': ('', 'solve years whose trade reference is historical'),
+        'trade_t_roll': ('', 'solve years whose trade reference is the previous solve year'),
+        'tradereg': ('', 'trade-limit regions'),
         'trancap_fut': ('MW', 'potential future transmission capacity by type (one direction)'),
         'trancap_init_energy': ('MW', 'initial transmission capacity for energy trading (both directions)'),
         'trancap_init_prm': ('MW', 'initial transmission capacity for capacity (PRM) trading (both directions)'),

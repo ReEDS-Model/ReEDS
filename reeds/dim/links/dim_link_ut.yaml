@@ -1,0 +1,17 @@
+dim_repo: C:/Users/MVANATTA/GitHub/DIM-v2
+conda_env: dim
+runner: run_county_steps.py
+runner_args: ['--transmission', 'on', '--round-lines-at', '0.1', '--round-units-at', '0.25', '--stop-gain-percent', '0.1', '--stop-after-steps', '5', '--stop-counts', 'all_steps', '--county-order', 'saving_then_full_line', '--step-gap-percent', '0.01', '--step-seconds', '300', '--step-lp-method', 'auto', '--solver-log', 'on', '--step-reuse-basis', 'on', '--step-min-gain-percent', '0.05', '--step-reduce-rings', 'none', '--step-reduce-recheck', 'none', '--max-steps', '300', '--max-seconds', '14400']
+config_template: C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/ut_reeds_link_template.yaml
+run_folder_glob: runs/UT/{year}/county_steps_tx_on/*
+trade_script: input_processing/reeds_neighbour_trade.py
+trade_script_args:
+  system: C:/Users/MVANATTA/GitHub/DIM-Make/inputs/UT/ut_years_v6
+  county-shapes: C:/Users/MVANATTA/GitHub/DIM-Make/raw/UT/cb_2023_us_county_500k.zip
+  county-zones: C:/Users/MVANATTA/GitHub/ReEDS_main/inputs/zones/z54/county2zone.csv
+  stress-flows: reeds
+zone_trade_script_args:
+  UT:
+    dc-neighbours: dc0=CA_S:LCC,dc0=WY:VSC
+reeds_zones: [UT]
+tech_names: C:/Users/MVANATTA/GitHub/DIM-v2/input_processing/reeds_method/reeds_tech_names.csv

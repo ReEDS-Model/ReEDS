@@ -1,0 +1,21 @@
+dim_repo: <absolute path to the DIM-v2 checkout>
+conda_env: dim
+runner: run_county_steps.py
+runner_args:
+  - --transmission
+  - 'on'
+  - <the remaining required arguments of the runner, one list item per token>
+config_template: <absolute path to a DIM config YAML with scope.level set to zone and no scope.members>
+run_folder_glob: runs/<region>/{year}/county_steps_tx_on/*
+trade_script: input_processing/reeds_neighbour_trade.py
+trade_script_args:
+  system: <absolute path to the published DIM-Make system>
+  county-shapes: <absolute path to the county shapes zip>
+  county-zones: <absolute path to the FIPS,r csv>
+zone_trade_script_args:
+  <ReEDS zone>:
+    dc-neighbours: <dc_line=zone:line_type list for this zone, or none>
+    canada-landing: <county=border or county=dc_line:<DC line> list for this zone, or none>
+reeds_zones:
+  - <ReEDS zone; the link runs one DIM case for each zone listed>
+tech_names: <absolute path to DIM-v2/input_processing/reeds_method/reeds_tech_names.csv>

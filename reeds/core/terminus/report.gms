@@ -496,6 +496,30 @@ state_cap_and_trade_quant(st,t)$tmodel_new(t) =
 tran_hurdle_cost_ann(r,rr,trtype,t)$[tmodel_new(t)$routes(r,rr,trtype,t)$cost_hurdle(r,rr,t)] =
     sum{h, hours(h) * cost_hurdle(r,rr,t) * FLOW.l(r,rr,h,t,trtype) } ;
 
+trade_limit_flow(tradereg,traderegg,t)$tmodel_new(t) = trade_flow_ann(tradereg,traderegg,t) ;
+trade_limit_ref(tradereg,traderegg,t)$[tmodel_new(t)$trade_limit(tradereg,traderegg,t)] =
+    trade_ref(tradereg,traderegg,t) ;
+trade_limit_band(tradereg,traderegg,t)$[tmodel_new(t)$trade_limit(tradereg,traderegg,t)] =
+    trade_band(tradereg,traderegg,t) ;
+trade_limit_over(tradereg,traderegg,t)$[tmodel_new(t)$trade_limit(tradereg,traderegg,t)] =
+    TRADE_OVER.l(tradereg,traderegg,t) ;
+trade_limit_under(tradereg,traderegg,t)$[tmodel_new(t)$trade_limit(tradereg,traderegg,t)] =
+    TRADE_UNDER.l(tradereg,traderegg,t) ;
+trade_limit_price_upper(tradereg,traderegg,t)$[tmodel_new(t)$trade_limit(tradereg,traderegg,t)] =
+    (1 / cost_scale) * (1 / pvf_onm(t)) * eq_trade_limit_upper.m(tradereg,traderegg,t) / 1000 ;
+trade_limit_price_lower(tradereg,traderegg,t)$[tmodel_new(t)$trade_limit(tradereg,traderegg,t)] =
+    (1 / cost_scale) * (1 / pvf_onm(t)) * eq_trade_limit_lower.m(tradereg,traderegg,t) / 1000 ;
+
+trade_st_limit_flow(st,t)$tmodel_new(t) = trade_st_flow_ann(st,t) ;
+trade_st_limit_ref(st,t)$[tmodel_new(t)$trade_st_limit(st,t)] = trade_st_ref(st,t) ;
+trade_st_limit_band(st,t)$[tmodel_new(t)$trade_st_limit(st,t)] = trade_st_band(st,t) ;
+trade_st_limit_over(st,t)$[tmodel_new(t)$trade_st_limit(st,t)] = TRADE_ST_OVER.l(st,t) ;
+trade_st_limit_under(st,t)$[tmodel_new(t)$trade_st_limit(st,t)] = TRADE_ST_UNDER.l(st,t) ;
+trade_st_limit_price_upper(st,t)$[tmodel_new(t)$trade_st_limit(st,t)] =
+    (1 / cost_scale) * (1 / pvf_onm(t)) * eq_trade_st_limit_upper.m(st,t) / 1000 ;
+trade_st_limit_price_lower(st,t)$[tmodel_new(t)$trade_st_limit(st,t)] =
+    (1 / cost_scale) * (1 / pvf_onm(t)) * eq_trade_st_limit_lower.m(st,t) / 1000 ;
+
 *========================================
 * RPS, CES, AND TAX CREDIT OUTPUTS
 *========================================
@@ -1713,6 +1737,12 @@ error_check('z') = (
             * (CAP.l(i,v,r,t) - INV.l(i,v,r,t) - INV_REFURB.l(i,v,r,t)$[refurbtech(i)$Sw_Refurb] - UPGRADES.l(i,v,r,t)$[upgrade(i)$Sw_Upgrades]) }
 * Hurdle costs
         + pvf_onm(t) * sum{(r,rr,trtype)$cost_hurdle(r,rr,t), tran_hurdle_cost_ann(r,rr,trtype,t) }
+        + pvf_onm(t) * sum{(tradereg,traderegg)$trade_limit(tradereg,traderegg,t),
+              Sw_TradeLimitPenalty * 1000
+              * (TRADE_OVER.l(tradereg,traderegg,t) + TRADE_UNDER.l(tradereg,traderegg,t)) }
+        + pvf_onm(t) * sum{st$trade_st_limit(st,t),
+              Sw_TradeLimitPenalty * 1000
+              * (TRADE_ST_OVER.l(st,t) + TRADE_ST_UNDER.l(st,t)) }
 * Penalty cost for dropped/excess load before Sw_StartMarkets
         + pvf_onm(t) * sum{(r,h), (DROPPED.l(r,h,t) + EXCESS.l(r,h,t)) * hours(h) * cost_dropped_load }
 * Retail adder for electricity consuming technologies

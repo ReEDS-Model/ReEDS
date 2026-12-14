@@ -283,6 +283,14 @@ eq_Objfn_op(t)$tmodel(t)..
               + sum{(r,rr,h,trtype)$[routes(r,rr,trtype,t)$cost_hurdle(r,rr,t)],
                    cost_hurdle(r,rr,t) * FLOW(r,rr,h,t,trtype) * hours(h) }
 
+              + sum{(tradereg,traderegg)$trade_limit(tradereg,traderegg,t),
+                   Sw_TradeLimitPenalty * 1000
+                   * (TRADE_OVER(tradereg,traderegg,t) + TRADE_UNDER(tradereg,traderegg,t)) }
+
+              + sum{st$trade_st_limit(st,t),
+                   Sw_TradeLimitPenalty * 1000
+                   * (TRADE_ST_OVER(st,t) + TRADE_ST_UNDER(st,t)) }
+
 * --- taxes on emissions---
               + sum{(e,r), (EMIT("process",e,r,t) + EMIT("upstream",e,r,t)$Sw_Upstream) * emit_tax(e,r,t) }
 

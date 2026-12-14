@@ -218,6 +218,63 @@ if(Sw_GrowthPenalties > 0,
     cost_growth(i,st,t)$cost_growth(i,st,t) = round(cost_growth(i,st,t),3) ;
 ) ;
 
+$ifthen.dim exist inputs_case%ds%dim%stress_year%%ds%dim_fix.csv
+$onMultiR
+$onempty
+set dim_fix_year(dimtg,r) "tech group and zone fixed to the DIM result in the current solve year"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%dim%stress_year%%ds%dim_fix.csv
+$offdelim
+$onlisting
+/ ;
+parameter dim_cap_total_year(dimtg,r) "--MW-- DIM total capacity by tech group and zone for the current solve year"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%dim%stress_year%%ds%dim_cap_total.csv
+$offdelim
+$onlisting
+/ ;
+set dim_energy_fix_year(r) "zone whose battery energy capacity is fixed to the DIM result in the current solve year"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%dim%stress_year%%ds%dim_energy_fix.csv
+$offdelim
+$onlisting
+/ ;
+parameter dim_energy_total_year(r) "--MWh-- DIM total battery energy capacity by zone for the current solve year"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%dim%stress_year%%ds%dim_energy_total.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
+$offMulti
+dim_fix(dimtg,r,t)$tmodel(t) = dim_fix_year(dimtg,r) ;
+dim_cap_total(dimtg,r,t)$tmodel(t) = dim_cap_total_year(dimtg,r) ;
+dim_energy_fix(r,t)$tmodel(t) = dim_energy_fix_year(r) ;
+dim_energy_total(r,t)$tmodel(t) = dim_energy_total_year(r) ;
+dim_retire(i,v,r,t)$[tmodel(t)$valcap(i,v,r,t)$(not upgrade(i))$(not retiretech(i,v,r,t))
+                     $sum{dimtg$[dimtg_i(dimtg,i)$dim_fix(dimtg,r,t)], 1 }] = yes ;
+retiretech(i,v,r,t)$dim_retire(i,v,r,t) = yes ;
+dim_fix_i(i,r,t)$[tmodel(t)$sum{dimtg$[dimtg_i(dimtg,i)$dim_fix(dimtg,r,t)], 1 }] = yes ;
+dim_fix_r(r,t)$[tmodel(t)$sum{dimtg$dim_fix(dimtg,r,t), 1 }] = yes ;
+dim_fix_st(st,t)$[tmodel(t)
+                  $sum{r$r_st(r,st), 1 }
+                  $(not sum{r$[r_st(r,st)$(not dim_fix_r(r,t))], 1 })] = yes ;
+$endif.dim
+
+trade_ref(tradereg,traderegg,t)$[tmodel(t)$trade_limit(tradereg,traderegg,t)$trade_t_roll(t)] =
+    sum{tt$tprev(t,tt), trade_flow_ann(tradereg,traderegg,tt) } ;
+
+trade_st_ref(st,t)$[tmodel(t)$trade_st_limit(st,t)$trade_st_t_roll(t)] =
+    sum{tt$tprev(t,tt), trade_st_flow_ann(st,tt) } ;
+
 * Write the inputs for debugging and error checks:
 * Always write data for the first solve year (currently always 2010).
 * Overwrites the versions written by e_solveprep.gms and 2_temporal_params.gms.
@@ -308,6 +365,8 @@ $include reeds%ds%core%ds%solve%ds%5_varfix.gms
 
 *** Dump data used in calculations between solve years
 $include reeds%ds%core%ds%solve%ds%6_data_dump.gms
+
+$include reeds%ds%core%ds%solve%ds%7_dim_handoff.gms
 
 *** Abort if the solver returns an error
 if (ReEDSmodel.modelStat > 1,

@@ -1,0 +1,31 @@
+system: C:/Users/MVANATTA/GitHub/DIM-Make/inputs/NY/ny_years_z90_v3
+model_year: 2030
+credit_hours: rep_stress
+dispatch: lp
+ramp_cost_method: per_mw
+mip_rel_gap: 0.01
+sizing: minimum_then_linear
+time:
+  mode: rep
+  hourly_type: day
+  chunk_hours_rep: 3
+  chunk_hours_stress: 3
+invest:
+  enabled: true
+  transmission: true
+  dpv: true
+  queue_limit: none
+  load_addition_mw: 0
+  load_node_min_mw: 0
+  load_node_max_mw: 0
+settings:
+  solver: xpress
+  voll_usd_per_mwh: 10000000
+  candidate_costs: candidate_file
+  incentives: none
+  prm_constraint: 0
+  rps_policy: state
+  ces_policy: state
+scope:
+  level: zone
+  neighbour_stress_departure_usd_per_mwh: 10000
