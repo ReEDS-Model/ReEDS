@@ -216,7 +216,7 @@ def setup_sequential_year(
     savefile = f"{batch_case}_{cur_year}i0"
     restartfile = batch_case if cur_year == min(solveyears) else f"{batch_case}_{prev_year}i0"
 
-    ## Run the ReEDS LP
+    ## Run the ReEDS optimization
     if (cur_year >= min(solveyears)):
         ## solve one year
         OPATH.writelines(
@@ -279,7 +279,7 @@ def setup_sequential(
         ### Write the tax credit phaseout call
         OPATH.writelines(f"python {Path('reeds','core','solve','1_tc_phaseout.py')} {cur_year} {casedir}\n\n")
 
-        ### Write the GAMS LP and resource adequacy calls
+        ### Write the GAMS CEM and resource adequacy calls
         if int(caseSwitches['GSw_PRM_StressIterateMax']):
             OPATH.writelines(
                 f"python {Path('reeds','core','solve','solve.py')} {casedir} {cur_year}\n"

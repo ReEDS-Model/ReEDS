@@ -10,7 +10,7 @@ Model ReEDSmodel /all/ ;
 * -- MODEL AND SOLVER OPTIONS --
 *=================================
 
-OPTION lp = %solver% ;
+OPTION %GSw_SolverType% = %solver% ;
 ReEDSmodel.optfile = %GSw_gopt% ;
 *treat fixed variables as parameters
 ReEDSmodel.holdfixed = 1 ;

@@ -537,7 +537,7 @@ def main(t, casedir, iteration=0):
         ## Only keep standalone storage
         .drop(storage_hybrid, errors='ignore')
     )
-    ## As in ReEDS LP, storage losses are applied to charging side (none for discharging)
+    ## As in ReEDS CEM, storage losses are applied to charging side (none for discharging)
     csvout['charge_eff'] = storage_eff
     csvout['discharge_eff'] = pd.Series(index=storage_eff.index, data=1., name='fraction')
 

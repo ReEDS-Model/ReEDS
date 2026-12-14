@@ -250,11 +250,11 @@ $endif.diagnose
 * Solve the Model
 * ------------------------------
 $ifthen.valstr %GSw_ValStr% == 1
-OPTION lp = convert ;
+OPTION %GSw_SolverType% = convert ;
 ReEDSmodel.optfile = 1 ;
 $echo dumpgdx ReEDSmodel_jacobian.gdx > convert.opt
 solve ReEDSmodel minimizing z using %GSw_SolverType% ;
-OPTION lp = %solver% ;
+OPTION %GSw_SolverType% = %solver% ;
 ReEDSmodel.optfile = %GSw_gopt% ;
 OPTION savepoint = 1 ;
 $endif.valstr

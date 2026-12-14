@@ -210,7 +210,7 @@ def main(casepath, t, switch_mods=switch_mods_default, label='', overwrite=False
         ## Set PRM to zero since we don't use stress periods for PCM
         pd.DataFrame(columns=['*r','fraction']).to_csv(Path(stresspath, 'prm.csv'), index=False)
 
-    # %% Get ReEDS LP for specified year
+    # %% Run ReEDS optimization for specified year
     ### Get the restartfile and get the last year/iteration if t=0 and iteration='last'
     if _t == min(years):
         restartfile = batch_case
@@ -233,7 +233,7 @@ def main(casepath, t, switch_mods=switch_mods_default, label='', overwrite=False
     )
     print(cmd_gams)
 
-    ### Run GAMS LP
+    ### Run GAMS
     result = subprocess.run(cmd_gams, shell=True)
     if result.returncode:
         raise Exception(f'solve_pcm.gms failed with return code {result.returncode}')
