@@ -138,6 +138,11 @@ Costs are in the dollar year listed for that scenario in `dollaryear.csv` and ar
   - `nuclear-smr_ATB_2024_conservative.csv`: Conservative scenario
   - `nuclear-smr_ATB_2024_moderate.csv`: Moderate scenario
 
+- `nuclear-microreactor_ATB_2025_*.csv`: Nuclear microreactor cost and performance from the 2025 ATB; selected by `plantchar_nuclear_microreactor`
+  - `nuclear-microreactor_ATB_2025_advanced.csv`: Advanced scenario
+  - `nuclear-microreactor_ATB_2025_conservative.csv`: Conservative scenario
+  - `nuclear-microreactor_ATB_2025_moderate.csv`: Moderate scenario
+
 - `nuclear_ATB_2024_*.csv`: Large nuclear cost and performance from the 2024 ATB; selected by `plantchar_nuclear`
   - `nuclear_ATB_2024_advanced.csv`: Advanced scenario
   - `nuclear_ATB_2024_conservative.csv`: Conservative scenario

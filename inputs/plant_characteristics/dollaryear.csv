@@ -48,6 +48,9 @@ nuclear_ATB_2024_moderate,2022
 nuclear-smr_ATB_2024_advanced,2022
 nuclear-smr_ATB_2024_conservative,2022
 nuclear-smr_ATB_2024_moderate,2022
+nuclear-microreactor_ATB_2025_advanced,2023
+nuclear-microreactor_ATB_2025_conservative,2023
+nuclear-microreactor_ATB_2025_moderate,2023
 ofs-wind_ATB_2023_advanced,2021
 ofs-wind_ATB_2023_conservative,2021
 ofs-wind_ATB_2023_moderate_noFloating,2021

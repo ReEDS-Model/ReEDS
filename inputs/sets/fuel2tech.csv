@@ -26,6 +26,7 @@ naturalgas,gas-cc-ccs-f3
 naturalgas,ng-fuel-cell
 uranium,nuclear
 uranium,nuclear-smr
+uranium,nuclear-microreactor
 biomass,biopower
 biomass,beccs_mod
 biomass,beccs_max

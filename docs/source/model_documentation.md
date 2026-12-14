@@ -605,7 +605,7 @@ If set to multiple `_`-delimited years, H<sub>2</sub> storage levels are modeled
 As a linear optimization problem, ReEDS does not directly model unit commitment.
 For a subset of technologies for which unit startup costs are expected to significantly affect aggregate fleetwide operations, two approximation methods are used by default:
 
-- Nuclear generation technologies are modeled with a fixed minimum generation level, set to 70% for conventional nuclear and 40% for small modular reactors (SMRs).
+- Nuclear generation technologies are modeled with a fixed minimum generation level, set to 70% for conventional nuclear, and 40% for small modular reactors (SMRs) and microreactors.
 (Forced and scheduled outages, discussed in the [Outage Rates](#outage-rates) section, still occur and are not subject to the minimum-generation constraint.)
 - For coal and CCS (both gas-CCS and coal-CCS), a linearized startup cost is applied based on the difference in dispatched generation between each pair of consecutive time chunks, including pairs of time chunks between different actual (not representative) periods.
 For example, in {numref}`figure-temporal-repdays`**c**, the 6/18 representative day has a weight of 5 and is followed by another 6/18 representative day three times, by 5/5 one time, and by 5/16 one time.
@@ -665,7 +665,7 @@ Additionally, gas-CT plants are allowed to be retrofitted to burn hydrogen.
 These retrofits can occur with existing gas-CT plants or with new builds.
 Within ReEDS, these plants are called H<sub>2</sub>-CT plants and have the same O&M and heat rate as gas-CT plants.
 
-There are also two types of nuclear (steam) generators: conventional and SMR. The conventional reactors draw their cost and performance from the "large" plants in the ATB and the SMRs from the "small" plants.
+There are also two types of nuclear (steam) generators: conventional and SMR. The conventional reactors draw their cost and performance from the "large" plants in the ATB and the SMRs from the "small" plants. A newer class of reactors, called nuclear microreactors, are also available as a technology option.
 
 Finally, ReEDS includes landfill gas generators[^ref22] and oil/gas steam generators, although these two technologies are not offered as options for new construction other than those already under construction.
 
@@ -751,6 +751,7 @@ Because ReEDS does not differentiate coal fuel types, the coal CO<sub>2</sub> em
 | Oil/Gas Steam |                       0.299 |                        0.1723 |                        137.00 |
 |     Nuclear |                           0.0 |                           0.0 |                           0.0 |
 |     Nuclear SMR |                       0.0 |                           0.0 |                           0.0 |
+|     Nuclear microreactors |             0.0 |                           0.0 |                           0.0 |
 |    Biopower |                          0.08 |                           0.0 |                           0.0 |
 
 ```
@@ -1495,6 +1496,7 @@ One exception to this procedure is hydropower, which---because of assumed nonpow
 | Oil-Gas-Steam | 55 | {cite}`abbABBVelocitySuite2018a` |
 | Nuclear | 80 | {cite}`abbABBVelocitySuite2018a` |
 | Nuclear SMR | 80 | {cite}`abbABBVelocitySuite2018a` |
+| Nuclear microreactors | 30 |  |
 ```
 
 Retirement of existing fossil and nuclear capacity in ReEDS is primarily a function of announced retirement dates and technology-specific estimated lifetimes, taken from the AEO 2026 NEMS plant database and EIA 860M.
@@ -1583,7 +1585,7 @@ The capital cost multipliers for PV, land-based wind, and offshore wind are inco
 
 ### Outage Rates
 
-Forced outages for combined cycle, combustion turbine, nuclear (conventional and SMR), steam (coal), nuclear, hydro and pumped hydro, and diesel generators
+Forced outages for combined cycle, combustion turbine, nuclear (conventional and SMR), steam (coal), hydro and pumped hydro, and diesel generators
 are modeled using temperature-dependent forced outage rates from {cite}`murphyTimedependentModelGenerator2019`.
 Some regions experience air temperatures outside the -15--35°C range reported in {cite}`murphyTimedependentModelGenerator2019`;
 outage rates outside this temperature range are linearly extrapolated up to a maximum of 40%,
@@ -2368,6 +2370,7 @@ making the following assumptions (some of which can be changed by the user):
 | --- | --- | --- |
 | Nuclear (conventional) | 1000 | 298 |
 | Nuclear (SMR) | 300 | 298 |
+| Nuclear (microreactors) | 6.2 | 298 |
 | Pumped hydro | 1000 | 24 |
 | Combined cycle | 247 | 48 |
 | Coal, nonintegrated gasification and combined cycle (IGCC) | 650 | 55 |
@@ -2674,6 +2677,7 @@ No data exist for some power-cooling technology combinations (gas-CC-CCS + once-
 |         Oil/gas steam|             0.981|              1.000|    1.045|             0.981|
 |               Nuclear|             0.981|              1.000|      n/a|             0.981|
 |           Nuclear SMR|             0.981|              1.000|      n/a|             0.981|
+|           Nuclear microreactors|   0.981|              1.000|      n/a|             0.981|
 |              Biopower|             0.981|              1.000|    1.045|             0.981|
 |  Cofired coal (pre-1995)|          0.981|              1.000|    1.045|             0.981|
 | Cofired coal (post-1995)|          0.981|              1.000|    1.045|             0.981|
@@ -2695,6 +2699,7 @@ No data exist for some power-cooling technology combinations (gas-CC-CCS + once-
 | Oil/gas steam                               | 0.989        | 1.000         | 1.051 | 0.989        |
 | Nuclear                                     | 0.989        | 1.000         | n/a   | 0.989        |
 | Nuclear SMR                                 | 0.989        | 1.000         | n/a   | 0.989        |
+| Nuclear microreactors                       | 0.989        | 1.000         | n/a   | 0.989        |
 | Biopower                                    | 0.989        | 1.000         | 1.051 | 0.989        |
 | Cofired coal (pre-1995)                     | 0.989        | 1.000         | 1.051 | 0.989        |
 | Cofired coal (post-1995)                    | 0.989        | 1.000         | 1.051 | 0.989        |
@@ -2716,6 +2721,7 @@ No data exist for some power-cooling technology combinations (gas-CC-CCS + once-
 | Oil/gas steam                               | 0.985        | 1.000         | 1.050  | 0.985        |
 | Nuclear                                     | 0.973        | 1.000         | n/a    | 0.973        |
 | Nuclear SMR                                 | 0.973        | 1.000         | n/a    | 0.973        |
+| Nuclear microreactors                       | 0.973        | 1.000         | n/a    | 0.973        |
 | Biopower                                    | 0.985        | 1.000         | 1.050  | 0.985        |
 | Cofired coal (pre-1995)                     | 0.985        | 1.000         | 1.050  | 0.985        |
 | Cofired coal (post-1995)                    | 0.985        | 1.000         | 1.050  | 0.985        |
@@ -2742,6 +2748,7 @@ Water withdrawal and consumption rates coupled with assignment of water source t
 | Oil/gas steam | 35,000 | 1,203 | 0 | 5,950 |
 | Nuclear | 44,350 | 1,101 | n/a | 7,050 |
 | Nuclear SMR | 44,350 | 1,101 | n/a | 7,050 |
+| Nuclear microreactors | 44,350 | 1,101 | n/a | 7,050 |
 | Biopower | 35,000 | 878 | 0 | 450 |
 | Cofired coal (pre-1995) | 35,000 | 878 | 0 | 450 |
 | Cofired coal (post-1995) | 35,000 | 878 | 0 | 450 |
@@ -2763,6 +2770,7 @@ Water withdrawal and consumption rates coupled with assignment of water source t
 | Oil/gas steam | 240 | 826 | 0 | 240 |
 | Nuclear | 269 | 672 | n/a | 610 |
 | Nuclear SMR | 269 | 672 | n/a | 610 |
+| Nuclear microreactors | 269 | 672 | n/a | 610 |
 | Biopower | 300 | 553 | 0 | 390 |
 | Cofired coal (pre-1995) | 300 | 553 | 0 | 390 |
 | Cofired coal (post-1995) | 300 | 553 | 0 | 390 |
@@ -2984,7 +2992,7 @@ In ReEDS, however, an a priori analysis was performed to estimate which credit w
 The assignments are as follows:
 
 - **PTC:** Land-based wind, utility-scale PV, and biopower
-- **ITC:** Offshore wind, CSP, geothermal, hydropower, new nuclear (both conventional and SMR), PSH, distributed PV, and batteries.
+- **ITC:** Offshore wind, CSP, geothermal, hydropower, new nuclear (conventional, SMR and microreactor), PSH, distributed PV, and batteries.
 
 PV-battery gets both the PTC and ITC in ReEDS.
 The PTC is applied only to the PV portions of PVB generation, and the ITC is applied to the battery component.

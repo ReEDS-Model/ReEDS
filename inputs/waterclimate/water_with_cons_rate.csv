@@ -58,6 +58,10 @@ nuclear-SMR,o,with,44350
 nuclear-SMR,r,with,1101
 nuclear-SMR,d,with,0
 nuclear-SMR,p,with,7050
+nuclear-microreactor,o,with,44350
+nuclear-microreactor,r,with,1101
+nuclear-microreactor,d,with,0
+nuclear-microreactor,p,with,7050
 geothermal,n,with,40
 biopower,o,with,35000
 biopower,r,with,878

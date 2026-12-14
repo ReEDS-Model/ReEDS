@@ -43,6 +43,7 @@ geohydro_allkm_1*geohydro_allkm_10,30
 egs_nearfield_1*egs_nearfield_10,30
 Nuclear,80
 Nuclear-SMR,80
+Nuclear-microreactor,30
 hydro,300
 hydD,300
 hydND,300

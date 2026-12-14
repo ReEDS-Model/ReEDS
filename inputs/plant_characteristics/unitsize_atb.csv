@@ -39,6 +39,7 @@ beccs_max,50,biopower assumption
 lfill-gas,50,biopower assumption
 nuclear,1000,https://atb.nlr.gov/electricity/2024/nuclear
 nuclear-smr,300,https://atb.nlr.gov/electricity/2024/nuclear
+nuclear-microreactor,6.2,https://atb.nlr.gov/electricity/2025/nuclear
 upv,100,https://atb.nlr.gov/electricity/2024/utility-scale_pv
 dupv,100,upv assumption
 wind-ons,200,https://atb.nlr.gov/electricity/2024/land-based_wind
