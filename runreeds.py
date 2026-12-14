@@ -956,6 +956,7 @@ def write_batch_script(
             'recf',
             'WriteHintage',
             'transmission',
+            'writeloadsupplycurves',
             'outage_rates',
             'forecast',
             'hourly_repperiods',

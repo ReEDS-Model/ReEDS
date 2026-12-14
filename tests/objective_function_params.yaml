@@ -99,6 +99,11 @@ tsc_binwidth:
 trans_cost_cap_fin_mult:
   indexsets:
   - t
+cost_loadsite_dev:
+  indexsets:
+  - val_loadsite_dev
+  switchon:
+    Sw_LoadSiteDev: 1
 transmission_cost_nonac:
   indexsets:
     - routes_inv

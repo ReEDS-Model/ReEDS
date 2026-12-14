@@ -20,6 +20,7 @@ positive variables
   EXCESS(r,allh,t)                "--MW-- excess load (only allowed before Sw_StartMarkets)"
   CAP_LOADSITE(r,licbin,t)        "--MW-- capacity of flexibly sited load"
   INV_LOADSITE(r,licbin,t)        "--MW-- capacity of flexibly sited load installed in model year"
+  INV_LOADSITE_DEV(r,ldbin,t)     "--MW-- capacity of flexibly sited load installed in model year, used to track load development costs"
   OP_LOADSITE(r,allh,t)           "--MW-- operations of flexibly sited load"
 
 * capacity and investment variables
@@ -145,6 +146,8 @@ EQUATION
  eq_loadsite_inv(r,licbin,t)            "--MW-- CAP_LOADSITE accumulates INV_LOADSITE"
  eq_loadsite_cap(r,allh,t)              "--MW-- Realized load from optimally sited load must be less than optimally sited load capacity"
  eq_loadsite_binlim(r,licbin,t)         "--MW-- Realized load from optimally sited load must not exceed the load interconnection bin limit"
+ eq_loadsite_dev_inv(r,t)               "--MW-- Load development and load interconnection investment must match"
+ eq_loadsite_dev_binlim(r,ldbin,t)      "--MW-- Cumulative load development must not exceed available capacity"
  eq_loadsite_op(r,t)                    "--MW-- Realized load from optimally sited load must sum to Sw_LoadSiteCF"
  eq_loadsite_siting(loadsitereg,t)      "--MW-- Optimally sited load capacity must sum to loadsite_annual"
 
@@ -394,7 +397,8 @@ eq_loadcon(r,h,t)$tmodel(t)..
 * - CAP_LOADSITE is used when Sw_LoadSiteCF = 1 because OP_LOADSITE = CAP_LOADSITE
 *   (the effect is the same but avoiding the h-indexed OP_LOADSITE reduces solve time)
     + OP_LOADSITE(r,h,t)$[Sw_LoadSiteCF$(Sw_LoadSiteCF<1)$val_loadsite(r)]
-    + sum{licbin, CAP_LOADSITE(r,licbin,t)}$[(Sw_LoadSiteCF=1)$val_loadsite(r)]
+    + sum{licbin$[(not Sw_LoadSiteDev) or lic_bin_feas(r,licbin)],
+          CAP_LOADSITE(r,licbin,t)}$[(Sw_LoadSiteCF=1)$val_loadsite(r)]
 
 * [plus] load for industrial and converted fuel facilities (FINITO),
 * including the PRM for stress periods
@@ -435,7 +439,7 @@ eq_loadsite_cap(r,h,t)
     $(Sw_LoadSiteCF<1)
     $val_loadsite(r)]..
 
-    sum{licbin, CAP_LOADSITE(r,licbin,t) }
+    sum{licbin$[(not Sw_LoadSiteDev) or lic_bin_feas(r,licbin)], CAP_LOADSITE(r,licbin,t) }
 
     =g=
 
@@ -459,7 +463,38 @@ eq_loadsite_binlim(r,licbin,t)
 ;
 
 * ---------------------------------------------------------------------------
+* Load development and interconnection share investment totals but have separate supply curves
+eq_loadsite_dev_inv(r,t)
+    $[tmodel(t)
+    $Sw_LoadSiteDev
+    $val_loadsite(r)
+    $(not Sw_PCM)]..
 
+    + sum{ldbin$val_loadsite_dev(r,ldbin),
+          INV_LOADSITE_DEV(r,ldbin,t)
+         }
+
+    =e=
+
+    + sum{licbin$lic_bin_feas(r,licbin),
+          INV_LOADSITE(r,licbin,t)
+         }
+;
+
+eq_loadsite_dev_binlim(r,ldbin,t)
+    $[tmodel(t)
+    $Sw_LoadSiteDev
+    $val_loadsite_dev(r,ldbin)
+    $(not Sw_PCM)]..
+
+    + sum{tt$[(yeart(tt) <= yeart(t))$(tmodel(tt) or tfix(tt))],
+          INV_LOADSITE_DEV(r,ldbin,tt)
+         }
+
+    =l=
+
+    cap_loadsite_dev(r,ldbin)
+;
 * ---------------------------------------------------------------------------
 * Realized load from optimally sited load must sum to Sw_LoadSiteCF
 eq_loadsite_op(r,t)
@@ -472,7 +507,8 @@ eq_loadsite_op(r,t)
 
     =g=
 
-    sum{licbin, CAP_LOADSITE(r,licbin,t) } * sum{h, hours(h) } * Sw_LoadSiteCF
+    sum{licbin$[(not Sw_LoadSiteDev) or lic_bin_feas(r,licbin)], CAP_LOADSITE(r,licbin,t) }
+    * sum{h, hours(h) } * Sw_LoadSiteCF
 ;
 
 * ---------------------------------------------------------------------------
@@ -482,7 +518,8 @@ eq_loadsite_siting(loadsitereg,t)
     $Sw_LoadSiteCF
     $(not Sw_PCM)]..
 
-    sum{(licbin,r)$[r_loadsitereg(r,loadsitereg)$val_loadsite(r)], CAP_LOADSITE(r,licbin,t)}
+    sum{(licbin,r)$[r_loadsitereg(r,loadsitereg)$val_loadsite(r)
+                   $[(not Sw_LoadSiteDev) or lic_bin_feas(r,licbin)]], CAP_LOADSITE(r,licbin,t)}
 
     =e=
 

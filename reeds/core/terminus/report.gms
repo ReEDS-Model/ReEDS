@@ -22,6 +22,8 @@ sys_costs /
   inv_investment_water_access
   inv_itc_payments_negative
   inv_itc_payments_negative_refurbishments
+  inv_loadsite_development
+  inv_loadsite_interconnection
   inv_spurline_investment
   inv_transmission_interzone_ac_investment
   inv_transmission_interzone_dc_investment
@@ -69,6 +71,8 @@ sys_costs_inv(sys_costs) /
   inv_investment_water_access
   inv_itc_payments_negative
   inv_itc_payments_negative_refurbishments
+  inv_loadsite_development
+  inv_loadsite_interconnection
   inv_spurline_investment
   inv_transmission_interzone_ac_investment
   inv_transmission_interzone_dc_investment
@@ -1579,6 +1583,18 @@ systemcost_ba("inv_transmission_intrazone_investment",r,t)$[tmodel_new(t)$Sw_Tra
               trans_cost_cap_fin_mult(t) * Sw_TransIntraCost * 1000 * INV_POI.l(r,t)
 ;
 
+systemcost_ba("inv_loadsite_development",r,t)$[tmodel_new(t)$Sw_LoadSiteDev] =
+    + sum{ldbin$val_loadsite_dev(r,ldbin),
+          cost_loadsite_dev(r,ldbin) * INV_LOADSITE_DEV.l(r,ldbin,t)
+         }
+;
+
+systemcost_ba("inv_loadsite_interconnection",r,t)$[tmodel_new(t)$Sw_LoadSiteCF] =
+    + sum{licbin$lic_bin_feas(r,licbin),
+          trans_cost_cap_fin_mult(t) * cost_lic_bin(r,licbin) * INV_LOADSITE.l(r,licbin,t)
+         }
+;
+
 systemcost_ba("op_transmission_fom",r,t)$tmodel_new(t) =
 *fixed O&M costs for transmission lines
               sum{(rr,trtype)$routes(r,rr,trtype,t),
@@ -1943,9 +1959,18 @@ reduced_cost(i,v,r,t,rscbin,"INV_RSC")$[rsc_i(i)$valinv_init(i,v,r,t)$m_rscfeas(
 flex_load_out(flex_type,r,h,t) = FLEX.l(flex_type,r,h,t) ;
 * peak_load_adj(r,ccseason,t) = PEAK_FLEX.l(r,ccseason,t) ;
 
-loadsite_cap(r,t)$[Sw_LoadSiteCF$val_loadsite(r)] = sum{licbin, CAP_LOADSITE.l(r,licbin,t)} ;
+loadsite_cap(r,t)$[Sw_LoadSiteCF$val_loadsite(r)] =
+    sum{licbin$[(not Sw_LoadSiteDev) or lic_bin_feas(r,licbin)], CAP_LOADSITE.l(r,licbin,t)} ;
+loadsite_dev_inv(r,ldbin,t)$[tmodel_new(t)$Sw_LoadSiteDev$val_loadsite_dev(r,ldbin)] =
+    INV_LOADSITE_DEV.l(r,ldbin,t) ;
+loadsite_dev_cap(r,ldbin,t)$[tmodel_new(t)$Sw_LoadSiteDev$val_loadsite_dev(r,ldbin)] =
+    + sum{tt$[(yeart(tt) <= yeart(t))$(tmodel(tt) or tfix(tt))],
+          INV_LOADSITE_DEV.l(r,ldbin,tt)
+         }
+;
 loadsite_op(r,h,t)$[Sw_LoadSiteCF$(Sw_LoadSiteCF<1)$val_loadsite(r)] = OP_LOADSITE.l(r,h,t) ;
-loadsite_op(r,h,t)$[(Sw_LoadSiteCF=1)$val_loadsite(r)] = sum{licbin, CAP_LOADSITE.l(r,licbin,t)} ;
+loadsite_op(r,h,t)$[(Sw_LoadSiteCF=1)$val_loadsite(r)] =
+    sum{licbin$[(not Sw_LoadSiteDev) or lic_bin_feas(r,licbin)], CAP_LOADSITE.l(r,licbin,t)} ;
 
 *=========================
 * Production activities

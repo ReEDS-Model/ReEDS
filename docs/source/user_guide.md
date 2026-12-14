@@ -136,6 +136,68 @@ The `GSw_LoadProfiles` switch corresponds to a file saved to `inputs/remote/dema
 | EER2025_100by2050 | 100% decarbonization by 2050 scenario. This does not explicitly include the impacts of the Inflation Reduction Act. However, due to its decarbonization, it is a more aggressive electrification profile than EER2025_IRAlow. | Purchased from Evolved Energy Research in 2024. More information can be found in [EER's 2024 Annual Decarbonization Report](https://www.evolved.energy/us-adp-2024). This is the "Central" scenario in EER's 2024 ADP. | 2007-2013 & 2016-2023 |
 
 
+### Endogenous data-center development supply curves
+
+Endogenous load siting can include regional development costs and developable
+capacity from a reVeal GeoPackage layer, in addition to the existing
+grid-interconnection supply curves. This option is **off by default**.
+
+| Switch | Choices | Default |
+| --- | --- | --- |
+| `GSw_LoadSiteDev` | `0` (off), `1` (on) | `0` |
+| `GSw_LoadSiteDevFile` | Absolute GeoPackage path; required when enabled | `none` |
+| `GSw_LoadSiteDevCache` | `auto` or absolute SQLite cache path | `auto` |
+| `GSw_LoadSiteDevPercentile` | Suitability percentile from `0` to `100` | `95` |
+| `GSw_LoadSiteDevCostCase` | `low`, `mid`, `high` | `mid` |
+
+For example, set `GSw_LoadSiteDev=1`,
+`GSw_LoadSiteDevFile=/absolute/path/to/grid_combined.gpkg`, and
+`GSw_LoadSiteCF=1` in a case, and select the desired `GSw_LoadSiteTrajectory`.
+Fractional capacity factors (`0 < GSw_LoadSiteCF < 1`) are also supported.
+The option requires positive load-site capacity factor; it does not itself
+specify the amount of demand to site.
+
+The default screen retains sites with scores at or above the national, unweighted 95th
+percentile of unique positive-capacity cells, calculated before study-region
+filtering. Suitability is an eligibility filter, not a cost penalty.
+Cell capacity is allocated among counties by county-covered area and aggregated
+to the case's regions. Bins group identical costs after dollar conversion and
+rounding to cents. See the [load input README](../../inputs/load/README.md)
+for the source schema, spatial assumptions, and Python reader interface.
+
+Capacities and costs use **total facility electrical MW**, without a PUE
+conversion or subtraction of existing data centers. Costs cover upfront land
+and other non-IT construction in constant 2035 USD, converted to `dollar_year`.
+They are charged once on new builds, discounted using the capital present-value
+factor, without transmission financing multipliers or tax credits. Costs stay
+constant in real terms over the modeled horizon.
+
+Each region's new development and interconnection MW must match, while their
+separate cumulative supply curves constrain available capacity and contribute
+additive costs. Development capacity does not retire or replenish. The model
+does not match individual cells to particular interconnection bins.
+
+`GSw_LoadSiteDevCache=auto` stores reusable county allocations in
+`reeds_inputs/loadsite_county_allocations.sqlite` beside the source GeoPackage.
+The preprocessing machine must have source/cache access and permission to
+create or replace the cache. Changes to source contents or county boundaries
+invalidate the cache; changing percentile, cost case, or study region reuses it.
+Run provenance is saved to `inputs_case/loadsite_development_source.json`.
+The GeoPackage itself is never modified.
+
+The usual HDF-to-GDX pipeline loads the generated development parameters.
+Outputs `loadsite_dev_inv(r,ldbin,t)` and `loadsite_dev_cap(r,ldbin,t)` report new
+and cumulative facility MW. System-cost categories
+`inv_loadsite_development` and `inv_loadsite_interconnection` report the two
+capital components; BokehPivot labels them Large Load Capex and Interconnection
+Capex. The interconnection category also closes an existing reporting omission
+when development is disabled; it does not change the interconnection objective.
+Neither category is added to the retail-rate module's utility capex list.
+
+With the option disabled, no GeoPackage is read and optimization behavior is
+unchanged. An enabled case requires a Pacific test run and comparison report
+before use in analyses; the small formulation tests do not replace this check.
+
 ### Resources for more info about ReEDS's load profiles
 
 - [Standard Scenarios 2024](https://docs.nlr.gov/docs/fy25osti/92256.pdf) has a appendix that synthesizes what is included in these demand profiles in more detail. See pg 37-45 for more information. Note that this describes the previous batch of EER profiles from June 2023; however, the high level trends will be largely consistent between the previous and current profiles.

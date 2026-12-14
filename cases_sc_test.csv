@@ -1,7 +1,10 @@
 ,Default Value,test_10GW,test_20GW,test_50GW
-ignore,1,,0,0
+ignore,1,,,0
 GSw_Region,r/NC_PJM.VA_E.VA_W.WV,,,
 endyear,2035,,,
 GSw_GasCurve,2,,,
 GSw_LoadSiteCF,1,,,
 GSw_LoadSiteTrajectory,country_10GW,,country_20GW,country_50GW
+GSw_LoadSiteDev,1,,,
+GSw_LoadSiteDevFile,/kfs2/projects/largeload/geospatial/runs/cost_integration_2026_10_26/grid_combined.gpkg,,,
+GSw_LoadSiteDevPercentile,99,,,

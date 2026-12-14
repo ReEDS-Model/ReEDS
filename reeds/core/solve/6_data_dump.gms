@@ -269,7 +269,8 @@ flex_load(r,h) = sum{(flex_type,t)$tcur(t), load_exog_flex(flex_type,r,h,t) } ;
 
 flex_load_opt(r,h) = sum{(flex_type,t)$tcur(t), FLEX.l(flex_type,r,h,t) } ;
 
-ra_cap_loadsite(r,t)$[Sw_LoadSiteCF$val_loadsite(r)] = sum{licbin, CAP_LOADSITE.l(r,licbin,t) } ;
+ra_cap_loadsite(r,t)$[Sw_LoadSiteCF$val_loadsite(r)] =
+    sum{licbin$[(not Sw_LoadSiteDev) or lic_bin_feas(r,licbin)], CAP_LOADSITE.l(r,licbin,t) } ;
 
 * FINITO load, converted from enduse to busbar
 $ifthene.linked_load Sw_FINITO_Link==1

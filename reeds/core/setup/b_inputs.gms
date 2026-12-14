@@ -3997,6 +3997,9 @@ val_loadsite(r)
          loadsite_annual(loadsitereg,t)
     } = yes ;
 
+set val_loadsite_dev(r,ldbin) "Feasible load development bins" ;
+val_loadsite_dev(r,ldbin)$[Sw_LoadSiteDev$val_loadsite(r)$cap_loadsite_dev(r,ldbin)] = yes ;
+
 table can_growth_rate(st,allt) "growth rate for candadian demand by province"
 $offlisting
 $ondelim

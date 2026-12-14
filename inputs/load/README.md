@@ -34,3 +34,171 @@ The scenario is chosen with the `demandscen` switch, and the file is copied into
 - `loadsite_country_test.csv`: Load trajectory [MW] to be optimally sited, by load-site region and year
   - The file is selected by the `GSw_LoadSiteTrajectory` switch and is only used when `GSw_LoadSiteCF` > 0
   - The first column may use any region hierarchy level (`st`, `transreg`, `transgrp`, `interconnect`, etc.), which must match the level named in the file title: `loadsite_{level}_{name}.csv`
+- `loadsite_country_test.csv`:
+
+### reVeal large load development supply curves
+
+`reeds.input_processing.writeloadsupplycurves` reads a reVeal GeoPackage directly and builds
+regional development supply curves using cached county allocations. Set `GSw_LoadSiteDev=1`
+to include these curves in endogenous load siting. The default is off, leaving
+existing siting behavior unchanged. Previously prepared county-mapped HDF5
+tables remain supported by the Python reader, but the run pipeline uses a
+GeoPackage.
+
+#### Run configuration and model linkage
+
+Set `GSw_LoadSiteDevFile` to the absolute source reVeal GeoPackage path and use
+`0 < GSw_LoadSiteCF <= 1` with an appropriate `GSw_LoadSiteTrajectory`.
+`GSw_LoadSiteDevPercentile` defaults to `95`; `GSw_LoadSiteDevCostCase` defaults
+to `mid` (also `low` or `high`). `GSw_LoadSiteDevCache=auto` uses
+`reeds_inputs/loadsite_county_allocations.sqlite` beside the source; alternatively,
+provide an absolute SQLite path. Source and cache must be accessible from the
+machine performing preprocessing. Building or replacing the cache requires
+write access to its directory.
+
+The preprocessing step writes `ldbin`, `cap_loadsite_dev(r,ldbin)`, and
+`cost_loadsite_dev(r,ldbin)` to the standard `inputs_case/inputs.h5` container.
+These are loaded into GAMS through the existing HDF-to-GDX step, not through
+additional CSV inputs. `inputs_case/loadsite_development_source.json` records
+the source/cache provenance, screening threshold, cost case, and dollar year.
+When disabled, the step writes empty development inputs without reading the
+GeoPackage.
+
+New development investment must equal new interconnection investment in each
+region and year. Each development bin has a cumulative capacity limit across
+solve years, with no retirement or replenishment. The two supply curves remain
+separate: their costs add, but no cell-to-interconnection-bin pairing is assumed.
+When development is enabled, model load, capacity reports, and resource adequacy
+include only feasible interconnection bins. Disabled-mode bin handling is unchanged.
+Both fixed-load (`GSw_LoadSiteCF=1`) and flexible-load (`0 < GSw_LoadSiteCF < 1`)
+siting use these limits. No hourly development variables, binaries, or SOS2
+constraints are added.
+
+Development costs are charged once on new facility MW using the capital
+present-value factor. They are constant in real terms across model years;
+no transmission financing multiplier or investment tax credit is applied.
+Outputs `loadsite_dev_inv(r,ldbin,t)` and `loadsite_dev_cap(r,ldbin,t)` report
+new and cumulative development in MW. System-cost outputs include
+`inv_loadsite_development` and `inv_loadsite_interconnection`; the latter also
+reports the pre-existing interconnection objective cost when development is off.
+These new categories are not added to the retail-rate module's
+enumerated utility capital expenditures; private development is not treated
+as regulated utility investment.
+
+Focused checks from the repository root are
+`pytest tests/test_writeloadsupplycurves.py tests/test_loadsite_model.py`. The model tests
+require an authorized GAMS installation with CPLEX; put GAMS on `PATH` before
+running them (on Kestrel, `module load gams`). Before analysis use, also run the
+Pacific case with development enabled and produce a comparison report. These
+small tests do not validate full-pipeline or default-case neutrality.
+
+#### Direct reVeal GeoPackage ingestion
+
+The `grid_combined` layer must contain `sc_point_gid`, `developable_capacity_mw`,
+`suitability_score`, and the three
+`data_center_costs_{low,mid,high}_2035_dollar_mill_per_mw` columns.
+`sc_point_gid` must uniquely identify cells. Costs are converted from million
+2035 USD/MW to 2035 USD/MW on reading; the source GeoPackage is not modified.
+Costs for large loads other than data centers are not yet implemented.
+
+County intersections use the Census TIGER 2022 polygons provided by
+`reeds.spatial.get_map('county', source='tiger')` and equal-area EPSG:5070.
+Each cell's capacity is distributed among intersecting counties in proportion
+to their shares of **county-covered area**. This assumes uniform capacity within
+that covered area. Partially covered cells retain their full supplied capacity,
+rather than losing capacity in proportion to offshore or cross-border area.
+Partial coverage is reported as a warning.
+
+Cells with no positive-area county intersection remain in the national
+percentile population and are reported with their total capacity. They have
+no FIPS assignment; supply-curve construction raises an error if they are
+eligible. They are never reassigned to the nearest county.
+
+The caller must supply a writable `cache_path` outside the source file. This
+SQLite cache contains only cell/county identifiers, area fractions, coverage
+fractions, and provenance, not costs or suitability. Source-content and
+county-geometry/FIPS hashes plus an allocation-method version determine
+cache validity. Changing the percentile, cost case, or study region reuses
+the allocation; changing source contents, boundaries, or the method rebuilds
+it. Corrupt caches raise errors rather than being silently reused. New caches
+are written atomically, and geometry errors are not silently repaired.
+
+```python
+from pathlib import Path
+
+import reeds
+from reeds.input_processing import writeloadsupplycurves
+
+source = Path('/path/to/grid_combined.gpkg')
+county2zone = reeds.io.get_county2zone(GSw_ZoneSet='z90')
+curve, cutoff = writeloadsupplycurves.read_supply_curve(
+    source,
+    county2zone,
+    regions=county2zone.unique().tolist(),
+    dollar_year=2004,
+    cache_path=source.parent / 'reeds_inputs' / 'loadsite_county_allocations.sqlite',
+    min_percentile=95,
+    cost_case='mid',
+)
+```
+
+Provide a **national** county-to-zone Series indexed by five-digit FIPS strings,
+plus the active zone list in `regions`. Missing eligible counties in that
+mapping raise an error. For custom boundaries, pass `counties` as a
+GeoDataFrame with `FIPS` and polygon geometry columns and a defined CRS.
+
+#### Site-table interface
+
+`read_geopackage_sites(source, cache_path=...)` returns county-mapped rows with
+the following schema. Alternatively, upstream preparation in
+ReEDS_Input_Processing may supply a pandas HDF5 file with these columns in a
+table named `sites`. Retain the full national positive-capacity population,
+not just sites within the study region:
+
+| Column | Meaning |
+| --- | --- |
+| `site_id` | Unique original grid-cell identifier, such as `sc_point_gid`. |
+| `FIPS` | Five-digit county FIPS string, including leading zeros. |
+| `developable_capacity_mw` | Total potential in MW of facility electrical capacity allocated to this county. |
+| `suitability_score` | Unitless suitability in [0, 1]. |
+| `cost_low_usd2035_per_mw` | Low upfront development cost in constant 2035 USD per facility MW. |
+| `cost_mid_usd2035_per_mw` | Mid upfront development cost in constant 2035 USD per facility MW. |
+| `cost_high_usd2035_per_mw` | High upfront development cost in constant 2035 USD per facility MW. |
+
+When supplying an HDF5 table, omit geometry. If splitting a cell across county
+boundaries, conserve its total capacity, retain its original `site_id`, and
+keep its score and costs identical across the pieces. Each `site_id`/`FIPS`
+pair must occur once. Document the spatial allocation method upstream.
+Write with `sites.to_hdf(path, key='sites', format='table')`.
+
+#### Eligibility and economic assumptions
+
+- Capacity and costs are both on a **total facility electrical MW** basis, with
+  no PUE conversion. All total potential is available for new builds; existing
+  data centers are not subtracted in this initial version.
+- Costs cover land and other non-IT construction, excluding grid interconnection
+  and electricity. Interconnection supply curves remain separate.
+- The default eligibility cutoff is the **95th percentile** of suitability across
+  unique positive-capacity national cells, unweighted by MW. The caller can set
+  any percentile from 0 to 100. Linear interpolation determines the cutoff;
+  scores equal to the cutoff remain eligible, retaining approximately the
+  highest-scoring 5% of cells. Zero-capacity cells are excluded.
+  Split cells count once, and selecting study regions does not change the cutoff.
+- Suitability only filters eligibility; it does not scale capacity or add a
+  monetary penalty. Confirm upstream that capacity has not already been
+  screened using the same percentile criterion.
+- The selected cost case defaults to `mid`; `low` and `high` are also supported.
+  Eligible sites with missing, negative, or nonfinite selected costs raise an
+  error, including sites outside the selected study region. Resolve missing
+  costs upstream; do not replace them with zero.
+
+For either input format, `read_supply_curve` uses repository inflation factors
+to convert 2035 USD to the model dollar year.
+
+The reader returns `(curve, suitability_cutoff)`. The curve has columns `r`,
+`ldbin`, `cap_loadsite_dev` (MW), and `cost_loadsite_dev` (model-dollar-year USD/MW).
+Costs are converted to the model dollar year and rounded to two decimal places
+before grouping. Each region's bins are ordered by increasing cost, with capacity
+summed across sites sharing that rounded cost. Bin capacities are **incremental**,
+not cumulative, and are not rounded. There is no
+unlimited-capacity fallback bin and no approximation by a single regional mean.

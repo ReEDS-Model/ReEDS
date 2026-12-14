@@ -257,6 +257,7 @@ load_allyear.csv,.csv,0,None,t,"*r,h",0,0,linear_5,0,None,done,linear_5
 load_multiplier.csv,.csv,0,None,year,r,0,0,linear_5,0,None,done,linear_5
 load.h5,.h5,0,None,year,datetime,1,keepindex,linear_5,None,None,done,linear_5
 loadsite_annual.csv,.csv,0,None,t,*loadsitereg,9999,0,constant,0,None,,
+loadsite_development_source.json,.json,1,,,,9999,,,,,,
 maps.gpkg,.gpkg,1,None,9999,None,9999,0,constant,None,None,new,
 maxage.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 maxdailycf.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
@@ -564,6 +565,9 @@ tsc_binwidth,inputs.h5,1,,,,9999,,,,,,
 tsc_forward,inputs.h5,1,,,,9999,,,,,,
 tsc_reverse,inputs.h5,1,,,,9999,,,,,,
 tscbin,inputs.h5,1,,,,9999,,,,,,
+ldbin,inputs.h5,1,,,,9999,,,,,,
+cap_loadsite_dev,inputs.h5,1,,,,9999,,,,,,
+cost_loadsite_dev,inputs.h5,1,,,,9999,,,,,,
 usda_region,inputs.h5,1,,,,9999,,,,,,
 v,inputs.h5,1,,,,9999,,,,,,
 wst_surface,inputs.h5,1,,,,9999,,,,,,

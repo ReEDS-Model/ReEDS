@@ -17,6 +17,8 @@ inv_investment_spurline_costs_rsc_technologies,Interconnection Capex,Capital
 inv_investment_water_access,Gen & Stor Capex,Capital
 inv_itc_payments_negative_refurbishments,ITC,Capital
 inv_itc_payments_negative,ITC,Capital
+inv_loadsite_development,Large Load Capex,Capital
+inv_loadsite_interconnection,Interconnection Capex,Capital
 inv_pumpedhydro_investment,Gen & Stor Capex,Capital
 inv_spurline_investment,Interconnection Capex,Capital
 inv_transmission_intrazone_investment,Interconnection Capex,Capital
