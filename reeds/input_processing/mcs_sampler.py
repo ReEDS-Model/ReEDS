@@ -590,6 +590,7 @@ def get_dist_instructions(reeds_path: str, inputs_case: str) -> Tuple[pd.DataFra
     regions_and_agglevel = copy_files.get_regions_and_agglevel(
         reeds_path, inputs_case, save_regions_and_agglevel=False)
 
+    source_deflator_map = copy_files.get_source_deflator_map(reeds_path,inputs_case,False)
     hierarchy_file = reeds.io.get_hierarchy(inputs_case).reset_index()
 
     # Save the auxiliary info in a dictionary.

@@ -111,13 +111,12 @@ def read_runfiles(reeds_path, sw):
 def get_deflator_from_dollaryear_file(reeds_path, input_folder, filename):
     """
         given an input_folder and filename, get the deflator from the dollaryear.csv file
-
-    """
-
-    deflator = pd.read_csv(
-        os.path.join(reeds_path, 'inputs', 'financials', 'deflator.csv'),
-        header=0, names=['Dollar.Year', 'Deflator'], index_col='Dollar.Year').squeeze(1)
-
+     """
+    
+        deflator = pd.read_csv(
+            os.path.join(reeds_path, 'inputs', 'financials', 'deflator.csv'),
+            header=0, names=['Dollar.Year', 'Deflator'], index_col='Dollar.Year').squeeze(1)
+    
     dy = pd.read_csv(os.path.join(reeds_path, 'inputs', input_folder, 'dollaryear.csv'))
     match = dy.loc[dy['Scenario'].astype(str).str.strip() == filename, 'Dollar.Year']
     if match.empty:
@@ -125,6 +124,53 @@ def get_deflator_from_dollaryear_file(reeds_path, input_folder, filename):
     dollar_year = int(float(match.iloc[0]))
 
     return float(deflator.loc[dollar_year])
+def get_source_deflator_map(reeds_path,inputs_case,write_out=True):
+    """
+    Get the deflator for each input file
+    """
+    # Inflation-adjusted inputs
+    sources_dollaryear = pd.read_csv(
+        os.path.join(reeds_path,'docs','sources.csv'),
+        usecols=["RelativeFilePath", "DollarYear"]
+    )
+    
+    ### Deflator Calculation
+    # The deflator values are calculated relative to the reeds dollar year to most recent 
+    # inputs dollar year by using inflatable.
+    # Define the base year and current year for the deflator calculation.
+    scalars = reeds.io.get_scalars(full=True)
+    reeds_dollar_year=int(scalars.loc['dollar_year', 'value'])
+    max_dollar_year = pd.to_numeric(sources_dollaryear['DollarYear'], errors='coerce').max()
+
+    # Define the deflator 
+    inflatable = reeds.io.get_inflatable()  
+    deflator =( 1 / inflatable[reeds_dollar_year].loc[reeds_dollar_year:max_dollar_year]).reset_index() 
+    deflator.columns = ['*Dollar.Year', 'Deflator']
+    
+    # if get_source_deflator_map function is being called from mcs_sampler,
+    # we do not want to write out the deflator.csv file as it is only used for 
+    # the copy_files function.
+
+    if write_out:
+        deflator.to_csv(os.path.join(inputs_case, 'deflator.csv'), index=False)
+
+    deflator.rename(columns={'*Dollar.Year': 'Dollar.Year'}, inplace=True)
+
+    # Create a mapping between inputs' relative filepaths and their deflation
+    # multipliers based on the dollar years their monetary values are in
+    sources_dollaryear = (
+        # Filter out rows that don't contain a valid dollar year
+        sources_dollaryear[pd.to_numeric(sources_dollaryear['DollarYear'], errors='coerce').notnull()]
+        # Note: We must remove the backslash that prepends each relative filepath
+        # for compatibility with the 'os' package (otherwise it is treated as an absolute path)
+        .assign(RelativeFilePath=sources_dollaryear["RelativeFilePath"].str[1:])
+        .astype({"DollarYear": "int64"})
+        .rename(columns={"DollarYear": "Dollar.Year"})
+        .merge(deflator,on="Dollar.Year",how="left")
+    )
+    
+    source_deflator_map = dict(zip(sources_dollaryear["RelativeFilePath"], sources_dollaryear["Deflator"]))
+   
 
 def get_regions_and_agglevel(
     reeds_path,
@@ -1292,6 +1338,8 @@ def main(reeds_path, inputs_case):
     # (gswitches.csv is first written at runreeds.py)
     scalar_csv_to_txt(os.path.join(inputs_case,'gswitches.csv'))
     
+    source_deflator_map = get_source_deflator_map(reeds_path,inputs_case)
+
     # Copy non-region files
     write_non_region_files(non_region_files, sw, inputs_case, regions_and_agglevel)
     
