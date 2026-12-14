@@ -193,7 +193,7 @@ def main(casematrix_path=None, batchname=None):
 
     ### Make sure the switch names and values pass the checks in runreeds.py
     sep = ';' if os.name == 'posix' else '&&'
-    cmd = f"cd {reeds_path} {sep} python runreeds.py -b test -c {_batchname} -r 4 -p 1 --dryrun"
+    cmd = f"cd {reeds_path} {sep} python runreeds.py -b test -c {_batchname} -r 4 -p 1 --dryrun -f"
     result = subprocess.run(cmd, shell=True, capture_output=True)
     err = result.stderr.decode()
     if len(err):
