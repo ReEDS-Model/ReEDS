@@ -36,6 +36,18 @@ LIST_TRADE_ARGS = [
     'no-trade-neighbours',
 ]
 NO_VALUE = 'none'
+PATH_LINK_KEYS = ['dim_repo', 'config_template', 'tech_names']
+PATH_TRADE_ARGS = ['system', 'county-shapes', 'county-zones']
+
+
+def absolute_path(value: str, base_dir: Path, described_as: str) -> str:
+    path = Path(value)
+    if not path.is_absolute():
+        path = Path(base_dir, path)
+    path = path.resolve()
+    if not path.exists():
+        raise FileNotFoundError(f'{described_as} is {value}, which gives {path}; it does not exist')
+    return path.as_posix()
 
 
 def read_link_file(path: Path) -> dict:
@@ -70,6 +82,15 @@ def read_link_file(path: Path) -> dict:
             raise KeyError(
                 f'{path}: zone_trade_script_args for {zone} repeats the trade_script_args {repeated}'
             )
+    link_dir = Path(path).resolve().parent
+    for key in PATH_LINK_KEYS:
+        link[key] = absolute_path(link[key], link_dir, f'{path}: {key}')
+    for name in PATH_TRADE_ARGS:
+        if name not in link['trade_script_args']:
+            raise KeyError(f'{path}: trade_script_args has no {name}')
+        link['trade_script_args'][name] = absolute_path(
+            link['trade_script_args'][name], link_dir, f'{path}: trade_script_args {name}'
+        )
     return link
 
 
@@ -190,9 +211,12 @@ def write_config(
 ) -> Path:
     with open(link['config_template']) as f:
         config = yaml.safe_load(f)
-    for key in ['model_year', 'scope']:
+    for key in ['system', 'model_year', 'scope']:
         if key not in config:
             raise KeyError(f"{link['config_template']} has no '{key}' entry")
+    config['system'] = absolute_path(
+        config['system'], Path(link['config_template']).parent, f"{link['config_template']}: system"
+    )
     if 'previous_run' in config:
         raise KeyError(
             f"{link['config_template']} sets previous_run; the link sets it from the "

@@ -1,4 +1,4 @@
-system: C:/Users/MVANATTA/GitHub/DIM-Make/inputs/UT/ut_years_v6
+system: ../../../../DIM-Make/inputs/UT/ut_years_v6
 model_year: 2030
 credit_hours: rep_stress
 dispatch: lp

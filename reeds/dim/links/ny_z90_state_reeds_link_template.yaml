@@ -1,4 +1,4 @@
-system: C:/Users/MVANATTA/GitHub/DIM-Make/inputs/NY/ny_years_z90_v3
+system: ../../../../DIM-Make/inputs/NY/ny_years_z90_v3
 model_year: 2030
 credit_hours: rep_stress
 dispatch: lp

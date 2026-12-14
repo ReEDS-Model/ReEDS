@@ -1,13 +1,13 @@
-dim_repo: C:/Users/MVANATTA/GitHub/DIM-v2
+dim_repo: ../../../../DIM-v2
 conda_env: dim
 runner: run_county_steps.py
 runner_args: [--transmission, 'on', --free-by, rank_then_county, --rank-share-percent, '2.5', --sweep-stop-after-steps, '5', --round-lines-at, '0.1', --round-units-at, '0.25', --stop-gain-percent, '0.1', --stop-after-steps, '5', --step-gap-percent, '0.01', --step-seconds, '900', --step-lp-method, auto, --solver-log, 'on', --step-tree-threads, '8', --step-reuse-basis, 'on', --step-min-gain-percent, '0.05', --step-reduce-rings, none, --step-reduce-recheck, none, --max-steps, '300', --max-seconds, '14400']
-config_template: C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/tx_reeds_link_template.yaml
+config_template: tx_reeds_link_template.yaml
 run_folder_glob: runs/TX/{year}/ranked_then_county_steps_tx_on/*
 trade_script: input_processing/reeds_neighbour_trade.py
-trade_script_args: {system: 'C:/Users/MVANATTA/GitHub/DIM-Make/inputs/TX/tx_years_z54_v1', county-shapes: 'C:/Users/MVANATTA/GitHub/DIM-Make/raw/TX/cb_2023_us_county_500k.zip', county-zones: 'C:/Users/MVANATTA/GitHub/ReEDS_main/inputs/zones/z54/county2zone.csv', stress-flows: reeds, in-state-export-buses: no_trade}
+trade_script_args: {system: '../../../../DIM-Make/inputs/TX/tx_years_z54_v1', county-shapes: '../../../../DIM-Make/raw/TX/cb_2023_us_county_500k.zip', county-zones: '../../../inputs/zones/z54/county2zone.csv', stress-flows: reeds, in-state-export-buses: no_trade}
 zone_trade_script_args:
   TX_ERCOT_E: {dc-neighbours: none, no-trade-neighbours: TX_MISO}
   TX_ERCOT_W: {dc-neighbours: none, no-trade-neighbours: TX_SPP}
 reeds_zones: [TX_ERCOT_E, TX_ERCOT_W]
-tech_names: C:/Users/MVANATTA/GitHub/DIM-v2/input_processing/reeds_method/reeds_tech_names.csv
+tech_names: ../../../../DIM-v2/input_processing/reeds_method/reeds_tech_names.csv

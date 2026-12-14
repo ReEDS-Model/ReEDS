@@ -1,4 +1,4 @@
-system: C:/Users/MVANATTA/GitHub/DIM-Make/inputs/TX/tx_years_z54_v1
+system: ../../../../DIM-Make/inputs/TX/tx_years_z54_v1
 model_year: 2030
 credit_hours: rep_stress
 dispatch: lp

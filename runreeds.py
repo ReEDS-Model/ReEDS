@@ -318,7 +318,7 @@ def check_compatibility(sw):
         if (not link_path.is_absolute()) or (not link_path.is_file()):
             raise ValueError(
                 f"GSw_DIM=1 but GSw_DIM_LinkFile={sw['GSw_DIM_LinkFile']} "
-                'is not an existing absolute path'
+                'is not an existing file'
             )
         reeds.dim.launch.read_link_file(link_path)
         if float(sw['GSw_MGA_CostDelta']) > 0:
@@ -924,6 +924,10 @@ def setupEnvironment(
     #%% Stop now if any switches are incompatible
     check_cases_format(df_cases)
     for sw in caseSwitches:
+        if int(sw['GSw_DIM']) and not Path(sw['GSw_DIM_LinkFile']).is_absolute():
+            sw['GSw_DIM_LinkFile'] = Path(
+                reeds.io.reeds_path, sw['GSw_DIM_LinkFile']
+            ).resolve().as_posix()
         check_compatibility(sw)
     if dryrun:
         quit()

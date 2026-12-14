@@ -1,14 +1,14 @@
-dim_repo: C:/Users/MVANATTA/GitHub/DIM-v2
+dim_repo: ../../../../DIM-v2
 conda_env: dim
 runner: run_county_steps.py
 runner_args: ['--transmission', 'on', '--free-by', 'rank_then_county', '--rank-share-percent', '2.5', '--sweep-stop-after-steps', '5', '--round-lines-at', '0.1', '--round-units-at', '0.25', '--stop-gain-percent', '0.1', '--stop-after-steps', '5', '--step-gap-percent', '0.01', '--step-seconds', '900', '--step-lp-method', 'auto', '--solver-log', 'on', '--step-tree-threads', '8', '--step-reuse-basis', 'on', '--step-min-gain-percent', '0.05', '--step-reduce-rings', 'none', '--step-reduce-recheck', 'none', '--max-steps', '300', '--max-seconds', '14400']
-config_template: C:/Users/MVANATTA/GitHub/ReEDS_main/reeds/dim/links/ny_z90_reeds_link_template.yaml
+config_template: ny_z90_reeds_link_template.yaml
 run_folder_glob: runs/NY/{year}/ranked_then_county_steps_tx_on/*
 trade_script: input_processing/reeds_neighbour_trade.py
 trade_script_args:
-  system: C:/Users/MVANATTA/GitHub/DIM-Make/inputs/NY/ny_years_z90_v3
-  county-shapes: C:/Users/MVANATTA/GitHub/DIM-Make/raw/NY/cb_2023_us_county_500k.zip
-  county-zones: C:/Users/MVANATTA/GitHub/ReEDS_main/inputs/zones/z90/county2zone.csv
+  system: ../../../../DIM-Make/inputs/NY/ny_years_z90_v3
+  county-shapes: ../../../../DIM-Make/raw/NY/cb_2023_us_county_500k.zip
+  county-zones: ../../../inputs/zones/z90/county2zone.csv
   stress-flows: reeds
 zone_trade_script_args:
   NY_W:
@@ -23,4 +23,4 @@ zone_trade_script_args:
     dc-neighbours: dc0=NJ:LCC,dc1=CT:LCC
     no-trade-border-counties: p36103
 reeds_zones: [NY_W, NY_E, NY_NYC, NY_LI]
-tech_names: C:/Users/MVANATTA/GitHub/DIM-v2/input_processing/reeds_method/reeds_tech_names.csv
+tech_names: ../../../../DIM-v2/input_processing/reeds_method/reeds_tech_names.csv
