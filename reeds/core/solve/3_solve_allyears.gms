@@ -51,14 +51,12 @@ $ifthen.ccdata exist handoff%ds%reeds_data%ds%ccdata_merged_%niter%.gdx
 $gdxin handoff%ds%reeds_data%ds%ccdata_merged_%niter%.gdx
 $loaddcr cc_old_load2 = cc_old
 $loaddcr cc_mar_load2 = cc_mar
-$loaddcr cc_evmc_load2 = cc_evmc
 $loaddcr sdbin_size_load2 = sdbin_size
 $gdxin
 
 cc_old_load(i,r,ccseason,t) = sum{loadset, sum{ccreg$r_ccreg(r,ccreg), cc_old_load2(loadset,i,r,ccreg,ccseason,t) } } ;
 cc_mar_load(i,r,ccseason,t) = sum{loadset, sum{ccreg$r_ccreg(r,ccreg), cc_mar_load2(loadset,i,r,ccreg,ccseason,t) } } ;
 
-cc_evmc_load(i,r,ccseason,t) = sum{loadset, cc_evmc_load2(loadset,i,r,ccseason,t) } ;
 
 sdbin_size_load(ccreg,ccseason,sdbin,t) = sum{loadset, sdbin_size_load2(loadset,ccreg,ccseason,sdbin,t) } ;
 
