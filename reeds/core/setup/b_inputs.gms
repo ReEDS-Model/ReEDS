@@ -220,6 +220,7 @@ set
   cf_tech(i)           "technologies that have a specified capacity factor"
   coal_ccs(i)          "technologies that use coal and have CCS",
   coal(i)              "technologies that use coal",
+  coal_tg(tg)          "technologies that use coal",
   cofire(i)            "cofire technologies",
   combined_cycle(i)    "combined cycle technologies",
   combustion_turbine(i)"combustion turbine technologies",
@@ -285,6 +286,7 @@ set
   storage_interday(i)  "interday storage",
   thermal_storage(i)   "thermal storage technologies",
   upgrade(i)           "technologies that are upgrades from other technologies",
+  upgrade_tg(tg)       "technologies that are upgrades from other technologies",
   upv(i)               "upv generation technologies",
   vre_distributed(i)   "distributed PV technologies",
   vre_no_csp(i)        "variable renewable energy technologies that are not csp",
@@ -766,6 +768,10 @@ tg_i('wind-ofs',i)$ofswind(i) = yes ;
 tg_i('pv',i)$[(pv(i) or pvb(i))$(not distpv(i))] = yes ;
 tg_i('csp',i)$csp(i) = yes ;
 tg_i('gas',i)$gas(i) = yes ;
+*option to exclude aeroderivatives from the queue constraint
+if(Sw_QueueExemptionAero = 1, 
+  tg_i('gas',i)$sameas(i,'Gas-CT_aero') = no 
+) ;
 tg_i('coal',i)$coal(i) = yes ;
 tg_i('nuclear',i)$nuclear(i) = yes ;
 tg_i('battery',i)$battery(i) = yes ;
@@ -1224,6 +1230,21 @@ $include inputs_case%ds%hintage_data.csv
 $offdelim
 $onlisting
 ;
+
+*created by reeds/input_processing/writehintage.py
+*Existing classes made up of combined heat and power (CHP) units. CHP units are only
+*binned separately from non-CHP units (resulting in this set being populated) when
+*Sw_MingenCHP > 0 or Sw_CHPNoRetire = 1.
+$onempty
+set chp_ivr(i,v,r) "existing (initv) classes made up of combined heat and power units"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%chp_hintage.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
 
 * if not updating heat rate on upgrades, change to the default value
 if((not Sw_UpgradeHeatRateAdj),
@@ -2149,6 +2170,9 @@ valinv(i,v,r,t)$[(yeart(t)<firstyear(i))
 * Add aggregations of valinv
 valinv_irt(i,r,t) = sum{v, valinv(i,v,r,t) } ;
 valinv_tg(st,tg,t)$sum{(i,r)$[tg_i(tg,i)$r_st(r,st)], valinv_irt(i,r,t) } = yes ;
+upgrade_tg(tg) = sum{i$tg_i(tg,i), upgrade(i) };
+coal_tg(tg) = sum{i$tg_i(tg,i), coal(i) }; 
+valinv_tg(st,tg,t)$[upgrade_tg(tg)$coal_tg(tg)] = yes ;
 
 * -- valgen specification --
 * if the balancing area and/or its
@@ -2387,14 +2411,14 @@ hydro_capcredit_delta(i,t)$hydro_d(i) =
 *         --- RPS data ---
 *====================================
 
-set RPSCat_i(RPSCat,i,st)     "mapping between rps category and technologies for each state",
-    RecMap(i,RPSCat,st,ast,t) "Mapping set for technologies to RPS categories and indicates if credits can be sent from st to ast",
+set RPSCat_i(RPSCat,i,st)       "mapping between rps category and technologies for each state",
+    RecMap(i,RPSCat,st,ast,htype,t) "Mapping set for technologies to RPS categories and indicates if credits can be sent from st to ast",
     RecStates(RPSCat,st,t)    "states that can generate RECS for their own or other states' requirements",
     RecTrade(RPSCat,st,ast,t) "mapping set between states that can trade RECs with each other (from st to ast)",
     RecTech(RPSCat,i,st,t)    "set to indicate which technologies and classes can contribute to a state's RPSCat",
     r_st_rps(r,st)            "mapping of eligible regions to each state for RPS/CES purposes" ;
 
-Parameter RecPerc(RPSCat,st,t)     "--fraction-- fraction of total generation for each state that must be met by RECs for each category"
+Parameter RecPerc(RPSCat,st,htype,t) "--fraction-- fraction of total generation for each state that must be met by RECs for each category"
           RPSTechMult(RPSCat,i,st) "--fraction-- fraction of generation from each technology that counts towards the requirement for each category"
 ;
 
@@ -2458,14 +2482,18 @@ $onlisting
 ;
 $offempty
 
-RecPerc(RPSCat,st,t) = sum{allt$att(allt,t), rps_fraction(allt,st,RPSCat) } ;
-RecPerc(RPSCat,st,t)$[(Sw_StateRPS_Carveouts = 0)$(sameas(RPSCat, "RPS_solar") or sameas(RPSCat, "RPS_Wind"))] = 0;
-RecPerc("CES",st,t) = ces_fraction(t,st) ;
+RecPerc(RPSCat,st,htype,t) = sum{allt$att(allt,t), rps_fraction(allt,st,RPSCat) } ;
+RecPerc(RPSCat,st,htype,t)$[(Sw_StateRPS_Carveouts = 0)$(sameas(RPSCat, "RPS_solar") or sameas(RPSCat, "RPS_Wind"))] = 0;
+RecPerc("CES",st,htype,t) = ces_fraction(t,st) ;
 
 * RE generation creates both CES and RPS credits, which can cause double-counting
 * if a state has an RPS but not a CES. By setting each state's CES as the maximum
 * of its RPS or CES, we prevent the double-counting.
-RecPerc("CES",st,t) = max(RecPerc("CES",st,t), RecPerc("RPS_all",st,t)) ;
+RecPerc("CES",st,htype,t) = max(RecPerc("CES",st,htype,t), RecPerc("RPS_all",st,htype,t)) ;
+
+* The stress-period requirement is populated above with the same target as the
+* representative-period requirement; zero it out unless explicitly enabled.
+RecPerc(RPSCat,st,"stress",t)$[not Sw_StateRPS_Stress] = 0 ;
 
 *Some links (value in RECtable = 2) restricted to bundled trading, while
 *some (value in RECtable = 1) allowed to also trade unbundled RECs.
@@ -2488,7 +2516,7 @@ $offdelim
 $onlisting
 ;
 
-RecStates(RPSCat,st,t)$[RecPerc(RPSCat,st,t) or sum{ast, rectable(ast,st) }] = yes ;
+RecStates(RPSCat,st,t)$[sum{htype, RecPerc(RPSCat,st,htype,t) } or sum{ast, rectable(ast,st) }] = yes ;
 
 *If both states have an RPS for the RPSCat and if they're allowed to trade, they can trade
 RecTrade(RPSCat,st,ast,t)$((rectable(ast,st)=1)$RecStates(RPSCat,ast,t)) = yes ;
@@ -2559,9 +2587,9 @@ $offempty
 
 *CCS technologies have a variety of capture rates, so we assign them below after reading in capture rates
 
-RecMap(i,RPSCat,st,ast,t)$[
+RecMap(i,RPSCat,st,ast,htype,t)$[
 *if the receiving state has a requirement for RPSCat
-      RecPerc(RPSCat,ast,t)
+      RecPerc(RPSCat,ast,htype,t)
 *if both states can use that technology
       $RecTech(RPSCat,i,st,t)
       $RecTech(RPSCat,i,ast,t)
@@ -2569,9 +2597,9 @@ RecMap(i,RPSCat,st,ast,t)$[
       $RecTrade(RPSCat,st,ast,t)
                ] = yes ;
 
-RecMap(i,"RPS_bundled",st,ast,t)$(
+RecMap(i,"RPS_bundled",st,ast,htype,t)$(
 *if the receiving state has a requirement for RPSCat
-      RecPerc("RPS_all",ast,t)
+      RecPerc("RPS_all",ast,htype,t)
 *if both states can use that technology
       $RecTech("RPS_bundled",i,st,t)
       $RecTech("RPS_bundled",i,ast,t)
@@ -2580,9 +2608,9 @@ RecMap(i,"RPS_bundled",st,ast,t)$(
                ) = yes ;
 
 
-RecMap(i,"CES_bundled",st,ast,t)$(
+RecMap(i,"CES_bundled",st,ast,htype,t)$(
 *if the receiving state has a requirement for RPSCat
-      RecPerc("CES",ast,t)
+      RecPerc("CES",ast,htype,t)
 *if both states can use that technology
       $RecTech("CES_bundled",i,st,t)
       $RecTech("CES_bundled",i,ast,t)
@@ -2591,43 +2619,43 @@ RecMap(i,"CES_bundled",st,ast,t)$(
                ) = yes ;
 
 *states can "import" their own RECs (except for "voluntary")
-RecMap(i,RPSCat,st,ast,t)$[
+RecMap(i,RPSCat,st,ast,htype,t)$[
     sameas(st,ast)
     $RecTech(RPSCat,i,st,t)
-    $RecPerc(RPSCat,st,t)
+    $RecPerc(RPSCat,st,htype,t)
     $(not sameas(st,"voluntary"))
       ] = yes ;
 
 *states that allow hydro to fulfill their RPS requirements can trade hydro recs
-RecMap(i,RPSCat,st,ast,t)$[
+RecMap(i,RPSCat,st,ast,htype,t)$[
       hydro(i)
       $RPSTechMult(RPSCat,i,st)
       $RPSTechMult(RPSCat,i,ast)
-      $RecMap("hydro",RPSCat,st,ast,t)
+      $RecMap("hydro",RPSCat,st,ast,htype,t)
       $valcap_i(i)
       ] = yes ;
 
 *Do not allow banned imports
-RecMap(i,RPSCat,st,ast,t)$[
+RecMap(i,RPSCat,st,ast,htype,t)$[
       (sameas(RPSCat,"RPS_All") or sameas(RPSCat,"RPS_bundled"))
       $(not sameas(st,ast))
       $techs_banned_imports_rps(i,ast)
       ] = no ;
 
 *Only allow voluntary market to use renewable energy when consuming CES credits
-RecMap(i,RPSCat,st,"voluntary",t)$[
+RecMap(i,RPSCat,st,"voluntary",htype,t)$[
       (not re(i))
       $(sameas(RPSCat,"CES") or sameas(RPSCat,"CES_bundled"))
       ] = no ;
 
 *Do not allow voluntary market to use canadian imports
-RecMap(i,RPSCat,st,"voluntary",t)$[
+RecMap(i,RPSCat,st,"voluntary",htype,t)$[
       (canada(i))
       ] = no ;
 
 if(Sw_WaterMain=1,
-  RecMap(i,RPSCat,st,ast,t)$[i_water_cooling(i)$(not RecMap(i,RPSCat,st,ast,t))]
-     = sum{ii$ctt_i_ii(i,ii), RecMap(ii,RPSCat,st,ast,t) } ;
+  RecMap(i,RPSCat,st,ast,htype,t)$[i_water_cooling(i)$(not RecMap(i,RPSCat,st,ast,htype,t))]
+     = sum{ii$ctt_i_ii(i,ii), RecMap(ii,RPSCat,st,ast,htype,t) } ;
 ) ;
 
 $onempty
@@ -3973,6 +4001,17 @@ $offdelim
 $onlisting
 / ;
 
+*CHP capacity that is upgraded (e.g., CCS retrofit or H2 conversion) is still CHP
+chp_ivr(i,v,r)$[upgrade(i)$sum{ii$upgrade_from(i,ii), chp_ivr(ii,v,r) }] = yes ;
+chp_ivr(i,v,r)$[not valcap_ivr(i,v,r)] = no ;
+
+*Combine the technology-level fixed minimum generation level with the minimum
+*generation level for CHP classes
+parameter mingen_fixed_ivr(i,v,r) "--fraction-- minimum generation level across all hours by technology, class, and region" ;
+mingen_fixed_ivr(i,v,r)$[Sw_MingenFixed$mingen_fixed(i)$valcap_ivr(i,v,r)] = mingen_fixed(i) ;
+mingen_fixed_ivr(i,v,r)$[(Sw_MingenCHP > 0)$chp_ivr(i,v,r)] =
+    max(mingen_fixed_ivr(i,v,r), Sw_MingenCHP) ;
+
 *=========================================
 *              --- Load ---
 *=========================================
@@ -4170,8 +4209,8 @@ prod_emit_rate("process",e,i,t)
 
 parameter
     emit_rate(etype,eall,i,v,r,t) "--metric tons per MWh-- emissions rate"
-    emit_r_tc(r,t)  "--metric tons-- CO2 emissions, regional"
-    emit_nat_tc(t)  "--metric tons-- CO2 emissions, national"
+    emit_r_tc(s,r,t)  "--metric tons-- CO2 emissions, regional"
+    emit_nat_tc(s,t)  "--metric tons-- CO2 emissions, national"
 ;
 
 emit_rate(etype,e,i,v,r,t)$[emit_rate_fuel(i,etype,e)$valcap(i,v,r,t)]
@@ -4204,10 +4243,10 @@ emit_rate("process",e,i,v,r,t)
 emit_rate("process","H2",i,v,r,t)$[upgrade(i)] = sum{ii$upgrade_to(i,ii), emit_rate("process","H2",ii,v,r,t) } ;
 
 * CO2(e) emissions rate (used in postprocessing only)
-emit_rate(etype,"CO2e",i,v,r,t)$[Sw_AnnualCap=2]
+emit_rate(etype,"CO2e",i,v,r,t)$[not Sw_GWPH2]
   = round(sum{e, emit_rate(etype,e,i,v,r,t) * gwp(e)$[(not sameas(e, "H2"))]},10) ;
 
-emit_rate(etype,"CO2e",i,v,r,t)$[Sw_AnnualCap<>2]
+emit_rate(etype,"CO2e",i,v,r,t)$[Sw_GWPH2]
   = round(sum{e, emit_rate(etype,e,i,v,r,t) * gwp(e)},10) ;
 
 * calculate emissions capture rates (same logic as emissions calc above)
@@ -4218,11 +4257,11 @@ capture_rate(e,i,v,r,t)$[upgrade(i)$capture_rate_fuel(i,e)] = round(heat_rate(i,
 
 * Regional emissions rate
 parameter
-    co2_emit_rate_r(r,t) "--metric tons per MWh-- CO2 emissions rate by ReEDS region, for use in state carbon caps"
-    co2_emit_rate_regional(%GSw_StateCO2ImportLevel%,t) "--metric tons per MWh-- CO2 regional emissions rate, for use in state carbon caps"
+    co2_emit_rate_r(s,r,t) "--metric tons per MWh-- CO2 emissions rate by ReEDS region, for use in state carbon caps"
+    co2_emit_rate_regional(s,%GSw_StateCO2ImportLevel%,t) "--metric tons per MWh-- CO2 regional emissions rate, for use in state carbon caps"
 ;
-co2_emit_rate_r(r,t) = 0 ;
-co2_emit_rate_regional(%GSw_StateCO2ImportLevel%,t) = 0 ;
+co2_emit_rate_r(s,r,t) = 0 ;
+co2_emit_rate_regional(s,%GSw_StateCO2ImportLevel%,t) = 0 ;
 
 * ===========================================================================
 * Regional emissions rate limit (currently unused)
@@ -4971,24 +5010,14 @@ rep_bio_price_unused(r)$[sum{usda_region, 1$r_usda(r,usda_region) }] =
 * Emissions cap and tax
 *======================
 
-parameter emit_cap(eall,t)    "--metric tons per year-- annual CO2 emissions cap",
-          yearweight(t)       "--unitless-- weights applied to each solve year for the banking and borrowing cap - updated in e_solveprep.gms",
+parameter yearweight(t)       "--unitless-- weights applied to each solve year for the banking and borrowing cap - updated in e_solveprep.gms",
           emit_tax(e,r,t)     "--$ per metric ton-- tax applied to emissions" ;
 
-emit_cap(e,t) = 0 ;
 emit_tax(e,r,t) = 0 ;
 
 yearweight(t) = 0 ;
 yearweight(t)$tmodel_new(t) = sum{tt$tprev(tt,t), yeart(tt) } - yeart(t) ;
 yearweight(t)$tlast(t) = 1 + smax{yearafter, yearafter.val } ;
-
-if(Sw_AnnualCap = 1,
-    emit_cap("CO2",t) = co2_cap(t) ;
-) ;
-
-if(Sw_AnnualCap > 1,
-    emit_cap("CO2e",t) = co2_cap(t) ;
-) ;
 
 * set the carbon tax based on switch arguments
 if(Sw_CarbTax = 1,
@@ -4997,43 +5026,37 @@ emit_tax("CO2",r,t) = co2_tax(t) ;
 
 * All emissions are included in reported, but not all emissions need to be modeled
 * This set captures only the emissions that need to be included in the model
-set emit_modeled(e,r,t) "set of emissions that are necessary to include in the model" ;
+set emit_modeled(s,e,r,t) "set of emissions that are necessary to include in the model" ;
 
 * CO2 for RGGI regions and years
-emit_modeled("CO2",r,t)$[
+emit_modeled(s,"CO2",r,t)$[
   (yeart(t)>=RGGI_start_yr)
   $RGGI_r(r)
   $Sw_RGGI] = yes ;
 
 * CO2 for state cap regions and years
-emit_modeled("CO2",r,t)$[
+emit_modeled(s,"CO2",r,t)$[
   (yeart(t)>=state_cap_start_yr)
   $sum{(tt,st)$r_st(r,st), state_cap(st,tt) }
   $Sw_StateCap] = yes ;
 
 * Emissions with an emission rate limit constraint
-emit_modeled(e,r,t)$emit_rate_con(e,r,t) = yes ;
+emit_modeled(s,e,r,t)$emit_rate_con(e,r,t) = yes ;
 
 * Model all emissions with global warming potential
-emit_modeled(e,r,t)$gwp(e) = yes ;
+emit_modeled(s,e,r,t)$gwp(e) = yes ;
 
 * Emissions associated with bankbarrowcap
-emit_modeled(e,r,t)$[
+emit_modeled(s,e,r,t)$[
   Sw_BankBorrowCap
-  $sum{tt, emit_cap(e,tt) }] = yes ;
+  $sum{tt, emit_cap(s,e,tt) }] = yes ;
 
 * Emissions subject to an emissions tax
-emit_modeled(e,r,t)$emit_tax(e,r,t) = yes ;
+emit_modeled(s,e,r,t)$emit_tax(e,r,t) = yes ;
 
 * Remove years not modeled
-emit_modeled(e,r,t)$[not tmodel_new(t)] = no ;
+emit_modeled(s,e,r,t)$[not tmodel_new(t)] = no ;
 
-* Set of emissions that are being capped
-set emit_capped(e) "set of emissions that are included in emission cap depending on Sw_AnnualCap setting" ;
-emit_capped(e)$[Sw_AnnualCap=0] = no ;
-emit_capped("CO2")$[Sw_AnnualCap=1] = yes ;
-emit_capped(e)$[gwp(e)$(not sameas(e, "H2"))$(Sw_AnnualCap=2)] = yes ;
-emit_capped(e)$[gwp(e)$(Sw_AnnualCap=3)] = yes ;
 
 *====================================
 * --- Endogenous Retirements ---
@@ -5078,6 +5101,11 @@ retiretech(i,initv,r,t)$[(yeart(t) < sum{st$r_st(r,st), nuclear_subsidies(st) })
 if(Sw_NukeNoRetire = 1,
          retiretech(i,v,r,t)$[nuclear(i)$(yeart(t)<=Sw_NukeNoRetireYear)] = no ;
 ) ;
+
+* if Sw_CHPNoRetire is enabled, do not allow CHP classes to retire endogenously
+* (their economics depend on their thermal output, which ReEDS does not represent)
+* Scheduled retirements from the unit database still apply
+retiretech(i,v,r,t)$[Sw_CHPNoRetire$chp_ivr(i,v,r)] = no ;
 
 
 *Do not allow retirements before they are allowed
@@ -5350,11 +5378,11 @@ parameter
     m_capacity_exog0(i,v,r,t) "--MW-- original value of m_capacity_exog used to make sure upgraded capacity isnt forced into retirement"
     z_rep(t)                  "--$-- objective function value by year"
     z_rep_inv(t)              "--$-- investment component of objective function by year"
-    z_rep_op(t)               "--$-- operation component of objective function by year"
+    z_rep_op(s,t)             "--$-- operation component of objective function by year"
     z_rep_finito(t)           "--$-- FINITO component of objective function by year"
 ;
 z_rep_inv(t) = 0 ;
-z_rep_op(t) = 0 ;
+z_rep_op(s,t) = 0 ;
 z_rep_finito(t) = 0 ;
 
 *====================================
@@ -5419,6 +5447,7 @@ Set
     h_preh(allh, allh)                     "mapping set between one timeslice and all other timeslices earlier in that period"
     h_rep(allh)                            "representative timeslices"
     h_stress(allh)                         "stress timeslices"
+    h_htype(allh,htype)                    "mapping of representative/stress timeslices to htype"
     h_t(allh,allt)                         "representative and stress timeslices by model year"
     h_stress_t(allh,t)                     "stress timeslices by model year"
 * "Seasons" (both seasons and representative days/weks)
@@ -5465,6 +5494,7 @@ Parameter
 * Hour/period weighting
     hours(allh)                            "--hours-- number of hours in each time block"
     hours_t(allh,t)                        "--hours-- number of hours in each time block by model year"
+    rps_hours(allh,st,htype)               "--hours-- number of hours for weighting state RPS/CES requirements"
     numdays(allszn)                        "--days-- number of days for each season"
     numpartitions(allszn)                  "--days-- number of partitions for each season in timeseries"
     hours_daily(allh)                      "--hours-- number of hours represented by time-slice 'h' during one day"

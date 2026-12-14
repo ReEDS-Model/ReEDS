@@ -91,7 +91,10 @@ def check_compatibility(sw):
             'Running Monte Carlo analysis (MCS_runs > 1) and random vector \n'
             'MGA sampling (GSw_MGA_RV_runs > 1) simultaneously is not yet supported.'
         )
-        
+
+    if sw['GSw_Stochastic'] != '0':
+        reeds.stochastic.validate_config(sw['GSw_Stochastic'])
+
     reeds.inputs.validate_zoneset(sw['GSw_ZoneSet'])
 
     ### Parsed string switches
@@ -129,6 +132,11 @@ def check_compatibility(sw):
     alpha = float(sw['GSw_PRM_CVARalpha'])
     if not (0 <= alpha < 1):
         raise ValueError(f"GSw_PRM_CVARalpha must be in [0, 1). Got {alpha}")
+
+    ### CHP minimum generation is a fraction of available capacity
+    mingen_chp = float(sw['GSw_MingenCHP'])
+    if not (0 <= mingen_chp <= 1):
+        raise ValueError(f"GSw_MingenCHP must be in [0, 1]. Got {mingen_chp}")
 
     ### GSw_PRM_UpdateMethod 1-3 (static or PRAS-informed PRM update) is computed from the
     ### NEUE-based shortfall, so it requires NEUE to be an active stress metric
@@ -509,6 +517,34 @@ def check_islands(sw, force=0):
             if proceed.lower() not in ['y','yes']:
                 raise ValueError(err)
 
+def check_GSw_StateRPS_StressLevel(sw):
+    """
+    GSw_StateRPS_Stress=2 weights a state's stress-period RPS/CES by only
+    the state's seeded peak-load stress period(s), which are only ever identified
+    when GSw_PRM_CapCredit=0, GSw_PRM_StressSeedLoadLevel is enabled, and stress
+    periods aren't user-defined (GSw_PRM_StressModel doesn't start with 'user').
+    Otherwise there's no load-peak stress period for GSw_StateRPS_Stress=2 to
+    weight against.
+    """
+    if int(sw['GSw_StateRPS_Stress']) != 2:
+        return
+    if int(sw['GSw_PRM_CapCredit']):
+        raise ValueError(
+            "GSw_StateRPS_Stress=2 requires GSw_PRM_CapCredit=0 (the stress-period "
+            "PRM formulation) since load-peak stress periods are only seeded in that case."
+        )
+    if 'user' in sw['GSw_PRM_StressModel']:
+        raise ValueError(
+            "GSw_StateRPS_Stress=2 is not supported with user-defined stress periods."
+        )
+    level = sw['GSw_PRM_StressSeedLoadLevel']
+    if level.lower() in ['false', 'none']:
+        raise ValueError(
+            "GSw_StateRPS_Stress=2 requires GSw_PRM_StressSeedLoadLevel to be set to a "
+            f"hierarchy level (it is currently set to {level}) so that a peak-load stress "
+            "period exists to weight against."
+        )
+
 
 def check_cases_format(dfcases:pd.DataFrame):
     """Check the integrity of the input cases_{}.csv data"""
@@ -535,6 +571,7 @@ def check_switches(dfcases:pd.DataFrame, force=0):
     """Run all the checks"""
     for case in dfcases:
         sw = dfcases[case]
+        check_GSw_StateRPS_StressLevel(sw)
         if force < 1:
             check_numperiods(sw)
             check_islands(sw)
