@@ -29,6 +29,7 @@ gas-ct,Gas-CT,Gas,Thermal,Gas-CT
 geothermal,Geothermal,Geothermal,Thermal,Geothermal
 nuclear,Nuclear,Nuclear,Thermal,Nuclear
 nuclear-smr,Nuclear-SMR,Nuclear,Thermal,Nuclear-SMR
+nuclear-microreactor,Nuclear-micro,Nuclear,Thermal,Nuclear-micro
 storage-h2,Storage-H2,Storage,Storage,Storage-H2
 caes,CAES,Storage,Storage,CAES
 pumped-hydro,Pumped-Hydro,Storage,Storage,Pumped-Hydro
