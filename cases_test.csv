@@ -1,10 +1,10 @@
-,Default Value,Pacific,USA_defaults,Mid_Case,USA_decarb,github_Pacific,github_Everything,github_MA_county_CC,Pacific_CC,Pacific_weks,Pacific_full_year,Interday_storage,NY_365,Pacific_rep15,WY_county,WECC_county,PJM_county_CC,NYVT_mixed,OR_water,MonteCarlo_Random,MonteCarlo_LHS,Stochastic,Everything,Simple,USA_fast,USA_faster,ND_small,MultiMetricRA,Pacific_DR,Pacific_MGA,Pacific_MGA_RV,Pacific_LoadSite95,OffshoreZones,R2P_PCM_PowFrac,Pacific_FINITO
+,Default Value,Pacific,USA_defaults,Mid_Case,USA_decarb,github_Pacific,github_Everything,github_MA_county_CC,Pacific_CC,Weks,Pacific_full_year,Interday_storage,NY_365,Pacific_rep15,WY_county,WECC_county,PJM_county_CC,NYVT_mixed,OR_water,MonteCarlo_Random,MonteCarlo_LHS,Stochastic,Everything,Simple,USA_fast,USA_faster,ND_small,MultiMetricRA,Pacific_DR,Pacific_MGA,Pacific_MGA_RV,Pacific_LoadSite95,OffshoreZones,R2P_PCM_PowFrac,Pacific_FINITO
 ignore,1,0,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
-GSw_Region,cendiv/Pacific,,country/USA,country/USA,country/USA,,st/ID.WY.NE.IA.IL,st/MA,,,,,st/NY,,st/WY,interconnect/western,transreg/PJM,st/NY.VT,st/OR,,,transreg/ISONE.NYISO,st/ID.WY.NE.IA.IL,st/KS,country/USA,country/USA,st/ND,st/NY.NJ,,,,,st/MA.RI.CT.NY.NJ.PA.OH,interconnect/texas,
-endyear,2035,,2050,2050,2050,2030,2060,2030,,,,,2030,,,,,,2035,2030,2030,2040,2060,2035,2050,2050,2030,2050,,,,,,2030,
+GSw_Region,cendiv/Pacific,,country/USA,country/USA,country/USA,,st/ID.WY.NE.IA.IL,st/MA,,st/KS,,,st/NY,,st/WY,interconnect/western,transreg/PJM,st/NY.VT,st/OR,,,transreg/ISONE.NYISO,st/ID.WY.NE.IA.IL,st/KS,country/USA,country/USA,st/ND,st/NY.NJ,,,,,st/MA.RI.CT.NY.NJ.PA.OH,interconnect/texas,
+endyear,2035,,2050,2050,2050,2030,2060,2030,,2030,,,2030,,,,,,2035,2030,2030,2040,2060,2035,2050,2050,2030,2050,,,,,,2030,
 pras_samples,10,,100,100,100,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
 yearset,,,,,,,2010..2060..10,,,,,,,,,,,,,,,2010..2025..5_2040,2010..2060..10,2010_2015_2020..2050..3,,2010_2025_2050,,,,,,,,,
-GSw_ZoneSet,,,,,,,z54,z3109,,,,,,,z3109,z3109,z3109,PJMcounty,,,,,z54,z134,z54,z48,,,,,,,,,z54
+GSw_ZoneSet,,,,,,,z54,z3109,,z134,,,,,z3109,z3109,z3109,PJMcounty,,,,,z54,z134,z54,z48,,,,,,,,,z54
 GSw_GasCurve,2,,1,1,,,,,,,,,,,,,,,,,,,,,1,1,,,,,,,,,
 GSw_Geothermal,,,,2,,,,,,,,,,,,,,,,,,,,0,,0,0,,,,,,,,
 GSw_GrowthPenalties,,,,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
@@ -23,7 +23,8 @@ GSw_PRM_scenario,,,,,,,,,static,,,,,,,,static,,,,,,,,,,,,,,,,,,
 GSw_PRM_UpdateMethod,,,,,,,,,1,,,,,,,,,,,,,,,,,,,,,,,,,,
 GSw_HourlyType,,,,,,,,,,wek,year,,,,,,,,,,,,,,,,,,,,,,,,
 GSw_InterDayLinkage,,,,,,,,,,,,1,,,,,,,,,,,,,,,,,,,,,,,
-GSw_HourlyWeatherYears,,,,,,,2012_2013,,,,,,,2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023,,,,,,,,,2012_2013,,,,,,2018,,,,,,
+GSw_HourlyWeatherYears,,,,,,,2012_2013,,,,,,2023,2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023,,,,,,,,,2012_2013,,,,,,2018,,,,,,
+GSw_HourlyMatchYears,,,,,,,,,,,,,2023,,,,,,,,,,,,,,,,,,,,,,
 GSw_HourlyClusterMapMethod,,,,,,,,,,,,,,bestfirst,,,,,,,,,,,,,,,,,,,,,
 GSw_WaterCapacity,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,,,,,,,
 GSw_WaterMain,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,,,,,,,
@@ -36,7 +37,7 @@ MCS_dist_groups,,,,,,,,,,,,,,,,,,,,load_flat_state.gasprice_flat.siting_flat_sta
 MCS_lhs,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,,,,,
 GSw_PRM_StressIterateMax,,,,,,,,0,,,,,,,,0,0,,,1,1,,,,,,,,,,,,,,
 GSw_Stochastic,,,,,,,,,,,,,,,,,,,,,,{inputs}/userinput/stochastic_emitcap.yaml,,,,,,,,,,,,,
-GSw_HourlyClusterRegionLevel,,,,,,,,,,,,,,,,,,,,,,st,,,,,,,,,,,,,
+GSw_HourlyClusterRegionLevel,,,,,,,,,,,,,,,,,,,,,,st,,,,,,r,,,,,,,
 GSw_HourlyClusterWeights,,,,,,,,,,,,,,,,,,,,,,load_1/upv_1/wind-ons_1/wind-ofs_1,,,,,,,,,,,,,
 GSw_ReducedResource,,,,,,,1,,,,,,,,,,,,,,,,1,,,,,,,,,,,,
 GSw_SitingUPV,,,,,,limited,limited,limited,,,,,,,,,,,,,,,limited,,,,,,,,,,,,

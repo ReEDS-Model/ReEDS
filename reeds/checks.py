@@ -12,6 +12,11 @@ import reeds
 
 
 def check_compatibility(sw):
+    broken = ['GSw_EFS_Flex']
+    for switch in broken:
+        if sw[switch] != '0':
+            raise NotImplementedError(f'Functionality controlled by {switch=} is broken')
+
     if int(sw['startyear']) != 2010:
         raise ValueError(f"startyear = {sw['startyear']} but must be = 2010")
 
@@ -227,27 +232,11 @@ def check_compatibility(sw):
     allowed_years = list(range(2007,2014)) + list(range(2016,2024))
     allowed_years_string = ','.join([str(year) for year in allowed_years])
 
-    resource_adequacy_years = [int(y) for y in sw['resource_adequacy_years'].split('_')]
-    for year in resource_adequacy_years:
-        if year not in allowed_years:
-            raise ValueError(
-                f"resource_adequacy_years must be in {allowed_years_string} but is "
-                f"{sw['resource_adequacy_years']}"
-            )
-
-    for year in sw['GSw_HourlyWeatherYears'].split('_'):
-        if int(year) not in allowed_years:
-            raise ValueError(
-                f"GSw_HourlyWeatherYears must be in {allowed_years_string} but is "
-                f"{sw['GSw_HourlyWeatherYears']}"
-            )
-
-        if int(year) not in resource_adequacy_years:
-            raise ValueError(
-                "GSw_HourlyWeatherYears must be a subset of resource_adequacy_years but "
-                f"GSw_HourlyWeatherYears={sw['GSw_HourlyWeatherYears']} and "
-                f"resource_adequacy_years={sw['resource_adequacy_years']}"
-            )
+    for key in ['resource_adequacy_years', 'GSw_HourlyMatchYears', 'GSw_HourlyWeatherYears']:
+        years = [int(y) for y in sw[key].split('_')]
+        for year in years:
+            if year not in allowed_years:
+                raise ValueError(f'{key}={sw[key]} but must be in {allowed_years_string}')
 
     solveyears = reeds.inputs.parse_yearset(sw['yearset'])
     if int(sw['endyear']) not in solveyears:
@@ -291,6 +280,7 @@ def check_compatibility(sw):
         raise FileNotFoundError(err)
 
     if sw['GSw_LoadProfiles'].startswith('EER2023'):
+        resource_adequacy_years = [int(y) for y in sw['resource_adequacy_years'].split('_')]
         allowed_ra_years = range(2007,2014)
         if not all([y in allowed_ra_years for y in resource_adequacy_years]):
             err = (
@@ -381,6 +371,47 @@ def check_GSw_LoadSiteReg(sw):
         raise ValueError(err)
 
 
+def check_GSw_StateRPS_Stress(sw):
+    """
+    GSw_StateRPS_Stress=1 or 2 applies the state RPS/CES over stress periods, so it
+    requires GSw_StateRPS=1, and stress periods only exist when GSw_PRM_CapCredit=0.
+    Otherwise the stress-period requirement is empty and does nothing.
+
+    GSw_StateRPS_Stress=2 additionally weights a state's stress-period RPS/CES by only
+    the state's seeded peak-load stress period(s), which are only ever identified
+    when GSw_PRM_StressSeedLoadLevel is enabled and stress periods aren't
+    user-defined (GSw_PRM_StressModel doesn't contain 'user').
+    Otherwise there's no peak-load stress period for GSw_StateRPS_Stress=2 to
+    weight against.
+    """
+    mode = int(sw['GSw_StateRPS_Stress'])
+    if mode == 0:
+        return
+    if not int(sw['GSw_StateRPS']):
+        raise ValueError(
+            f"GSw_StateRPS_Stress={mode} requires GSw_StateRPS=1 because it applies the "
+            "state RPS/CES requirements over stress periods."
+        )
+    if int(sw['GSw_PRM_CapCredit']):
+        raise ValueError(
+            f"GSw_StateRPS_Stress={mode} requires GSw_PRM_CapCredit=0 (the stress-period "
+            "PRM formulation) because stress periods are only modeled in that case."
+        )
+    if mode != 2:
+        return
+    if 'user' in sw['GSw_PRM_StressModel']:
+        raise ValueError(
+            "GSw_StateRPS_Stress=2 is not supported with user-defined stress periods."
+        )
+    level = sw['GSw_PRM_StressSeedLoadLevel']
+    if level.lower() in ['false', 'none']:
+        raise ValueError(
+            "GSw_StateRPS_Stress=2 requires GSw_PRM_StressSeedLoadLevel to be set to a "
+            f"hierarchy level (it is currently set to {level}) so that a peak-load stress "
+            "period exists to weight against."
+        )
+
+
 def estimate_numperiods(sw):
     """
     Estimate the number of representative periods for the supplied switch settings.
@@ -410,7 +441,10 @@ def estimate_numperiods(sw):
         zones = reeds.inputs.parse_regions(**sw)
         hierarchy = reeds.io.assemble_hierarchy(**sw).set_index('r').loc[zones]
         level = sw['GSw_HourlyClusterRegionLevel']
-        levels = sorted(hierarchy[level].unique())
+        if level == 'r':
+            levels = sorted(hierarchy.index.unique())
+        else:
+            levels = sorted(hierarchy[level].unique())
         featureweights = sw['GSw_HourlyClusterWeights'].split('/')
         features = [i for i in featureweights if float(i.rsplit('_',1)[-1]) > 0]
         numperiods = len(levels) * len(features)
@@ -544,3 +578,4 @@ def check_switches(dfcases:pd.DataFrame, force=0):
         if force < 2:
             check_compatibility(sw)
             check_GSw_LoadSiteReg(sw)
+            check_GSw_StateRPS_Stress(sw)
