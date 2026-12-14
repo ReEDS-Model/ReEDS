@@ -2791,7 +2791,7 @@ eq_REC_launder(s,RPSCat,st,htype,t)$[RecStates(RPSCat,st,t)$(not tfirst(t))$(yea
 
 *minus ACP_PURCHASES with a 10x multiplier (the multiplier discourages the model from
 *exporting RECs when it is buying ACP credits)
-    - ACP_PURCHASES(s,RPSCat,st,htype,t)$(not acp_disallowed(st,RPSCat)) * 10
+    - ACP_PURCHASES(s,RPSCat,st,htype,t)$[(not acp_disallowed(st,RPSCat))$RecPerc(RPSCat,st,htype,t)] * 10
 
     =g=
 
