@@ -793,7 +793,7 @@ def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw):
 
     States not present in hierarchy.csv (i.e. outside the modeled region) are
     dropped before any computation. If no forced-retirement states remain,
-    returns an empty DataFrame with columns ['*t', 'st', 'value'].
+    returns an empty DataFrame with columns ['allt', 'st', 'value'].
     """
     # Load state-level forced retirement years for NG plants
     ng_st_forced = pd.read_csv(os.path.join(inputs_case, 'ng_st_forced.csv'))
