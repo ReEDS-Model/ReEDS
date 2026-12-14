@@ -3372,6 +3372,15 @@ def plot_retire_add(
             os.path.join(case,'inputs_case','peakload.csv'),
             index_col=['level','region'],
         ).rename(columns=int).loc['country', _years].squeeze(0) / 1e3
+        # Add peak from flexibly sited load accross all hours (may not be coincident)
+        dfloadsite = reeds.io.read_output(case, 'loadsite_op')
+        dfpeak = dfpeak.add(
+            dfloadsite.assign(t=dfloadsite.t.astype(int))
+            .groupby(['t', 'h']).Value.sum()
+            .groupby('t').max()
+            .reindex(_years, fill_value=0) / 1e3,
+            fill_value=0,
+        )
 
     ### Calculate the retirements and additions
     dfcap = (
