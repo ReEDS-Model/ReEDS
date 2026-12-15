@@ -610,7 +610,7 @@ repgasprice(s,cendiv,t)$[(Sw_GasCurve = 2)$tmodel_new(t)$repgasquant(s,cendiv,t)
 * gas price when linked with FINITO [$2004/MMBtu]
 $ifthene.finitogasprice Sw_FINITO_Link == 1
 
-$ifthene.finitodetailedNG DetailedNG == 0
+$ifthene.finitodetailedNG detailed_ng == 0
 * approach with GSw_FixedCostSupply=1 in FINITO or the default FINITO supply curves
 repgasprice_finito(cendiv,h,t)$[tmodel_new(t)$(tfinito_all(t))] =
     deflator('%FINITO_dollaryear%') * 1/(cost_scale_finito) * 1/(pvf_onm(t)) 
