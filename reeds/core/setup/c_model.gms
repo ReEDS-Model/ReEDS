@@ -1374,13 +1374,12 @@ eq_dhyd_dispatch(s,i,v,r,szn,t)
 
 * ---------------------------------------------------------------------------------------
 * Limit near-term capacity deployments by tech and region based on interconnection queues
-* (dr_shed is excluded because it has no interconnection queue data)
 eq_interconnection_queues(tg,r,t)
     $[tmodel(t)$(yeart(t)>=model_builds_start_yr)
     $(yeart(t)>=interconnection_start+1)
     $(yeart(t)<interconnection_start+1+Sw_QueueConstraintYears)
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
-    $(not sameas(tg,'dr_shed'))
+    $tg_interconnection(tg)
     $Sw_QueueConstraintYears
     $(not Sw_PCM)]..
 
@@ -1412,7 +1411,7 @@ eq_interconnection_queues_inc(tg,r,t)
     $(yeart(t)>=interconnection_start+1)
     $(yeart(t)<interconnection_start+1+Sw_QueueConstraintYears)
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
-    $(not sameas(tg,'dr_shed'))
+    $tg_interconnection(tg)
     $Sw_QueueConstraintYears
     $(not Sw_PCM)]..
 

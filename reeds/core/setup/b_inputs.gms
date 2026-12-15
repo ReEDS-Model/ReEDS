@@ -779,6 +779,9 @@ tg_i('dr_shed',i)$dr_shed(i) = yes ;
 *add non-numeraire CSPs in index i of already defined set tg_i(tg,i)
 tg_i("csp",i)$[(csp1(i) or csp2(i) or csp3(i) or csp4(i))$Sw_WaterMain] = yes ;
 
+set tg_interconnection(tg) "technology groups limited by interconnection queues"
+    / wind-ons, wind-ofs, pv, csp, gas, coal, nuclear, battery, hydro, h2, geothermal, biomass, pumped-hydro / ;
+
 storage_interday(i)$(Sw_InterDayLinkage = 0) = no ;
 
 $onempty
