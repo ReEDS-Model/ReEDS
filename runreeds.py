@@ -1673,7 +1673,7 @@ def write_case_submission_script(
         SPATH.writelines(f"#SBATCH --output={os.path.join(casedir, 'slurm-%j.out')}\n\n")
         SPATH.writelines("#load your default settings\n")
         SPATH.writelines(". $HOME/.bashrc\n\n")
-        SPATH.writelines(f"sh {os.path.join(casedir, 'call_' + batch_case + ext)}\n")
+        SPATH.writelines(f"bash {os.path.join(casedir, 'call_' + batch_case + ext)}\n")
 
     SPATH.close()
 
