@@ -36,6 +36,7 @@ LIST_TRADE_ARGS = [
     'no-trade-neighbours',
 ]
 NO_VALUE = 'none'
+LOG_TAIL_LINES = 60
 PATH_LINK_KEYS = ['dim_repo', 'config_template', 'tech_names']
 PATH_TRADE_ARGS = ['system', 'county-shapes', 'county-zones']
 
@@ -94,16 +95,28 @@ def read_link_file(path: Path) -> dict:
     return link
 
 
-def run_in_dim_env(link: dict, arguments: list[str]) -> None:
+def run_in_dim_env(link: dict, arguments: list[str], log_path: Path) -> None:
     conda = os.environ['CONDA_EXE']
     command = [conda, 'run', '-n', link['conda_env'], '--no-capture-output', 'python'] + arguments
     print('DIM link: ' + ' '.join(command), flush=True)
-    result = subprocess.run(command, cwd=link['dim_repo'], stderr=subprocess.PIPE, text=True)
-    print(result.stderr, flush=True)
+    print(f'DIM link: the output of this command is written to {log_path}', flush=True)
+    with open(log_path, 'a') as log:
+        log.write('DIM link: ' + ' '.join(command) + '\n')
+        log.flush()
+        result = subprocess.run(
+            command,
+            cwd=link['dim_repo'],
+            stdout=log,
+            stderr=subprocess.STDOUT,
+            text=True,
+            env={**os.environ, 'PYTHONUNBUFFERED': '1'},
+        )
     if result.returncode:
+        with open(log_path) as log:
+            last_lines = log.readlines()[-LOG_TAIL_LINES:]
         raise RuntimeError(
-            f'{arguments[0]} failed with return code {result.returncode}; its error output:\n'
-            f'{result.stderr}'
+            f'{arguments[0]} failed with return code {result.returncode}; the full output is in '
+            f'{log_path} and its last {LOG_TAIL_LINES} lines are:\n' + ''.join(last_lines)
         )
 
 
@@ -115,6 +128,10 @@ def cases_of(link: dict) -> list[list[str]]:
 
 def case_name(zones: list[str]) -> str:
     return '-'.join(zones)
+
+
+def case_log_path(reeds_export_dir: Path, zones: list[str]) -> Path:
+    return Path(reeds_export_dir, f'dim_{case_name(zones)}.log').resolve()
 
 
 def case_trade_script_args(link: dict, zones: list[str]) -> dict[str, str]:
@@ -151,7 +168,7 @@ def write_neighbour_trade(link: dict, reeds_export_dir: Path, t: int, zones: lis
     for name, value in case_trade_script_args(link, zones).items():
         arguments += [f'--{name}', value]
     arguments += ['--out', str(trade_dir)]
-    run_in_dim_env(link, arguments)
+    run_in_dim_env(link, arguments, case_log_path(reeds_export_dir, zones))
     return trade_dir
 
 
@@ -308,7 +325,11 @@ def run_case(
 
     folders_before = run_folders(link, t)
     runner_args = [str(argument).format(run_name=run_name) for argument in link['runner_args']]
-    run_in_dim_env(link, [link['runner'], '--config', config_in_repo] + runner_args)
+    run_in_dim_env(
+        link,
+        [link['runner'], '--config', config_in_repo] + runner_args,
+        case_log_path(reeds_export_dir, zones),
+    )
     new_folders = sorted(run_folders(link, t) - folders_before)
     own_folders = [folder for folder in new_folders if Path(folder, config_path.name).is_file()]
     if len(own_folders) != 1:
