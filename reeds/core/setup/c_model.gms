@@ -1376,8 +1376,8 @@ eq_dhyd_dispatch(s,i,v,r,szn,t)
 * Limit near-term capacity deployments by tech and region based on interconnection queues
 eq_interconnection_queues(tg,r,t)
     $[tmodel(t)$(yeart(t)>=model_builds_start_yr)
-    $(yeart(t)>=interconnection_start+1)
-    $(yeart(t)<interconnection_start+1+Sw_QueueConstraintYears)
+    $(yeart(t)>=interconnection_start)
+    $(yeart(t)<interconnection_end)
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
     $tg_interconnection(tg)
     $Sw_QueueConstraintYears
@@ -1392,7 +1392,7 @@ eq_interconnection_queues(tg,r,t)
 * must be greater than the total capacity deployed since the
 * start of the interconnection queue data
     sum{(i,newv,tt)$[valinv(i,newv,r,tt)$tg_i(tg,i)
-                                    $(yeart(tt)>=interconnection_start)
+                                    $(yeart(tt)>=interconnection_data)
                                     $(yeart(tt)<=yeart(t))
                                     $(tmodel(tt) or tfix(tt))],
         INV(i,newv,r,tt) + INV_REFURB(i,newv,r,tt)$[refurbtech(i)$Sw_Refurb] }
@@ -1408,8 +1408,8 @@ eq_interconnection_queues(tg,r,t)
 * otherwise it would be a free variable that could offset the increase.
 eq_interconnection_queues_inc(tg,r,t)
     $[tmodel(t)$(yeart(t)>=model_builds_start_yr)
-    $(yeart(t)>=interconnection_start+1)
-    $(yeart(t)<interconnection_start+1+Sw_QueueConstraintYears)
+    $(yeart(t)>=interconnection_start)
+    $(yeart(t)<interconnection_end)
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
     $tg_interconnection(tg)
     $Sw_QueueConstraintYears
@@ -1423,8 +1423,8 @@ eq_interconnection_queues_inc(tg,r,t)
 
     + sum{tt$[tprev(t,tt)$(tmodel(tt) or tfix(tt))
              $(yeart(tt)>=model_builds_start_yr)
-             $(yeart(tt)>=interconnection_start+1)
-             $(yeart(tt)<interconnection_start+1+Sw_QueueConstraintYears)
+             $(yeart(tt)>=interconnection_start)
+             $(yeart(tt)<interconnection_end)
              $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,tt)}],
           CAP_ABOVE_LIM(tg,r,tt) }
 ;

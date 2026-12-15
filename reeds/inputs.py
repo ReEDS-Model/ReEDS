@@ -973,13 +973,13 @@ def get_queue_limit(
     """
     Build the annual interconnection queue limit [MW] (queue_limit(tg,r,allt)) from the
     output of get_queue_capacity() for the GSw_QueueConstraintYears calendar years
-    starting the year after interconnection_start, in which the limit equals the IA
+    starting in interconnection_start, in which the limit equals the IA
     Executed capacity; it rises linearly to the All Active capacity over queue_phasein_years
     (0 applies the All Active capacity from the first year) and holds it afterward.
     The constraint is only enforced in modeled years that fall in the window.
     """
     nyears = int(sw['GSw_QueueConstraintYears'])
-    first_anchor = int(scalars['interconnection_start']) + 1
+    first_anchor = int(scalars['interconnection_start'])
     phasein = int(scalars['queue_phasein_years'])
     if nyears < 0:
         raise ValueError(f'GSw_QueueConstraintYears must be >= 0 but is {nyears}')
