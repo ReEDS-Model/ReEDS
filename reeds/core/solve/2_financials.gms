@@ -151,8 +151,9 @@ rsc_fin_mult(i,r,t)$rsc_fin_mult(i,r,t) = round(rsc_fin_mult(i,r,t),3) ;
 * for state fossil retirement policies and/or a full-region zero-carbon policy.
 cost_cap_fin_mult_out(i,r,t) = cost_cap_fin_mult(i,r,t) ;
 
-* Penalize new gas built within cost recovery period of 20 years for states that require 
-* fossil retirements if Sw_StateRPS=1 and/or within 20 years of a zero-carbon policy
+* Penalize new gas whose cost recovery period extends past a required retirement year.
+* The state penalty is based on sys_eval_years (non-CCS only, if Sw_StateRPS=1); the
+* national zero-carbon penalty is precomputed. The larger of the two applies.
 cost_cap_fin_mult(i,r,t)$[gas(i)$valcap_irt(i,r,t)] =
     cost_cap_fin_mult(i,r,t) 
     * max(sum{st$r_st(r,st), ng_crf_penalty_st(t,st) }$(not ccs(i))$Sw_StateRPS$(yeart(t)>=firstyear_RPS), 
