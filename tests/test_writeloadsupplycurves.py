@@ -1,12 +1,8 @@
 import json
-import sqlite3
-from contextlib import closing
 
-import geopandas as gpd
 import numpy as np
 import pandas as pd
 import pytest
-from shapely.geometry import box
 
 from reeds.input_processing import writeloadsupplycurves
 
@@ -216,117 +212,12 @@ def test_hdf_reader_converts_dollars(sites, county2zone, tmp_path, monkeypatch):
     assert cutoff == pytest.approx(0.86)
 
 
-@pytest.fixture
-def geopackage(tmp_path):
-    cells = gpd.GeoDataFrame({
-        'sc_point_gid': [1, 2],
-        'developable_capacity_mw': [100., 200.],
-        'suitability_score': [0.9, 0.1],
-        **{
-            f'data_center_costs_{case}_2035_dollar_mill_per_mw': [cost, cost + 1]
-            for case, cost in [('low', 2.), ('mid', 3.), ('high', 4.)]
-        },
-    }, geometry=[box(0, 0, 2, 2), box(10, 0, 12, 2)], crs='EPSG:5070')
-    counties = gpd.GeoDataFrame(
-        {'FIPS': ['01001', '01003']},
-        geometry=[box(0, 0, 0.5, 2), box(0.5, 0, 1, 2)], crs='EPSG:5070',
-    )
-    filepath = tmp_path / 'grid_combined.gpkg'
-    cells.to_file(filepath, layer='grid_combined', driver='GPKG')
-    return filepath, counties
-
-
-def test_direct_geopackage_conserves_capacity_and_converts_costs(
-    geopackage, tmp_path, monkeypatch, caplog,
-):
-    filepath, counties = geopackage
-    before = filepath.read_bytes()
-    cache_path = tmp_path / 'county_allocations.sqlite'
-    monkeypatch.setattr(writeloadsupplycurves.reeds.io, 'get_inflatable', lambda: {(2035, 2004): 0.5})
-    county2zone = pd.Series(['west', 'east'], index=['01001', '01003'])
-    curve, cutoff = writeloadsupplycurves.read_supply_curve(
-        filepath, county2zone, ['west', 'east'], dollar_year=2004,
-        cache_path=cache_path, counties=counties,
-    )
-    assert cutoff == pytest.approx(0.86)
-    assert curve['cap_loadsite_dev'].tolist() == [50., 50.]
-    assert curve['cost_loadsite_dev'].tolist() == [1.5e6, 1.5e6]
-    assert filepath.read_bytes() == before
-    assert 'preserving their full developable capacity' in caplog.text
-    assert 'no county overlap' in caplog.text
-
-    sites = writeloadsupplycurves.read_geopackage_sites(filepath, cache_path=cache_path, counties=counties)
-    assert sites['developable_capacity_mw'].sum() == 300.
-    with pytest.raises(ValueError, match='no county overlap'):
-        writeloadsupplycurves.build_supply_curve(
-            sites, county2zone, ['west', 'east'], cost_multiplier=1, min_percentile=0,
+def test_reader_rejects_geopackage_source(tmp_path):
+    with pytest.raises(ValueError, match='must be an HDF5 site table'):
+        writeloadsupplycurves.read_supply_curve(
+            tmp_path / 'grid_combined.gpkg', pd.Series(dtype=str), [],
+            dollar_year=2004,
         )
-
-
-def test_county_allocation_cache_reuses_and_invalidates(geopackage, tmp_path, monkeypatch):
-    filepath, counties = geopackage
-    cache_path = tmp_path / 'allocations.sqlite'
-    builds = []
-    real_build = writeloadsupplycurves.build_county_allocations
-
-    def spy(cells, boundaries):
-        builds.append(len(cells))
-        return real_build(cells, boundaries)
-
-    monkeypatch.setattr(writeloadsupplycurves, 'build_county_allocations', spy)
-    for _ in range(2):
-        writeloadsupplycurves.read_geopackage_sites(filepath, cache_path=cache_path, counties=counties)
-    assert len(builds) == 1
-
-    changed = counties.copy()
-    changed.loc[0, 'geometry'] = box(0, 0, 0.25, 2)
-    sites = writeloadsupplycurves.read_geopackage_sites(filepath, cache_path=cache_path, counties=changed)
-    assert len(builds) == 2
-    np.testing.assert_allclose(
-        sites.loc[sites.site_id == 1, 'developable_capacity_mw'], [100 / 3, 200 / 3],
-    )
-
-    updated = gpd.read_file(filepath, layer='grid_combined')
-    updated['data_center_costs_mid_2035_dollar_mill_per_mw'] = 7.
-    updated.to_file(filepath, layer='grid_combined', driver='GPKG')
-    sites = writeloadsupplycurves.read_geopackage_sites(filepath, cache_path=cache_path, counties=changed)
-    assert len(builds) == 3
-    assert sites['cost_mid_usd2035_per_mw'].eq(7.e6).all()
-
-
-def test_invalid_cached_fractions_are_rejected(geopackage, tmp_path):
-    filepath, counties = geopackage
-    cache_path = tmp_path / 'allocations.sqlite'
-    writeloadsupplycurves.read_geopackage_sites(filepath, cache_path=cache_path, counties=counties)
-    with closing(sqlite3.connect(cache_path)) as connection:
-        connection.execute('UPDATE allocations SET area_fraction = area_fraction * 0.5')
-        connection.commit()
-    with pytest.raises(ValueError, match='Invalid county allocation fractions'):
-        writeloadsupplycurves.read_geopackage_sites(filepath, cache_path=cache_path, counties=counties)
-
-
-def test_geopackage_cache_cannot_overwrite_source(geopackage):
-    filepath, counties = geopackage
-    before = filepath.read_bytes()
-    with pytest.raises(ValueError, match='must not overwrite'):
-        writeloadsupplycurves.read_geopackage_sites(filepath, cache_path=filepath, counties=counties)
-    assert filepath.read_bytes() == before
-
-
-def test_county_allocation_rejects_overlapping_boundaries(geopackage):
-    filepath, counties = geopackage
-    cells = gpd.read_file(filepath).rename(columns={'sc_point_gid': 'site_id'})
-    counties['geometry'] = [box(0, 0, 2, 2), box(0, 0, 2, 2)]
-    with pytest.raises(ValueError, match='overlapping boundaries'):
-        writeloadsupplycurves.build_county_allocations(cells, counties)
-
-
-def test_county_allocation_rejects_missing_crs(geopackage):
-    filepath, counties = geopackage
-    cells = gpd.read_file(filepath).rename(columns={'sc_point_gid': 'site_id'})
-    counties = counties.set_crs(None, allow_override=True)
-    with pytest.raises(ValueError, match='must have a CRS'):
-        writeloadsupplycurves.build_county_allocations(cells, counties)
 
 
 @pytest.fixture
@@ -340,7 +231,6 @@ def preprocessing_case(tmp_path, monkeypatch):
         'GSw_LoadSiteDev': 0,
         'GSw_LoadSiteCF': 1,
         'GSw_LoadSiteDevFile': 'none',
-        'GSw_LoadSiteDevCache': 'auto',
         'GSw_LoadSiteDevPercentile': 95,
         'GSw_LoadSiteDevCostCase': 'mid',
         'GSw_ZoneSet': 'test',
@@ -366,10 +256,19 @@ def test_disabled_preprocessing_does_not_read_source(preprocessing_case, monkeyp
 
 
 def test_preprocessing_writes_case_mapped_gams_inputs(
-    geopackage, preprocessing_case, monkeypatch,
+    preprocessing_case, monkeypatch, tmp_path,
 ):
     case, sw = preprocessing_case
-    source, counties = geopackage
+    source = tmp_path / 'sites.h5'
+    pd.DataFrame({
+        'site_id': [1, 2],
+        'FIPS': ['01001', '01003'],
+        'developable_capacity_mw': [100., 200.],
+        'suitability_score': [0.9, 0.1],
+        'cost_low_usd2035_per_mw': [2.e6, 3.e6],
+        'cost_mid_usd2035_per_mw': [3.e6, 4.e6],
+        'cost_high_usd2035_per_mw': [4.e6, 5.e6],
+    }).to_hdf(source, key='sites', format='table')
     sw['GSw_LoadSiteDev'] = 1
     sw['GSw_LoadSiteDevFile'] = str(source)
     national = pd.Series(['west', 'east'], index=['01001', '01003'])
@@ -377,9 +276,6 @@ def test_preprocessing_writes_case_mapped_gams_inputs(
     monkeypatch.setattr(
         writeloadsupplycurves.reeds.io, 'get_county2zone',
         lambda case=None, **kwargs: national if case is None else case_mapping,
-    )
-    monkeypatch.setattr(
-        writeloadsupplycurves.reeds.spatial, 'get_map', lambda *args, **kwargs: counties.set_index('FIPS'),
     )
     monkeypatch.setattr(writeloadsupplycurves.reeds.io, 'get_inflatable', lambda: {(2035, 2004): 0.5})
     curve = writeloadsupplycurves.main(case)
@@ -390,7 +286,7 @@ def test_preprocessing_writes_case_mapped_gams_inputs(
     assert writeloadsupplycurves.reeds.io.read_input(case, 'cost_loadsite_dev')['Value'].tolist() == [1.5e6]
     provenance = json.loads((case / 'inputs_case' / 'loadsite_development_source.json').read_text())
     assert provenance['suitability_cutoff'] == pytest.approx(0.86)
-    assert provenance['signature']['source_md5'] == writeloadsupplycurves.reeds.remote.get_md5sum(source)
+    assert provenance['source_md5'] == writeloadsupplycurves.reeds.remote.get_md5sum(source)
 
     sw['GSw_LoadSiteDev'] = 0
     writeloadsupplycurves.main(case)

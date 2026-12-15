@@ -4,6 +4,7 @@ RelativeFilePath,RelativeFolderPath,FileName_new,FileExtension,Description_new,I
 /cases_standardscenarios.csv,/,cases_standardscenarios,.csv,Contains the configuration settings for the Standard Scenarios ReEDS runs.,,,,StdScen Cases file,
 /cases_test.csv,/,cases_test,.csv,Contains the configuration settings for doing test runs including the default Pacific census division test case.,,,,,
 /hourlize/inputs/load/dummy_agg_op_datacenters.csv,/hourlize/inputs/load,dummy_agg_op_datacenters,.csv,,,,,,
+/hourlize/reveal2reeds/write_loadsite_development_hdf5.py,/hourlize/reveal2reeds,write_loadsite_development_hdf5,.py,Build county-allocated large-load development site inputs from reVeal GeoPackages,,,,,
 /hourlize/inputs/load/legacy_ba_state_map.csv,/hourlize/inputs/load,legacy_ba_state_map,.csv,,,,,,
 /hourlize/inputs/load/legacy_ba_timezone.csv,/hourlize/inputs/load,legacy_ba_timezone,.csv,,,,,,
 /hourlize/inputs/resource/egs_resource_classes.csv,/hourlize/inputs/resource,egs_resource_classes,.csv,,,,,,

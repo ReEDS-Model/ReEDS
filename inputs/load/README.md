@@ -36,33 +36,42 @@ The scenario is chosen with the `demandscen` switch, and the file is copied into
   - The first column may use any region hierarchy level (`st`, `transreg`, `transgrp`, `interconnect`, etc.), which must match the level named in the file title: `loadsite_{level}_{name}.csv`
 - `loadsite_country_test.csv`:
 
-### reVeal large load development supply curves
+### reVeal large-load development supply curves
 
-`reeds.input_processing.writeloadsupplycurves` reads a reVeal GeoPackage directly and builds
-regional development supply curves using cached county allocations. Set `GSw_LoadSiteDev=1`
-to include these curves in endogenous load siting. The default is off, leaving
-existing siting behavior unchanged. Previously prepared county-mapped HDF5
-tables remain supported by the Python reader, but the run pipeline uses a
-GeoPackage.
+The reVeal GeoPackage is converted infrequently to a county-allocated HDF5 site
+table by `hourlize/reveal2reeds/write_loadsite_development_hdf5.py`. ReEDS reads
+only that HDF5 input while preparing the run's regional supply curves. Set
+`GSw_LoadSiteDev=1` to include these curves in endogenous load siting; the
+default is off, leaving existing optimization behavior unchanged.
 
 #### Run configuration and model linkage
 
-Set `GSw_LoadSiteDevFile` to the absolute source reVeal GeoPackage path and use
+Set `GSw_LoadSiteDevFile` to the absolute shared path of the prepared HDF5 file and use
 `0 < GSw_LoadSiteCF <= 1` with an appropriate `GSw_LoadSiteTrajectory`.
 `GSw_LoadSiteDevPercentile` defaults to `95`; `GSw_LoadSiteDevCostCase` defaults
-to `mid` (also `low` or `high`). `GSw_LoadSiteDevCache=auto` uses
-`reeds_inputs/loadsite_county_allocations.sqlite` beside the source; alternatively,
-provide an absolute SQLite path. Source and cache must be accessible from the
-machine performing preprocessing. Building or replacing the cache requires
-write access to its directory.
+to `mid` (also `low` or `high`). The HDF5 file must be accessible on the ReEDS
+preprocessing machine. It is not created by the run pipeline.
+
+Generate or update the HDF5 input with:
+
+```bash
+python hourlize/reveal2reeds/write_loadsite_development_hdf5.py \
+    /path/to/grid_combined.gpkg \
+    /shared/path/loadsite_development_sites.h5
+```
+
+Each conversion recomputes county intersections from the GeoPackage; no
+intermediate spatial cache is written. Rebuild the HDF5 file when the source
+GeoPackage or county boundaries change. Percentile and cost-case switches
+remain run-time choices and do not require rebuilding it.
 
 The preprocessing step writes `ldbin`, `cap_loadsite_dev(r,ldbin)`, and
 `cost_loadsite_dev(r,ldbin)` to the standard `inputs_case/inputs.h5` container.
 These are loaded into GAMS through the existing HDF-to-GDX step, not through
 additional CSV inputs. `inputs_case/loadsite_development_source.json` records
-the source/cache provenance, screening threshold, cost case, and dollar year.
+the HDF5 path and content hash, screening threshold, cost case, and dollar year.
 When disabled, the step writes empty development inputs without reading the
-GeoPackage.
+HDF5 file.
 
 New development investment must equal new interconnection investment in each
 region and year. Each development bin has a cumulative capacity limit across
@@ -86,20 +95,21 @@ enumerated utility capital expenditures; private development is not treated
 as regulated utility investment.
 
 Focused checks from the repository root are
-`pytest tests/test_writeloadsupplycurves.py tests/test_loadsite_model.py`. The model tests
+`pytest tests/test_reveal_loadsite_hdf5.py tests/test_writeloadsupplycurves.py tests/test_loadsite_model.py`. The model tests
 require an authorized GAMS installation with CPLEX; put GAMS on `PATH` before
 running them (on Kestrel, `module load gams`). Before analysis use, also run the
 Pacific case with development enabled and produce a comparison report. These
 small tests do not validate full-pipeline or default-case neutrality.
 
-#### Direct reVeal GeoPackage ingestion
+#### HDF5 site-table format and GeoPackage preparation
 
-The `grid_combined` layer must contain `sc_point_gid`, `developable_capacity_mw`,
+The source `grid_combined` layer must contain `sc_point_gid`, `developable_capacity_mw`,
 `suitability_score`, and the three
 `data_center_costs_{low,mid,high}_2035_dollar_mill_per_mw` columns.
-`sc_point_gid` must uniquely identify cells. Costs are converted from million
-2035 USD/MW to 2035 USD/MW on reading; the source GeoPackage is not modified.
-Costs for large loads other than data centers are not yet implemented.
+`sc_point_gid` must uniquely identify cells. The converter changes costs from
+million 2035 USD/MW to 2035 USD/MW and writes the county-allocated records to
+the HDF5 table `sites`; the source GeoPackage is not modified. Costs for large
+loads other than data centers are not yet implemented.
 
 County intersections use the Census TIGER 2022 polygons provided by
 `reeds.spatial.get_map('county', source='tiger')` and equal-area EPSG:5070.
@@ -110,18 +120,11 @@ rather than losing capacity in proportion to offshore or cross-border area.
 Partial coverage is reported as a warning.
 
 Cells with no positive-area county intersection remain in the national
-percentile population and are reported with their total capacity. They have
-no FIPS assignment; supply-curve construction raises an error if they are
-eligible. They are never reassigned to the nearest county.
-
-The caller must supply a writable `cache_path` outside the source file. This
-SQLite cache contains only cell/county identifiers, area fractions, coverage
-fractions, and provenance, not costs or suitability. Source-content and
-county-geometry/FIPS hashes plus an allocation-method version determine
-cache validity. Changing the percentile, cost case, or study region reuses
-the allocation; changing source contents, boundaries, or the method rebuilds
-it. Corrupt caches raise errors rather than being silently reused. New caches
-are written atomically, and geometry errors are not silently repaired.
+percentile population with an empty FIPS; supply-curve construction raises an
+error if they are eligible. They are never reassigned to the nearest county.
+The converter records source-content and county geometry/FIPS hashes plus the
+allocation-method version in the HDF5 table provenance. The HDF5 output is
+written atomically; geometry errors are not silently repaired.
 
 ```python
 from pathlib import Path
@@ -129,14 +132,13 @@ from pathlib import Path
 import reeds
 from reeds.input_processing import writeloadsupplycurves
 
-source = Path('/path/to/grid_combined.gpkg')
+source = Path('/shared/path/loadsite_development_sites.h5')
 county2zone = reeds.io.get_county2zone(GSw_ZoneSet='z90')
 curve, cutoff = writeloadsupplycurves.read_supply_curve(
     source,
     county2zone,
     regions=county2zone.unique().tolist(),
     dollar_year=2004,
-    cache_path=source.parent / 'reeds_inputs' / 'loadsite_county_allocations.sqlite',
     min_percentile=95,
     cost_case='mid',
 )
@@ -144,16 +146,14 @@ curve, cutoff = writeloadsupplycurves.read_supply_curve(
 
 Provide a **national** county-to-zone Series indexed by five-digit FIPS strings,
 plus the active zone list in `regions`. Missing eligible counties in that
-mapping raise an error. For custom boundaries, pass `counties` as a
-GeoDataFrame with `FIPS` and polygon geometry columns and a defined CRS.
+mapping raise an error. For custom boundaries in a programmatic conversion,
+pass `counties` as a GeoDataFrame with `FIPS` and polygon geometry columns and
+a defined CRS to `write_loadsite_development_hdf5.read_geopackage_sites`.
 
 #### Site-table interface
 
-`read_geopackage_sites(source, cache_path=...)` returns county-mapped rows with
-the following schema. Alternatively, upstream preparation in
-ReEDS_Input_Processing may supply a pandas HDF5 file with these columns in a
-table named `sites`. Retain the full national positive-capacity population,
-not just sites within the study region:
+The converter writes the full national positive-capacity population, not just
+sites in one study region. Its HDF5 table `sites` has this schema:
 
 | Column | Meaning |
 | --- | --- |
@@ -165,11 +165,10 @@ not just sites within the study region:
 | `cost_mid_usd2035_per_mw` | Mid upfront development cost in constant 2035 USD per facility MW. |
 | `cost_high_usd2035_per_mw` | High upfront development cost in constant 2035 USD per facility MW. |
 
-When supplying an HDF5 table, omit geometry. If splitting a cell across county
-boundaries, conserve its total capacity, retain its original `site_id`, and
-keep its score and costs identical across the pieces. Each `site_id`/`FIPS`
-pair must occur once. Document the spatial allocation method upstream.
-Write with `sites.to_hdf(path, key='sites', format='table')`.
+County-split rows conserve a cell's total capacity, retain its original
+`site_id`, and repeat the same score and costs. Each `site_id`/`FIPS` pair
+occurs once. The HDF5 file also stores converter provenance with the `sites`
+table.
 
 #### Eligibility and economic assumptions
 
@@ -192,8 +191,8 @@ Write with `sites.to_hdf(path, key='sites', format='table')`.
   error, including sites outside the selected study region. Resolve missing
   costs upstream; do not replace them with zero.
 
-For either input format, `read_supply_curve` uses repository inflation factors
-to convert 2035 USD to the model dollar year.
+`read_supply_curve` uses repository inflation factors to convert 2035 USD to
+the model dollar year.
 
 The reader returns `(curve, suitability_cutoff)`. The curve has columns `r`,
 `ldbin`, `cap_loadsite_dev` (MW), and `cost_loadsite_dev` (model-dollar-year USD/MW).

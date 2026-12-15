@@ -145,13 +145,12 @@ grid-interconnection supply curves. This option is **off by default**.
 | Switch | Choices | Default |
 | --- | --- | --- |
 | `GSw_LoadSiteDev` | `0` (off), `1` (on) | `0` |
-| `GSw_LoadSiteDevFile` | Absolute GeoPackage path; required when enabled | `none` |
-| `GSw_LoadSiteDevCache` | `auto` or absolute SQLite cache path | `auto` |
+| `GSw_LoadSiteDevFile` | Absolute path to a county-allocated HDF5 site table; required when enabled | `none` |
 | `GSw_LoadSiteDevPercentile` | Suitability percentile from `0` to `100` | `95` |
 | `GSw_LoadSiteDevCostCase` | `low`, `mid`, `high` | `mid` |
 
 For example, set `GSw_LoadSiteDev=1`,
-`GSw_LoadSiteDevFile=/absolute/path/to/grid_combined.gpkg`, and
+`GSw_LoadSiteDevFile=/shared/path/loadsite_development_sites.h5`, and
 `GSw_LoadSiteCF=1` in a case, and select the desired `GSw_LoadSiteTrajectory`.
 Fractional capacity factors (`0 < GSw_LoadSiteCF < 1`) are also supported.
 The option requires positive load-site capacity factor; it does not itself
@@ -177,13 +176,15 @@ separate cumulative supply curves constrain available capacity and contribute
 additive costs. Development capacity does not retire or replenish. The model
 does not match individual cells to particular interconnection bins.
 
-`GSw_LoadSiteDevCache=auto` stores reusable county allocations in
-`reeds_inputs/loadsite_county_allocations.sqlite` beside the source GeoPackage.
-The preprocessing machine must have source/cache access and permission to
-create or replace the cache. Changes to source contents or county boundaries
-invalidate the cache; changing percentile, cost case, or study region reuses it.
-Run provenance is saved to `inputs_case/loadsite_development_source.json`.
-The GeoPackage itself is never modified.
+The county-allocated HDF5 input is generated infrequently from the reVeal
+GeoPackage with
+`python hourlize/reveal2reeds/write_loadsite_development_hdf5.py SOURCE.gpkg OUTPUT.h5`.
+The converter uses TIGER county boundaries, preserves full cell capacity by
+allocating it over county-covered area, and writes only the HDF5 output.
+It recomputes spatial allocations each time it runs. Rebuild the HDF5 input
+when the GeoPackage or county boundaries change; ReEDS runs read only the shared
+HDF5 file. Run provenance is saved to
+`inputs_case/loadsite_development_source.json`.
 
 The usual HDF-to-GDX pipeline loads the generated development parameters.
 Outputs `loadsite_dev_inv(r,ldbin,t)` and `loadsite_dev_cap(r,ldbin,t)` report new
