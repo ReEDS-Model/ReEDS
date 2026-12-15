@@ -750,13 +750,6 @@ def main(inputs_case):
             cap_pres[tech]["tech"] = reeds.techs.get_tech_class_name(
                 cap_pres[tech]["tech"].astype(str), cap_pres[tech]["class"], collapsed
             )
-            ## CSP is the only RSC tech with water cooling
-            if (tech in TECH['prsc_csp']) and (GSw_WaterMain == 1):
-                cap_pres[tech]["tech"] = np.where(
-                    cap_pres[tech]["tech"]=='csp-ws',
-                    cap_pres[tech]["tech"]+'_'+cap_pres[tech]['ctt']+'_'+cap_pres[tech]['wst'],
-                    'csp-ws'
-                )
             # assign vintages based on start year of the unit
             ivt_df_mask = (ivt_df[mask]                                   # filter rows
                             .iloc[:, 1:]                                  # drop first technology column

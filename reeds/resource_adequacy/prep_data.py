@@ -168,13 +168,12 @@ def main(t, casedir, iteration=0):
             ['vre']*len(techs_vre)
         ))
     else:
-        ## Reduce to the resource family, stripping any class or configuration number;
+        ## Reduce to the resource family, stripping any configuration number;
         ## e.g. "wind-ofs-fixed" -> "wind-ofs", "csp2" -> "csp", "pvb1" -> "pvb"
         techs_vre_simplify = dict(zip(
             techs_vre,
             [
-                re.sub(r'^(pvb|csp)\d$', r'\1',
-                       re.sub(r'_\d+$', '', reeds.techs.TECH_FAMILY.get(i, i)))
+                re.sub(r'^(pvb|csp)\d$', r'\1', reeds.techs.TECH_FAMILY.get(i, i))
                 for i in techs_vre
             ]
         ))
@@ -201,7 +200,7 @@ def main(t, casedir, iteration=0):
 
     #%%### Nameplate capacity
     cap_ivr_realvint = (
-        gdxreeds['cap_ivrt'].loc[gdxreeds['cap_ivrt'].t==t].drop('t', axis=1)
+        gdxreeds['cap_icvrt'].loc[gdxreeds['cap_icvrt'].t==t].drop('t', axis=1)
         .groupby(['i','c','v','r'], as_index=False).Value.sum()
     )
     ### Reset the vintages of all storage units to 'new1' to reduce model size

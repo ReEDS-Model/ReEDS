@@ -752,13 +752,13 @@ gen_h(s,i,r,h,t)$[tmodel_new(t)$valgen_irt(i,r,t)] =
   - sum{(v,p)$[consume(i)$valcap(i,v,r,t)$i_p(i,p)], PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t)}$Sw_Prod
 ;
 * Capacity is needed here to reassign csp-ns, so calculate it before generation.
-cap_deg_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$(not class_cap(i))] = CAP.l(i,v,r,t) / ilr(i) ;
-cap_deg_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$class_cap(i)] = CAP_CLASS.l(i,c,v,r,t) / ilr(i) ;
+cap_deg_icvrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$(not class_cap(i))] = CAP.l(i,v,r,t) / ilr(i) ;
+cap_deg_icvrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$class_cap(i)] = CAP_CLASS.l(i,c,v,r,t) / ilr(i) ;
 
-cap_ivrt(i,c,v,r,t)$[(not (upv(i) or wind(i) or distpv(i)))$valcap_class(i,c,v,r,t)] = cap_deg_ivrt(i,c,v,r,t) ;
+cap_icvrt(i,c,v,r,t)$[(not (upv(i) or wind(i) or distpv(i)))$valcap_class(i,c,v,r,t)] = cap_deg_icvrt(i,c,v,r,t) ;
 *upv, wind, and distpv have degradation, so use INV rather than CAP to get the reported capacity
 *distpv exogenous capacity is not tracked by rscbin
-cap_ivrt(i,c,v,r,t)$[(upv(i) or wind(i) or distpv(i))$valcap_class(i,c,v,r,t)] = (
+cap_icvrt(i,c,v,r,t)$[(upv(i) or wind(i) or distpv(i))$valcap_class(i,c,v,r,t)] = (
   (sum{rscbin, capacity_exog_rsc(i,c,v,r,rscbin,t) }$(not distpv(i)) + m_capacity_exog(i,c,v,r,t)$distpv(i))$tmodel_new(t)
   + sum{tt$[inv_cond(i,v,r,t,tt)$[tmodel(tt) or tfix(tt)]],
         sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC.l(i,c,v,r,rscbin,tt) }
@@ -769,10 +769,10 @@ cap_ivrt(i,c,v,r,t)$[(upv(i) or wind(i) or distpv(i))$valcap_class(i,c,v,r,t)] =
 * back out of those same classes. cap_cspns_short catches any csp-ns left with no upv to
 * come out of, which means the capacity written by writecapdat.py and the capacity carried
 * by the model have diverged.
-* cap_upv_class uses the same undegraded basis as cap_ivrt so that the capacity moved out
+* cap_upv_class uses the same undegraded basis as cap_icvrt so that the capacity moved out
 * of upv and the generation that goes with it are taken from the same denominator.
 cap_upv_class(c,r,t)$tmodel_new(t) =
-    sum{(i,v)$[upv(i)$valcap_class(i,c,v,r,t)], cap_ivrt(i,c,v,r,t) } ;
+    sum{(i,v)$[upv(i)$valcap_class(i,c,v,r,t)], cap_icvrt(i,c,v,r,t) } ;
 
 cap_cspns_short(c,r,t)$[cap_cspns(c,r,t)$tmodel_new(t)] =
     max(0, cap_cspns(c,r,t) - cap_upv_class(c,r,t)) ;
@@ -947,7 +947,7 @@ losses_tran_h(s,rr,r,h,trtype,t)$[routes(r,rr,trtype,t)$tmodel_new(t)]
 * CAPACITY
 *=========================
 
-cap_out(i,c,r,t)$[i_c(i,c)$valcap_irt(i,r,t)$tmodel_new(t)] = sum{v$valcap(i,v,r,t), cap_ivrt(i,c,v,r,t) } ;
+cap_out(i,c,r,t)$[i_c(i,c)$valcap_irt(i,r,t)$tmodel_new(t)] = sum{v$valcap(i,v,r,t), cap_icvrt(i,c,v,r,t) } ;
 * A small amount of upv capacity is actually csp-ns, so convert it back now.
 * UPV capacity is already in MWac at this point (matching csp-ns),
 * so don't need to account for ILR
@@ -979,15 +979,15 @@ cap_new_ann_nat(i,t)$tmodel_new(t) = sum{r, cap_new_ann(i,r,t) } ;
 cap_new_bin_out(i,c,v,r,t,rscbin)$[i_c(i,c)$rsc_i(i)$valinv(i,v,r,t)] =
     INV_RSC.l(i,c,v,r,rscbin,t) / ilr(i) ;
 cap_new_bin_out(i,c,v,r,t,"bin1")$[i_c(i,c)$(not rsc_i(i))$valinv(i,v,r,t)] = INV.l(i,v,r,t) / ilr(i) ;
-cap_new_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)] = [
+cap_new_icvrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)] = [
   [INV.l(i,v,r,t)$(not rsc_i(i))
    + sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC.l(i,c,v,r,rscbin,t) }$rsc_i(i)
    + INV_REFURB.l(i,c,v,r,t)]$valinv(i,v,r,t)
   + [(1-upgrade_derate(i,v,r,t)) * (UPGRADES.l(i,v,r,t) - UPGRADES_RETIRE.l(i,v,r,t))]$[upgrade(i)$valcap(i,v,r,t)$Sw_Upgrades]
  ] / ilr(i) ;
-cap_new_ivrt("distpv",c,v,r,t)$[i_c("distpv",c)$tfirst(t)$valcap("distpv",v,r,t)] = cap_ivrt("distpv",c,v,r,t) ;
-cap_new_ivrt("distpv",c,v,r,t)$[i_c("distpv",c)$(not tfirst(t))$valcap("distpv",v,r,t)] = cap_ivrt("distpv",c,v,r,t) - sum{tt$tprev(t,tt), cap_ivrt("distpv",c,v,r,tt) } ;
-cap_new_ivrt_refurb(i,c,v,r,t)$[i_c(i,c)$valinv(i,v,r,t)] = INV_REFURB.l(i,c,v,r,t) / ilr(i) ;
+cap_new_icvrt("distpv",c,v,r,t)$[i_c("distpv",c)$tfirst(t)$valcap("distpv",v,r,t)] = cap_icvrt("distpv",c,v,r,t) ;
+cap_new_icvrt("distpv",c,v,r,t)$[i_c("distpv",c)$(not tfirst(t))$valcap("distpv",v,r,t)] = cap_icvrt("distpv",c,v,r,t) - sum{tt$tprev(t,tt), cap_icvrt("distpv",c,v,r,tt) } ;
+cap_new_icvrt_refurb(i,c,v,r,t)$[i_c(i,c)$valinv(i,v,r,t)] = INV_REFURB.l(i,c,v,r,t) / ilr(i) ;
 
 * Capacity by reV site
 site_spurinv(x,t)$[tmodel_new(t)$xfeas(x)] = INV_SPUR.l(x,t) ;
@@ -1042,12 +1042,12 @@ cap_upgrade_ivrt(i,v,r,t)$[valcap(i,v,r,t)$upgrade(i)$Sw_Upgrades] = (1-upgrade_
 * RETIRED CAPACITY
 *=========================
 
-ret_ivrt(i,c,v,r,t)$[i_c(i,c)$(not tfirst(t))] =
-    sum{tt$tprev(t,tt), cap_ivrt(i,c,v,r,tt) } - cap_ivrt(i,c,v,r,t) + cap_new_ivrt(i,c,v,r,t)
+ret_icvrt(i,c,v,r,t)$[i_c(i,c)$(not tfirst(t))] =
+    sum{tt$tprev(t,tt), cap_icvrt(i,c,v,r,tt) } - cap_icvrt(i,c,v,r,t) + cap_new_icvrt(i,c,v,r,t)
     - sum{ii$upgrade_from(ii,i), UPGRADES.l(ii,v,r,t) } ;
-ret_ivrt(i,c,v,r,t)$[abs(ret_ivrt(i,c,v,r,t)) < 1e-6] = 0 ;
+ret_icvrt(i,c,v,r,t)$[abs(ret_icvrt(i,c,v,r,t)) < 1e-6] = 0 ;
 
-ret_out(i,r,t)$[(not tfirst(t))] = sum{(c,v)$i_c(i,c), ret_ivrt(i,c,v,r,t) } ;
+ret_out(i,r,t)$[(not tfirst(t))] = sum{(c,v)$i_c(i,c), ret_icvrt(i,c,v,r,t) } ;
 ret_out(i,r,t)$[abs(ret_out(i,r,t)) < 1e-6] = 0 ;
 ret_ann(i,r,t)$ret_out(i,r,t) = ret_out(i,r,t) / (yeart(t) - sum{tt$tprev(t,tt), yeart(tt) }) ;
 ret_ann_nat(i,t)$tmodel_new(t) = sum{r, ret_ann(i,r,t) } ;
@@ -1078,7 +1078,7 @@ cc_all_out(i,c,v,r,ccseason,t)$[i_c(i,c)$tmodel_new(t)] =
     m_cc_mar(i,c,r,ccseason,t)$[(vre(i) or csp(i) or storage(i) or storage_hybrid(i)$(not csp(i)))$valinv_init(i,v,r,t)]
 ;
 
-cap_new_cc(i,c,r,ccseason,t)$[i_c(i,c)$(vre(i) or storage(i) or storage_hybrid(i)$(not csp(i)))$valcap_irt(i,r,t)] = sum{v$[ivt(i,v,t)$valcap_class(i,c,v,r,t)], cap_new_ivrt(i,c,v,r,t) } ;
+cap_new_cc(i,c,r,ccseason,t)$[i_c(i,c)$(vre(i) or storage(i) or storage_hybrid(i)$(not csp(i)))$valcap_irt(i,r,t)] = sum{v$[ivt(i,v,t)$valcap_class(i,c,v,r,t)], cap_new_icvrt(i,c,v,r,t) } ;
 
 cc_new(i,c,r,ccseason,t)$[valcap_irt(i,r,t)$cap_new_cc(i,c,r,ccseason,t)] = sum{v$[ivt(i,v,t)$valcap_class(i,c,v,r,t)], cc_all_out(i,c,v,r,ccseason,t) } ;
 
@@ -1359,7 +1359,7 @@ RE_gen_price_nat(s,t)$tmodel_new(t) = opex_scale(s,t) * eq_national_gen.m(s,t) ;
 * [i,v,r,t]-level capital expenditures (for retail rate calculations)
 *=========================
 
-capex_ivrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)] =
+capex_icvrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)] =
                       [INV.l(i,v,r,t)$(not rsc_i(i))
                        + sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC.l(i,c,v,r,rscbin,t) }$rsc_i(i)]
                         * (cost_cap_fin_mult_no_credits(i,r,t) * cost_cap(i,t) )
@@ -1505,10 +1505,10 @@ systemcost_techba(s,"op_vom_costs",i,r,t)$[tmodel_new(t)$consume(i)] = 0 ;
 systemcost_techba(s,"op_fom_costs",i,r,t)$tmodel_new(t)  =
 *fixed O&M costs for generation capacity
               + sum{v$[valcap(i,v,r,t)$((not one_newv(i)) or retiretech(i,v,r,t))],
-                   cost_fom(i,v,r,t) * sum{c$i_c(i,c), cap_ivrt(i,c,v,r,t) } * ilr(i) }
+                   cost_fom(i,v,r,t) * sum{c$i_c(i,c), cap_icvrt(i,c,v,r,t) } * ilr(i) }
 *plus fixed O&M difference of resource classes whose costs differ from the reference class
               + sum{(c,v)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)],
-                   cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * cap_ivrt(i,c,v,r,t) * ilr(i) }
+                   cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * cap_icvrt(i,c,v,r,t) * ilr(i) }
 *for technologies with only one newv that are not allowed to retire,
 *use the investments rather than the capacity to calculate FOM costs
               + sum{(v,tt)$[inv_cond(i,v,r,t,tt)$one_newv(i)$(not retiretech(i,v,r,tt))],
@@ -1879,12 +1879,12 @@ error_check('z') = (
         + pvf_onm(t) * sum{(p,i,v,r,h)$[valcap(i,v,r,t)$i_p(i,p)$h_rep(h)$Sw_RetailAdder$Sw_Prod],
               hours(h) * Sw_RetailAdder * PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t) }
 * Account for difference in fixed O&M between model (CAP.l(i,v,r,t))
-* and outputs (cap_ivrt summed over class * ilr(i)) for techs with more than one newv
+* and outputs (cap_icvrt summed over class * ilr(i)) for techs with more than one newv
         + pvf_onm(t) * sum{(i,v,r)$[valcap(i,v,r,t)$((not one_newv(i)) or retiretech(i,v,r,t))],
-            cost_fom(i,v,r,t) * (CAP.l(i,v,r,t) - sum{c$i_c(i,c), cap_ivrt(i,c,v,r,t) } * ilr(i)) }
+            cost_fom(i,v,r,t) * (CAP.l(i,v,r,t) - sum{c$i_c(i,c), cap_icvrt(i,c,v,r,t) } * ilr(i)) }
         + pvf_onm(t) * sum{(i,c,v,r)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)],
             cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v)
-            * (CAP_CLASS.l(i,c,v,r,t) - cap_ivrt(i,c,v,r,t) * ilr(i)) }
+            * (CAP_CLASS.l(i,c,v,r,t) - cap_icvrt(i,c,v,r,t) * ilr(i)) }
 * Account for difference in fixed O&M between model (CAP.l(i,v,r,t))
 * and outputs (based on INV.l) for techs with more only one newv that cannot retire
         + pvf_onm(t) * sum{(i,v,r)$[valcap(i,v,r,t)$(one_newv(i))$(not retiretech(i,v,r,t))],

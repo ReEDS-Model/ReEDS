@@ -19,7 +19,7 @@ import reeds
 
 pd.options.mode.chained_assignment = "raise"
 
-VALID_TECHS = ["wind-ons", "wind-ofs", "upv", "csp", "geohydro_allkm", "egs_allkm"]
+VALID_TECHS = ["wind-ons", "wind-ofs", "upv", "geohydro_allkm", "egs_allkm"]
 TECH_ALIASES = {
     "egs": "egs_allkm",
     "geohydro": "geohydro_allkm",
@@ -94,7 +94,7 @@ def get_reeds_formatted_rev_supply_curve(sc_file, tech, run_folder):
         Path to supply curve data.
     tech : str
         Technology associated with the supply curve. Expected values are:
-        ["upv", "wind-ofs", "wind-ons", "csp"].
+        ["upv", "wind-ofs", "wind-ons"].
     run_folder : str
         Path to the folder containing the ReEDS run of interest. Must contain the
         following file: inputs_case/site_bin_map.csv.
@@ -184,7 +184,7 @@ def subset_supply_curve_columns(df_sc_in, tech, priority_cols):
         "capacity"].
     tech : str
         Technology associated with the supply curve. Expected values are:
-        ["upv", "wind-ofs", "wind-ons", "csp"].
+        ["upv", "wind-ofs", "wind-ons"].
     priority_cols : list[str]
         List of priority columns that will be used downstream in
         disaggregate_reeds_to_rev(). This list has the effect of ensuring these
@@ -417,7 +417,7 @@ def get_input_refurbishments(run_folder, tech):
     ----------
     run_folder : str
         Path to the folder containing the ReEDS run of interest. Must contain the
-        following file: outputs/cap_new_ivrt_refurb.csv.
+        following file: outputs/cap_new_icvrt_refurb.csv.
     tech : str
         Technology. Expected values are defined in VALID_TECHS.
 
@@ -429,7 +429,7 @@ def get_input_refurbishments(run_folder, tech):
     """
     # Refurbishments
     # source of Refurbishments by reg/class/bin
-    inv_refurb = os.path.join(run_folder, "outputs", "cap_new_ivrt_refurb.csv")
+    inv_refurb = os.path.join(run_folder, "outputs", "cap_new_icvrt_refurb.csv")
     df_inv_refurb_in = pd.read_csv(
         inv_refurb,
         low_memory=False,
@@ -716,7 +716,7 @@ def prepare_data(run_folder, sc_file, tech, priority_cols, check_results=True):
             - inputs_case/site_bin_map.csv
             - inputs_case/switches.csv
             - outputs/cap_new_bin_out.csv
-            - outputs/cap_new_ivrt_refurb.csv
+            - outputs/cap_new_icvrt_refurb.csv
             - outputs/cap.csv
             - outputs/cap_exog.csv
             - outputs/systemcost.csv
@@ -1849,8 +1849,7 @@ def get_sc_file_path(row):
     Helper function for get_supply_curve_info(). Builds the full file path for a given
     row of the (amended) supply curve metadata.
 
-    For most technologies, the path is built dynamically from the attributes of the
-    row. For CSP, the path is built dynamically but the file name is hard-coded.
+    The path is built dynamically from the attributes of the row.
 
     Note that paths are not validated to ensure the supply curve file actually exists.
 
@@ -1868,15 +1867,7 @@ def get_sc_file_path(row):
         Returns the path to the supply curve dataset for the input row.
     """
 
-    # NOTE: use os.path.join rather than Path().joinpath() here because the latter
-    #   cannot correctly handle the slash and backslash pattern in the row["sc_path"]
-    #   and will mistakenly strip one of the leading backslashes from the fileserver
-    #   path
-    if row["tech"] == "csp":
-        sc_file = os.path.join(row["sc_path"], "vision_sn2_csp_conus_2012.h5")
-    else:
-        sc_file = row["sc_file"]
-    return sc_file
+    return row["sc_file"]
 
 
 def get_cost_col(tech, sc_file):
@@ -2045,7 +2036,7 @@ def run(
             - inputs_case/site_bin_map.csv
             - inputs_case/switches.csv
             - outputs/cap_new_bin_out.csv
-            - outputs/cap_new_ivrt_refurb.csv
+            - outputs/cap_new_icvrt_refurb.csv
             - outputs/cap.csv
             - outputs/cap_exog.csv
             - outputs/systemcost.csv

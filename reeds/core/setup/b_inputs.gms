@@ -3012,7 +3012,8 @@ fuel2tech(f,i)$upgrade(i) = sum{ii$upgrade_to(i,ii), fuel2tech(f,ii) } ;
 *===============================
 
 * declared over allt to allow for external data files that extend beyond end_year
-parameter plant_char0(i,allt,plantcat) "--units vary-- input plant characteristics"
+* class 0 holds values shared by all classes of a technology
+parameter plant_char_class(i,c,allt,plantcat) "--units vary-- input plant characteristics by resource class"
 /
 $offlisting
 $ondelim
@@ -3021,17 +3022,13 @@ $offdelim
 $onlisting
 / ;
 
-* plant_char0 holds the reference (lowest-numbered) class, and plant_char_class holds every class
-$onempty
-parameter plant_char_class(i,c,allt,plantcat) "--units vary-- plant characteristics by resource class"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%plant_char_class.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
+* where a value varies by class, the reference is the lowest-numbered class
+parameter plant_char0(i,allt,plantcat) "--units vary-- input plant characteristics" ;
+plant_char0(i,allt,plantcat) = plant_char_class(i,"0",allt,plantcat) ;
+plant_char0(i,allt,plantcat)$[not plant_char_class(i,"0",allt,plantcat)] =
+  sum{c$[plant_char_class(i,c,allt,plantcat)
+         $(c.val = smin{cc$plant_char_class(i,cc,allt,plantcat), cc.val })],
+      plant_char_class(i,c,allt,plantcat) } ;
 
 parameter
   winter_cap_ratio(i,v,r) "--scalar-- ratio of winter capacity to summer capacity"
@@ -3668,7 +3665,8 @@ cost_fom(i,newv,r,t)$[upgrade(i)$Sw_Upgrades$valcap(i,newv,r,t)] =
 * Class costs apply only to new vintages of rsc_i technologies, and not to refurbishment capital costs
 * Existing capacity is assumed to be in the reference (lowest) class
 set classcost(i) "technologies whose capital or fixed O&M costs differ across their resource classes" ;
-classcost(i)$[sum{(c,allt,plantcat), plant_char_class(i,c,allt,plantcat) }$(not ban(i))] = yes ;
+classcost(i)$[sum{(c,allt,plantcat)$(not sameas(c,"0")), plant_char_class(i,c,allt,plantcat) }
+             $(not ban(i))] = yes ;
 
 parameter
   cost_cap_class_frac_delta(i,c,t) "--fraction-- fractional change in capital cost of resource class c compared to cost_cap"
@@ -5592,7 +5590,6 @@ Parameter
 * Capacity credit
     sdbin_size(ccreg,ccseason,sdbin,t)     "--MW-- available power capacity by storage duration bin - used to bin the peaking power capacity contribution of storage by duration"
     cc_old(i,r,ccseason,t)                 "--MW-- capacity credit for existing capacity - used in sequential solve similar to heritage reeds"
-    cc_mar(i,r,ccseason,t)                 "--fraction--  cc_mar loading initialized to some reasonable value for the 2010 solve"
     cc_int(i,c,v,r,ccseason,t)             "--fraction--  average fractional capacity credit - used in intertemporal solve"
     cc_excess(i,r,ccseason,t)              "--MW-- this is the excess capacity credit when assuming marginal capacity credit in intertemporal solve"
     vre_gen_last_year(r,allh,t)            "--MW-- generation from VRE generators in the prior solve year"

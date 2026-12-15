@@ -745,20 +745,20 @@ def main(run_dir, inputpath='inputs.csv', write=True, verbose=0):
     # Note that it would be better to directly calculate the capital expenditures within ReEDS, 
     # but we have not implemented that approach yet. 
 
-    # Ingest annual capacity builds (note that cap_new_ivrt includes refurbished capacity)
-    cap_new_ivrt = pd.read_csv(
-        os.path.join(run_dir, 'outputs', 'cap_new_ivrt.csv')
+    # Ingest annual capacity builds (note that cap_new_icvrt includes refurbished capacity)
+    cap_new_icvrt = pd.read_csv(
+        os.path.join(run_dir, 'outputs', 'cap_new_icvrt.csv')
         ).rename(columns={
             'i':'i', 'r':'region', 't':'t_modeled', 'Value':'cap_new', 
             'Dim1':'i', 'Dim2':'v', 'Dim3':'region', 'Dim4':'t_modeled', 'Val':'cap_new'})
-    cap_new_ivrt = cap_new_ivrt.groupby(
+    cap_new_icvrt = cap_new_icvrt.groupby(
         by=['i', 'region', 't_modeled'], as_index=False).agg({'cap_new':'sum'})
     
     # Equally distribute the capacity across the solve years. This is not exactly how ReEDS 
     # sees it, but smooths out some unrealistic periodicity in the expensing patterns that 
     # would otherwise appear.
     cap_new_ivrt_distributed = distribute_between_solve_years(
-        cap_new_ivrt, 'cap_new', modeled_years, years_reeds)
+        cap_new_icvrt, 'cap_new', modeled_years, years_reeds)
 
     # Create dataframe from capacity additions to be merged later with capex
     df_gen_capex = cap_new_ivrt_distributed[['i', 'region', 't', 'cap_new']].copy()
@@ -769,7 +769,7 @@ def main(run_dir, inputpath='inputs.csv', write=True, verbose=0):
     # All costs except upgrades are calculated using cost_cap_fin_mult_no_credits
     # Upgrade costs are calculated using cost_cap_fin_mult_out (full ITC/PTC/depreciation)
     df_capex_irt = pd.read_csv(
-        os.path.join(run_dir, 'outputs', 'capex_ivrt.csv')
+        os.path.join(run_dir, 'outputs', 'capex_icvrt.csv')
         ).rename(columns={'r':'region', 't':'t_modeled', 'Value':'capex'})
     # Get rid of the v index
     df_capex_irt = df_capex_irt.groupby(

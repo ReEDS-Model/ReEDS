@@ -23,11 +23,16 @@ def get_demand_rt(case):
 
 
 def get_capcost(case):
-    """Get capital cost by technology and year [$/kW]"""
+    """
+    Get capital cost by technology and year [$/kW]. For technologies whose capital cost
+    differs by resource class, use the lowest class.
+    """
+    df = reeds.io.read_input(case, 'plantcharout')
     df = (
-        reeds.io.read_input(case, 'plantcharout')
-        .set_index(['variable','*i','t'])
-        .loc['capcost'].value.unstack('*i').rename_axis('i', axis=1)
+        df.loc[df.variable == 'capcost']
+        .astype({'c': int}).sort_values('c').drop_duplicates(['*i', 't'])
+        .set_index(['*i','t'])
+        .value.unstack('*i').rename_axis('i', axis=1)
         / 1e3
     )
     df.columns = df.columns.str.lower()

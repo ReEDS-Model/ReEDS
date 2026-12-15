@@ -63,8 +63,8 @@ def split_class_costs(alldata):
     Handle plant characteristics for technologies whose costs differ across resource classes.
 
     Rows that carry a resource class `c` are reduced to one row per name and year. Where a
-    name's capcost or fom differ across its classes, that row is the reference (lowest) class
-    and every class is also returned in long format for plant_char_class.csv.
+    name's capcost or fom differ across its classes, those costs are also returned for every
+    class in long format.
     It raises an error if any other characteristic differs across the classes of a technology.
     """
     alldata = alldata.reset_index(drop=True)
@@ -84,7 +84,7 @@ def split_class_costs(alldata):
     # Names whose capcost or fom differ across classes in any year
     cost_varies = class_rows.groupby(['i', 't'])[costs].nunique().max(axis=1).groupby('i').max() > 1
     classcost = cost_varies[cost_varies].index
-    # For those names keep only the reference (lowest) class row, which becomes cost_cap/cost_fom
+    # For those names keep one row (the lowest class) for the characteristics all classes share
     is_ref = class_rows['c'] == class_rows.groupby('i')['c'].transform('min')
     drop = class_rows.index[class_rows['i'].isin(classcost) & ~is_ref]
     out = alldata.drop(index=drop)
@@ -341,6 +341,13 @@ outdata = outdata.loc[outdata.variable.isin(['capcost', 'capcost_energy',
                                              'fom', 'fom_energy',
                                              'vom','heatrate','upgradecost','rte'])]
 
+## Class '0' holds values shared by all classes; costs that vary by class are written by class
+by_class = outdata.set_index(['*i', 'variable']).index.isin(
+    plant_char_class.set_index(['*i', 'variable']).index)
+outdata = pd.concat(
+    [outdata.loc[~by_class].assign(c='0'), plant_char_class], ignore_index=True,
+)[['*i', 'c', 't', 'variable', 'value']]
+
 #%%##################################
 #    -- Wind Capacity Factors --    #
 #####################################
@@ -563,7 +570,6 @@ elif int(sw.GSw_UpgradeCost_Mult) == 5:
 
 print('writing plant data to:', os.getcwd())
 outdata.to_csv(os.path.join(inputs_case,'plantcharout.csv'), index=False)
-plant_char_class.to_csv(os.path.join(inputs_case,'plant_char_class.csv'), index=False)
 upv.cf_improvement.round(3).to_csv(os.path.join(inputs_case,'pv_cf_improve.csv'), header=False)
 outwindcfmult.to_csv(os.path.join(inputs_case,'windcfmult.csv'))
 ccsflex_perf.to_csv(os.path.join(inputs_case,'ccsflex_perf.csv'))

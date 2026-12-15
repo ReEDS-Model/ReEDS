@@ -358,7 +358,7 @@ For geothermal there are additional switches for toggling between using reV and 
 
 Pumped storage supply curves can also be specified using `pshsupplycurve`.
 
-The number of cost bins used to represent the reV-based supply curve technologies can be set dynamically by the `numbins` switches:
+The number of cost bins used to represent the supply curve technologies can be set dynamically by the `numbins` switches:
 
 - `numbins_windons`
 - `numbins_windofs`
@@ -366,6 +366,7 @@ The number of cost bins used to represent the reV-based supply curve technologie
 - `numbins_csp`
 - `numbins_geohydro_allkm`
 - `numbins_egs_allkm`
+- `numbins_psh`
 
 In addition, the `GSw_ReducedResource` switch allows for a uniform reduction of supply curve capacity based on the value of `reduced_resource_frac` set in `inputs/scalars`
 

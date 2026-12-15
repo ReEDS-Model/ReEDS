@@ -53,7 +53,6 @@ class Conventions:
     # tech_map1: Most simplified groupings
     tech_map1 = {
         'upv': 'PV',
-        **{f'dupv_{i}':'PV' for i in range(20)},
         'wind-ons': 'Wind',
         **{i: 'Wind' for i in ['wind-ofs-fixed', 'wind-ofs-floating']},
         **dict(zip(['nuclear','nuclear-smr', 'smr'], ['Nuclear']*20)),
@@ -61,7 +60,6 @@ class Conventions:
             ['gas-cc_re-cc','gas-ct_re-ct','re-cc','re-ct',
             'gas-cc_h2-ct','gas-ct_h2-ct','h2-cc','h2-ct',],
             ['H2 turbine']*20)),
-        **{f'battery_{i}':'Storage' for i in range(20)},
         **{'battery_li':'Storage', 'pumped-hydro':'Storage'},
         **dict(zip(
             ['coal-igcc', 'coaloldscr', 'coalolduns', 'gas-cc', 'gas-ct', 'coal-new', 'o-g-s',],
@@ -77,6 +75,7 @@ class Conventions:
             ],
             ['Fossil+CCS']*50)),
         **dict(zip(['dac','beccs_mod','beccs_max'],['CO2 removal']*20)),
+        **{'egs_allkm':'Geothermal'},
         **{'egs_nearfield':'Geothermal'},
         **{'geohydro_allkm':'Geothermal'},
         **{f'csp{i+1}':'CSP' for i in range(4)},
@@ -88,7 +87,6 @@ class Conventions:
     # tech_map2: Intermediate simplification
     tech_map2 = {
         'upv': 'PV',
-        **{f'dupv_{i}': 'PV' for i in range(20)},
         'wind-ons': 'Wind',
         **{i: 'Offshore Wind' for i in ['wind-ofs-fixed', 'wind-ofs-floating']},
         'nuclear': 'Nuclear',
@@ -98,7 +96,6 @@ class Conventions:
             'gas-cc_h2-ct','gas-ct_h2-ct','h2-cc','h2-ct'],
             ['H2 Turbine'] * 8
         )),
-        **{f'battery_{i}': 'Storage' for i in range(20)},
         **{'battery_li':'Storage', 'pumped-hydro':'Storage'},
         **dict(zip(
             ['coal-igcc', 'coaloldscr', 'coalolduns', 'coal-new'],
@@ -124,6 +121,7 @@ class Conventions:
         )),
         'o-g-s': 'o-g-s',
         **dict(zip(['dac','beccs_mod','beccs_max'], ['CO2 Removal'] * 3)),
+        'egs_allkm': 'Geothermal',
         'egs_nearfield': 'Geothermal',
         'geohydro_allkm': 'Geothermal',
         **{f'csp{i+1}': 'CSP' for i in range(4)},

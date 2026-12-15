@@ -62,7 +62,7 @@ def set_marg_vre_step_size(t, sw, gdx, hierarchy):
 
     # load investment data for all techs
     techs = gdx['i_subsets'].pivot(columns='i_subtech',index='i',values='Value')
-    inv = gdx['inv_ivrt'].astype({'t':int})
+    inv = gdx['inv_icvrt'].astype({'t':int})
 
     # get investment from any previous steps under consideration
     inv_last_years = inv[inv['t'].isin(prev_year_list)]
