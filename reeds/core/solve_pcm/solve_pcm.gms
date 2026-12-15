@@ -17,7 +17,7 @@ $include reeds%ds%core%ds%solve%ds%2_temporal_params.gms
 $offMulti
 
 *** Solve it
-solve ReEDSmodel minimizing Z using %GSw_SolverType% ;
+solve ReEDSmodel minimizing Z using %GSw_ModelType% ;
 
 *** Abort if the solver returns an error
 if (ReEDSmodel.modelStat > 1,

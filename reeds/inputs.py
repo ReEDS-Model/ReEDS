@@ -137,10 +137,10 @@ def add_intermediate_switches(dfcases:pd.DataFrame) -> pd.DataFrame:
         ## Some switches turn the model into MILP instead of LP
         if sw['GSw_UnitInvTechs'].lower() in ['none', '0', '']:
             new_switches[case]['GSw_UnitInv'] = '0'
-            new_switches[case]['GSw_SolverType'] = 'lp'
+            new_switches[case]['GSw_ModelType'] = 'lp'
         else:
             new_switches[case]['GSw_UnitInv'] = '1'
-            new_switches[case]['GSw_SolverType'] = 'mip'
+            new_switches[case]['GSw_ModelType'] = 'mip'
         ## add intermediate ReEDS-FINITO switches
         new_switches = reeds.finito.update_FINITO_switches(case, sw, new_switches)
 
@@ -391,7 +391,7 @@ def solvestring_sequential(
             'GSw_StateCO2ImportLevel',
             'GSw_StartMarkets',
             'GSw_ValStr',
-            'GSw_SolverType',
+            'GSw_ModelType',
             'GSw_FINITO_Link',
             'FINITO_first_year',
             'FINITO_dollaryear',

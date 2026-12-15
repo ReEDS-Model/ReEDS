@@ -638,8 +638,9 @@ def warn_experimental(sw, force=0):
         'GSw_UnitInvTechs': '\n'.join([
             ('  - Investments for specified technologies are discretized to the unit capacities '
              'in the file specified by `pras_unitsize_source`, but retirements and upgrades '
-             'are not. Consider using a reduced `yearset` or setting `GSw_Retire = 0` to avoid '
-             'partial retirement of endogenously added units.'),
+             'are not. Consider setting `GSw_Retire = 0`, or modifying `yearset` to specify a '
+             'single future year (e.g. `2010..2025..5_2040`), to avoid partial retirement '
+             'of endogenously added units.'),
             ('  - The default CPLEX solver options have not been optimized for MILP problems. '
              'If solve times are slow, consider creating a new reeds/solver/cplex.op* file with '
              'different settings.'),
