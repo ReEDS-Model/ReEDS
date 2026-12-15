@@ -1179,7 +1179,8 @@ def write_miscellaneous_files(
     # All Active capacity over queue_phasein_years) is built here in
     # reeds.inputs.get_queue_limit() for the GSw_QueueConstraintYears calendar years
     # starting in interconnection_start.
-    queue_capacity = reeds.inputs.get_queue_capacity(county2zone=county2zone)
+    queue_capacity = reeds.inputs.get_queue_capacity(
+        county2zone=county2zone, case=reeds.io.standardize_case(inputs_case))
     queue_limit = reeds.inputs.get_queue_limit(queue_capacity, sw, scalars)
     queue_years = sorted(set(queue_limit.index.get_level_values('allt')))
     if len(queue_years):

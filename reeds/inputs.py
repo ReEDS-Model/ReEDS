@@ -928,17 +928,23 @@ def validate_zoneset(GSw_ZoneSet):
 
 def get_queue_capacity(
     county2zone:pd.Series|None=None,
+    case:str|Path|None=None,
 ) -> pd.DataFrame:
     """
     Get the IA Executed and All Active interconnection queue capacity [MW] by (tg, r)
-    from inputs/capacity_exogenous/interconnection_queues.csv.
+    from interconnection_queues.csv in {case}/inputs_case, or in
+    inputs/capacity_exogenous if case is None.
     If county2zone (indexed by 'p'+FIPS) is provided,
     counties are aggregated to zones and counties outside the map are dropped.
     The file stores the All Active capacity in mw_requested and the IA Executed part of
     it in mw_ia_executed; a (tg, r) pair that is not in the file has zero queue capacity.
     """
-    dfqueue = pd.read_csv(Path(
-        reeds.io.reeds_path, 'inputs', 'capacity_exogenous', 'interconnection_queues.csv'))
+    if case is None:
+        fpath = Path(
+            reeds.io.reeds_path, 'inputs', 'capacity_exogenous', 'interconnection_queues.csv')
+    else:
+        fpath = Path(case, 'inputs_case', 'interconnection_queues.csv')
+    dfqueue = pd.read_csv(fpath)
     ### Validate the input
     datacols = ['mw_requested', 'mw_ia_executed']
     missing = [c for c in ['r', 'tg'] + datacols if c not in dfqueue]
