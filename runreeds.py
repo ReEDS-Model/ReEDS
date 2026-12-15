@@ -1324,6 +1324,8 @@ def write_batch_script(
             OPATH.writelines("module use /nopt/nrel/apps/software/gams/modulefiles \n")
             OPATH.writelines("module load gams \n")
             OPATH.writelines("module load julia/1.12.1 \n")
+            if int(caseSwitches['GSw_DIM']):
+                OPATH.writelines("module load xpressmp \n")
             OPATH.writelines("conda activate reeds \n")
             OPATH.writelines('\n\n')
 
