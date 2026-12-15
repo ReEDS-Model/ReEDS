@@ -260,6 +260,12 @@ def write_config(
             f"{link['config_template']} sets scope members; the link sets them to the zones "
             'of each DIM case'
         )
+    if 'figures' in config:
+        raise KeyError(
+            f"{link['config_template']} sets figures; the link turns figures on for every DIM "
+            'case with the county shapes of trade_script_args'
+        )
+    config['figures'] = {'county_shapes': link['trade_script_args']['county-shapes']}
     config['scope']['members'] = list(zones)
     config['scope']['neighbour_trade'] = str(trade_dir)
     if previous_run is not None:
