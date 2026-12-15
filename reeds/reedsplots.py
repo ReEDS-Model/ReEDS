@@ -7134,22 +7134,14 @@ def map_queue(case=None, figscale=2, vmax=None, cmap=cmocean.cm.rain):
         dfqueue, dfzones, dfstates, rows=rows, figscale=figscale, vmax=vmax, cmap=cmap)
 
 
-def map_queue_violation(
-    case, param='cap_above_limit', figscale=2, vmax=None, cmap=cmocean.cm.rain,
-):
+def map_queue_violation(case, figscale=2, vmax=None, cmap=cmocean.cm.rain):
     """
-    Map the running maximum or newly penalized capacity above the interconnection queue
-    limit [GW] by technology group (columns) and modeled year (rows).
-
-    Inputs
-    ------
-    param: 'cap_above_limit' for the running maximum across consecutive constrained
-        modeled years (not current-year excess), or 'cap_above_limit_penalized' for
-        the capacity penalized in each modeled year
+    Map the capacity newly deployed above the interconnection queue limit [GW]
+    by technology group (columns) and modeled year (rows).
     """
     dfmap = reeds.io.get_dfmap(case)
     dfvalues = (
-        reeds.io.read_output(case, param).astype({'t':int})
+        reeds.io.read_output(case, 'cap_above_limit').astype({'t':int})
         .assign(tg=lambda x: x.tg.str.lower())
         .set_index(['tg','r','t']).Value / 1e3
     ).rename('GW')

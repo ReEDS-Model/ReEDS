@@ -27,8 +27,7 @@ positive variables
   CAP_SDBIN_ENERGY(i,v,r,ccseason,sdbin,t) "--MWh-- generation energy capacity by storage duration bin for relevant technologies"
   CAP(i,v,r,t)                             "--MW-- total generation capacity in MWac (MWdc for PV); PV capacity of hybrid PV+battery; max native, flexible EV load for EVMC"
   CAP_ENERGY(i,v,r,t)                      "--MWh-- battery capacity in terms of energy"
-  CAP_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is deployed above the interconnection queue limits (running maximum over modeled years)"
-  CAP_ABOVE_LIM_INC(tg,r,t)                "--MW-- increase in CAP_ABOVE_LIM relative to the previous modeled year; penalized once in the objective"
+  CAP_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is newly deployed above the interconnection queue limits in year t"
   CAP_RSC(i,v,r,rscbin,t)                  "--MW-- total generation capacity in MWac (MWdc for PV) for wind-ons and upv"
   GROWTH_BIN(gbin,i,st,t)                  "--MW-- total new (from INV) generation capacity in each growth bin by state and technology group"
   INV(i,v,r,t)                             "--MW-- generation capacity additions in year t"
@@ -174,7 +173,6 @@ EQUATION
  eq_growthlimit_absolute(tg,t)            "--MW-- absolute growth limit on technologies"
 
 eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit based on interconnection queues"  
-eq_interconnection_queues_inc(tg,r,t)     "--MW-- capacity above the interconnection queue limit equals the previous modeled year's value plus the increase, which is penalized once"
 
 * storage capacity credit supply curves
  eq_cap_sdbin_balance(i,v,r,ccseason,t)             "--MW-- total binned storage power capacity must be greater than total storage capacity"
@@ -1384,8 +1382,17 @@ eq_interconnection_queues(tg,r,t)
     $(not Sw_PCM)]..
 
 * the capacity limit from the interconnection queue data
-* (with CAP_ABOVE_LIM as a slack variable to address infeasibilities)
-    queue_limit(tg,r,t) + CAP_ABOVE_LIM(tg,r,t)
+    queue_limit(tg,r,t)
+
+* plus the capacity deployed above the limit in this and earlier constrained years
+* (a slack to address infeasibilities; summed so each MW above the limit is penalized once)
+    + sum{tt$[(tmodel(tt) or tfix(tt))
+             $(yeart(tt)<=yeart(t))
+             $(yeart(tt)>=model_builds_start_yr)
+             $(yeart(tt)>=interconnection_start)
+             $(yeart(tt)<interconnection_end)
+             $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,tt)}],
+          CAP_ABOVE_LIM(tg,r,tt) }
 
     =g=
 
@@ -1396,37 +1403,6 @@ eq_interconnection_queues(tg,r,t)
                                     $(yeart(tt)<=yeart(t))
                                     $(tmodel(tt) or tfix(tt))],
         INV(i,newv,r,tt) + INV_REFURB(i,newv,r,tt)$[refurbtech(i)$Sw_Refurb] }
-;
-
-* ---------------------------------------------------------------------------------------
-* One-time (incremental) interconnection queue penalty:
-* CAP_ABOVE_LIM is nondecreasing over the modeled years and only its increase
-* (CAP_ABOVE_LIM_INC) is penalized in the objective, so each MW of capacity deployed above
-* the queue limit is charged once rather than in every modeled year in which the excess
-* persists. The previous modeled year's CAP_ABOVE_LIM is only included if it was itself
-* constrained (and so is fixed in sequential solves or penalized in intertemporal solves);
-* otherwise it would be a free variable that could offset the increase.
-eq_interconnection_queues_inc(tg,r,t)
-    $[tmodel(t)$(yeart(t)>=model_builds_start_yr)
-    $(yeart(t)>=interconnection_start)
-    $(yeart(t)<interconnection_end)
-    $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
-    $tg_interconnection(tg)
-    $Sw_QueueConstraintYears
-    $(not Sw_PCM)]..
-
-    CAP_ABOVE_LIM(tg,r,t)
-
-    =e=
-
-    CAP_ABOVE_LIM_INC(tg,r,t)
-
-    + sum{tt$[tprev(t,tt)$(tmodel(tt) or tfix(tt))
-             $(yeart(tt)>=model_builds_start_yr)
-             $(yeart(tt)>=interconnection_start)
-             $(yeart(tt)<interconnection_end)
-             $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,tt)}],
-          CAP_ABOVE_LIM(tg,r,tt) }
 ;
 
 *===============================
