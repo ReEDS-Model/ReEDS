@@ -283,13 +283,18 @@ def check_compatibility(sw):
     ## Make sure discrete-investment techs have unit sizes
     unitsize = reeds.inputs.get_unitsizes(pras_unitsize_source=sw['pras_unitsize_source'])
     discrete_techs = reeds.inputs.parse_discrete_techs(sw['GSw_UnitInvTechs'])
-    wrong = [i for i in discrete_techs if i not in unitsize.index]
+    _fpath = Path(reeds.io.reeds_path, 'inputs', 'sets', 'i.csv')
+    techs = pd.read_csv(_fpath, header=None).squeeze().str.lower()
+    valid_techs = [i for i in unitsize.index if i in techs.values]
+    wrong = [i for i in discrete_techs if i not in valid_techs]
     if len(wrong):
         err = (
             f"{sw['GSw_UnitInvTechs']=} includes {wrong}, which are not in the unit size table "
-            f"specified by {sw['pras_unitsize_source']=}"
+            f"specified by {sw['pras_unitsize_source']=} or inputs/sets/i.csv"
         )
         raise ValueError(err)
+    if len(discrete_techs) and int(sw['GSw_WaterMain']):
+        raise NotImplementedError('GSw_UnitInvTechs is incompatible with GSw_WaterMain')
 
     ### Compatible switch combinations
     if sw['GSw_LoadProfiles'] == 'historic':
