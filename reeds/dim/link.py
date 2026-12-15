@@ -1,4 +1,5 @@
 import shutil
+import traceback
 from pathlib import Path
 
 import pandas as pd
@@ -55,6 +56,20 @@ def main(casepath: Path, t: int, iteration: int) -> bool:
     )
     print(f'DIM link: {status}')
     return status['converged']
+
+
+def write_year_figures(casepath: Path) -> None:
+    from reeds.dim import plot_capacity_waterfall
+
+    sw = reeds.io.get_switches(casepath)
+    link = launch.read_link_file(Path(sw.GSw_DIM_LinkFile))
+    out = Path(casepath, 'outputs', 'dim_figures')
+    try:
+        plot_capacity_waterfall.write_all_waterfalls(casepath, link['reeds_zones'], out)
+    except Exception:
+        print(f'ERROR: DIM link: the waterfall figures failed; the run continues\n{traceback.format_exc()}')
+        return
+    print(f'DIM link: waterfall figures written to {out}')
 
 
 def reuse_stress_periods(casepath: Path, t: int, iteration: int) -> None:

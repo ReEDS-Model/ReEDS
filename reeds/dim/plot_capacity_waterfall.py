@@ -1,4 +1,5 @@
 import argparse
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -6,6 +7,9 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 import matplotlib.ticker
 import pandas as pd
+
+sys.path.append(str(Path(__file__).resolve().parents[2]))
+import reeds
 
 GROUPS = ['nuclear', 'coal', 'gas', 'h2', 'hydro', 'geothermal', 'biomass', 'lfill-gas',
           'wind-ons', 'wind-ofs', 'pv', 'pumped-hydro', 'battery']
@@ -39,7 +43,8 @@ STYLE_OF_GROUP = {
     'pumped-hydro': 'Pumped-Hydro',
     'battery': 'Battery',
 }
-TECH_STYLE_FILE = Path(__file__).resolve().parents[2] / 'postprocessing' / 'bokehpivot' / 'in' / 'reeds2' / 'tech_style.csv'
+TECH_STYLE_FILE = Path(reeds.io.reeds_path, 'postprocessing', 'bokehpivot', 'in', 'reeds2', 'tech_style.csv')
+SCOPES = ['zone', 'region']
 STORAGE_GROUPS = ['pumped-hydro', 'battery']
 QUANTITIES = {
     'capacity': {'file': 'reeds_cap_total.csv', 'column': 'MW', 'divisor': 1000.0, 'unit': 'GW'},
@@ -100,12 +105,12 @@ def quantity_groups(handoff, quantity, iteration, zones):
 
 def check_linked_fleet(handoff, inputs_case, fixed_zones, year, final_iteration):
     linked = reeds_groups(handoff, f'{year}i{final_iteration}', 'reeds_cap_total.csv', fixed_zones, 'MW')
-    dim = dim_groups(inputs_case, f'{year}i{final_iteration + 1}', fixed_zones)
+    dim = dim_groups(inputs_case, f'{year}i{final_iteration}', fixed_zones)
     if (linked - dim).abs().max() > 0.01:
         raise ValueError(f'{year}: the linked ReEDS fleet differs from the DIM fleet:\n{linked - dim}')
 
 
-def year_steps(handoff, quantity, scope, fixed_zones, year, final_iteration, previous_linked):
+def year_steps(handoff, quantity, scope, fixed_zones, year, final_iteration, converged, previous_linked):
     free_iteration = f'{year}i0'
     linked_iteration = f'{year}i{final_iteration}'
     if scope == 'zone':
@@ -139,7 +144,10 @@ def year_steps(handoff, quantity, scope, fixed_zones, year, final_iteration, pre
         fixed_change = linked_fixed - free_fixed
         steps.append(('Zones fixed\nto DIM:\nchange', 'detail', fixed_change))
         steps.append(('Other zones:\nchange', 'detail', (linked - free) - fixed_change))
-    steps.append((f'Linked\n{year}', 'total', linked))
+    if converged:
+        steps.append((f'Linked\n{year}', 'total', linked))
+    else:
+        steps.append((f'Linked\n{year}\nnot converged', 'total', linked))
     return steps, linked
 
 
@@ -325,46 +333,49 @@ def final_iterations(handoff):
     final = {}
     for year, rows in convergence.groupby('t'):
         converged = rows[rows['converged']]
-        if len(converged) != 1:
-            raise ValueError(f'{year} has {len(converged)} converged iterations in convergence.csv, expected 1')
-        final[int(year)] = int(converged['iteration'].iloc[0])
+        if len(converged) > 1:
+            raise ValueError(f'{year} has {len(converged)} converged iterations in convergence.csv, expected at most 1')
+        if len(converged) == 1:
+            final[int(year)] = (int(converged['iteration'].iloc[0]), True)
+        else:
+            last_iteration = int(rows['iteration'].max())
+            if last_iteration == 0:
+                raise ValueError(f'{year} has only iteration 0 in convergence.csv, so it has no linked solve to draw')
+            final[int(year)] = (last_iteration, False)
     return final
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--run', required=True)
-    parser.add_argument('--zone', required=True, nargs='+')
-    parser.add_argument('--scope', required=True, choices=['zone', 'region'])
-    parser.add_argument('--quantity', required=True, choices=sorted(QUANTITIES))
-    parser.add_argument('--out', required=True)
-    args = parser.parse_args()
-    handoff = Path(args.run, 'handoff', 'dim')
-    inputs_case = Path(args.run, 'inputs_case')
+def write_waterfall(run, zones, scope, quantity, out):
+    handoff = Path(run, 'handoff', 'dim')
+    inputs_case = Path(run, 'inputs_case')
     final = final_iterations(handoff)
-    divisor = QUANTITIES[args.quantity]['divisor']
-    unit = QUANTITIES[args.quantity]['unit']
+    divisor = QUANTITIES[quantity]['divisor']
+    unit = QUANTITIES[quantity]['unit']
     steps_raw = []
     year_spans = []
     year_of_step = []
     previous_linked = None
+    not_converged = []
     for year in sorted(final):
-        check_linked_fleet(handoff, inputs_case, args.zone, year, final[year])
+        final_iteration, converged = final[year]
+        if not converged:
+            not_converged.append(year)
+        check_linked_fleet(handoff, inputs_case, zones, year, final_iteration)
         steps_year, previous_linked = year_steps(
-            handoff, args.quantity, args.scope, args.zone, year, final[year], previous_linked)
+            handoff, quantity, scope, zones, year, final_iteration, converged, previous_linked)
         year_spans.append((year, len(steps_raw), len(steps_raw) + len(steps_year) - 1))
         year_of_step.extend([year] * len(steps_year))
         steps_raw.extend(steps_year)
     steps = [(label, kind, values / divisor) for label, kind, values in steps_raw]
-    if args.scope == 'zone':
-        scope_name = ' + '.join(args.zone)
-        file_stem = '_'.join(args.zone) + f'_{args.quantity}_waterfall'
+    if scope == 'zone':
+        scope_name = ' + '.join(zones)
+        file_stem = '_'.join(zones) + f'_{quantity}_waterfall'
     else:
         scope_name = 'Whole ReEDS region'
-        file_stem = f'region_{args.quantity}_waterfall'
+        file_stem = f'region_{quantity}_waterfall'
     first_year = year_spans[0][0]
-    run_name = Path(args.run).name
-    if args.quantity == 'capacity':
+    run_name = Path(run).name
+    if quantity == 'capacity':
         note = (f'ReEDS run {run_name} linked with DIM-v2. Power capacity only (battery in GW). '
                 f'The {first_year} series starts at the ReEDS {first_year} fleet before {first_year} additions; '
                 f'retirements before {first_year} are not in the hand-off tables.')
@@ -373,7 +384,10 @@ def main():
                 'free and the linked solve; DIM dispatch is not shown.\n'
                 'Storage is net (discharge minus charging), drawn below zero; bar labels are totals net of storage. '
                 'Distributed PV is not included.')
-    out = Path(args.out)
+    if not_converged:
+        note += (f'\nThe DIM iteration did not converge for {not_converged}; '
+                 'the linked bar of those years is the last iteration.')
+    out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     rows = []
     for order, (label, kind, values) in enumerate(steps):
@@ -382,8 +396,26 @@ def main():
                          'kind': kind, 'group': group, unit: values[group]})
     table = pd.DataFrame(rows)
     table.to_csv(Path(out, f'{file_stem}.csv'), index=False)
-    draw(steps, year_spans, scope_name, args.quantity, note, Path(out, f'{file_stem}.png'))
-    print(table.pivot(index=['order', 'step'], columns='group', values=unit)[GROUPS].round(2).to_string())
+    draw(steps, year_spans, scope_name, quantity, note, Path(out, f'{file_stem}.png'))
+    return table.pivot(index=['order', 'step'], columns='group', values=unit)[GROUPS]
+
+
+def write_all_waterfalls(run, zones, out):
+    for scope in SCOPES:
+        for quantity in sorted(QUANTITIES):
+            write_waterfall(run, zones, scope, quantity, out)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--run', required=True)
+    parser.add_argument('--zone', required=True, nargs='+')
+    parser.add_argument('--scope', required=True, choices=SCOPES)
+    parser.add_argument('--quantity', required=True, choices=sorted(QUANTITIES))
+    parser.add_argument('--out', required=True)
+    args = parser.parse_args()
+    table = write_waterfall(args.run, args.zone, args.scope, args.quantity, args.out)
+    print(table.round(2).to_string())
 
 
 if __name__ == '__main__':

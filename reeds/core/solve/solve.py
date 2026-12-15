@@ -151,6 +151,9 @@ def main(casepath, t, overwrite=False):
                 print(f'WARNING: DIM capacity did not converge for {t} in {max_iterations} iterations')
             print(f'NEUE threshold was not met, so performing iteration {iteration+1}')
 
+    if dim_active:
+        reeds.dim.link.write_year_figures(casepath)
+
     ### Delete old restart files if desired
     years = pd.read_csv(
         os.path.join(casepath,'inputs_case','modeledyears.csv')
