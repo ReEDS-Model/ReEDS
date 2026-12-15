@@ -12,7 +12,7 @@ shared:
   geodiscov: 'BAU'
   geohydrosupplycurve: 'ATB_2023'
   GSw_AnnualCap: '0'
-  GSw_AnnualCapScen: 'default'
+  GSw_AnnualCapScen: 'legacy'
   GSw_BatteryMandate: '1'
   GSw_BECCS: '1'
   GSw_CarbTaxOption: 'default'

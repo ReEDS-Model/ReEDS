@@ -24,7 +24,7 @@ ngscen,AEO_2026_baseline,,,,,,,,,,,,,,,,,,,,,,,,
 pshsupplycurve,8hr_reference,8hr_limited,8hr_reference,8hr_open,8hr_limited,8hr_reference,8hr_open,8hr_limited,8hr_reference,8hr_open,8hr_limited,8hr_reference,8hr_open,8hr_limited,8hr_reference,8hr_open,8hr_limited,8hr_reference,8hr_open,8hr_limited,8hr_reference,8hr_open,8hr_limited,8hr_reference,8hr_open
 incentives_suffix,obbba_conservative,,,,,,,,,,,,,,,,,,,,,,,,
 GSw_AnnualCap,0,,,,,,,,,,,,,,,,,,,,,,,,
-GSw_AnnualCapScen,default,,,,,,,,,,,,,,,,,,,,,,,,
+GSw_AnnualCapScen,legacy,,,,,,,,,,,,,,,,,,,,,,,,
 GSw_BatteryMandate,1,,,,,,,,,,,,,,,,,,,,,,,,
 GSw_BECCS,1,,,,,,,,,,,,,,,,,,,,,,,,
 GSw_CarbTaxOption,default,,,,,,,,,,,,,,,,,,,,,,,,
