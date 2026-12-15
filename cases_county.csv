@@ -1,0 +1,9 @@
+,Default Value,WY_county,WY_county_overlay,UT_county,UT_county_overlay,MA_county,MA_county_overlay,PNW_county,PNW_county_overlay,MT_county,MT_county_overlay,NY_county,NY_county_overlay
+ignore,0,,,0,0,,,0,0,0,0,0,0
+GSw_Region,cendiv/Pacific,st/WY,st/WY,st/UT,st/UT,st/MA,st/MA,st/WA.OR,st/WA.OR,st/MT,st/MT,st/NY,st/NY
+yearset,2010_2015_2020_2025_2026_2027_2030,,,,,,,,,,,,
+endyear,2030,,,,,,,,,,,,
+GSw_ZoneSet,,z3109,z3109,z3109,z3109,z3109,z3109,z3109,z3109,z3109,z3109,z3109,z3109
+GSw_GasCurve,2,,,,,,,,,,,,
+GSw_TransCountyOverlay,,,LP2026_USA_100_50DR,,LP2026_USA_100_50DR,,LP2026_USA_100_50DR,,LP2026_USA_100_50DR,,LP2026_USA_100_50DR,,LP2026_USA_100_50DR
+debug,1,,,,,,,,,,,,

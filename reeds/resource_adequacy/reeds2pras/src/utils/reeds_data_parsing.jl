@@ -66,48 +66,55 @@ function process_lines(
             converter_capacity_data[!, "MW"],
     )
 
-    function keep_line(from_pca, to_pca)
-        from_idx = findfirst(x -> x == from_pca, regions)
-        to_idx = findfirst(x -> x == to_pca, regions)
-        return !isnothing(from_idx) && !isnothing(to_idx) && (from_idx < to_idx)
-    end
-    system_line_naming_data =
-        DataFrames.subset(line_base_cap_data, [:r, :rr] => DataFrames.ByRow(keep_line))
+    region_idx = Dict(region => idx for (idx, region) in enumerate(regions))
     # split-apply-combine b/c some lines have same name convention
-    system_line_naming_data = DataFrames.combine(
-        DataFrames.groupby(system_line_naming_data, ["r", "rr", "trtype"]),
-        :MW => sum,
-    )
+    line_keys = Set{Tuple{String, String, String}}()
+    for row in eachrow(line_base_cap_data)
+        from_pca = string(row.r)
+        to_pca = string(row.rr)
+        trtype = string(row.trtype)
+        if !haskey(region_idx, from_pca) || !haskey(region_idx, to_pca)
+            error(
+                "Line $(from_pca)|$(to_pca)|$(trtype) in the line capacity data " *
+                "connects a region that is not in the load data",
+            )
+        end
+        if region_idx[from_pca] < region_idx[to_pca]
+            push!(line_keys, (from_pca, to_pca, trtype))
+        else
+            push!(line_keys, (to_pca, from_pca, trtype))
+        end
+    end
 
     lines_array = Line[]
-    for row in eachrow(system_line_naming_data)
+    for (r, rr, trtype) in sort(collect(line_keys))
         forward_cap = sum(
             line_base_cap_data[
-                (line_base_cap_data.r .== row.r) .& (line_base_cap_data.rr .== row.rr) .& (line_base_cap_data.trtype .== row.trtype),
+                (line_base_cap_data.r .== r) .& (line_base_cap_data.rr .== rr) .& (line_base_cap_data.trtype .== trtype),
                 "MW",
             ],
         )
         backward_cap = sum(
             line_base_cap_data[
-                (line_base_cap_data.r .== row.rr) .& (line_base_cap_data.rr .== row.r) .& (line_base_cap_data.trtype .== row.trtype),
+                (line_base_cap_data.r .== rr) .& (line_base_cap_data.rr .== r) .& (line_base_cap_data.trtype .== trtype),
                 "MW",
             ],
         )
 
-        name = "$(row.r)|$(row.rr)|$(row.trtype)"
+        name = "$(r)|$(rr)|$(trtype)"
         @debug(
             "a line $name, with $forward_cap MW forward and $backward_cap" *
-            " backward in $(row.trtype)"
+            " backward in $(trtype)"
         )
-        if row.trtype != "VSC"
+        if trtype != "VSC"
             push!(
                 lines_array,
                 Line(
                     name = name,
                     timesteps = timesteps,
-                    category = row.trtype,
-                    region_from = row.r,
-                    region_to = row.rr,
+                    category = trtype,
+                    region_from = r,
+                    region_to = rr,
                     forward_cap = forward_cap,
                     backward_cap = backward_cap,
                     legacy = "Existing",
@@ -122,9 +129,9 @@ function process_lines(
                 Line(
                     name = name,
                     timesteps = timesteps,
-                    category = row.trtype,
-                    region_from = row.r,
-                    region_to = row.rr,
+                    category = trtype,
+                    region_from = r,
+                    region_to = rr,
                     forward_cap = forward_cap,
                     backward_cap = backward_cap,
                     legacy = "Existing",
@@ -133,8 +140,8 @@ function process_lines(
                     MTTR = 24,
                     VSC = true,
                     converter_capacity = Dict(
-                        row.r => get(converter_capacity_dict, string(row.r), 0.0),
-                        row.rr => get(converter_capacity_dict, string(row.rr), 0.0),
+                        r => get(converter_capacity_dict, r, 0.0),
+                        rr => get(converter_capacity_dict, rr, 0.0),
                     ),
                 ),
             )

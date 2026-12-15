@@ -81,6 +81,13 @@ function check_line_capacities(pras_sys::PRAS.SystemModel, path::R2P.ReEDSdatapa
     non_vsc_line_data = filter(x -> x.trtype != "VSC", line_data)
     vsc_line_data = filter(x -> x.trtype == "VSC", line_data)
 
+    non_vsc_region_pairs = Set{Tuple{String, String}}()
+    for row in eachrow(non_vsc_line_data)
+        from_region = string(row.r)
+        to_region = string(row.rr)
+        push!(non_vsc_region_pairs, (min(from_region, to_region), max(from_region, to_region)))
+    end
+
     ac_interfaces_count = length(findall(.~occursin.("DC",pras_sys.regions.names[pras_sys.interfaces.regions_from]) .&& .~occursin.("DC",pras_sys.regions.names[pras_sys.interfaces.regions_to])))
     dc_interfaces_count = length(findall(occursin.("DC",pras_sys.regions.names[pras_sys.interfaces.regions_from]) .&& occursin.("DC",pras_sys.regions.names[pras_sys.interfaces.regions_to])))
     ac_int_count = 0
@@ -119,7 +126,7 @@ function check_line_capacities(pras_sys::PRAS.SystemModel, path::R2P.ReEDSdatapa
         end
     end
 
-    if ((ac_int_count == ac_interfaces_count) && (dc_int_count == dc_interfaces_count))
+    if ((ac_int_count == ac_interfaces_count) && (dc_int_count == dc_interfaces_count) && (ac_interfaces_count == length(non_vsc_region_pairs)))
         return true
     else
         return false
