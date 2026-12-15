@@ -116,7 +116,7 @@ cap_icvrt(i,c,v,r,t)$[(not (upv(i) or wind(i) or distpv(i)))$valcap_class(i,c,v,
 cap_icvrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$class_cap(i)$(not (upv(i) or wind(i) or distpv(i)))$trange(t)] = CAP_CLASS.l(i,c,v,r,t) ;
 cap_energy_ivrt(i,v,r,t)$[valcap(i,v,r,t)$trange(t)$battery(i)] = CAP_ENERGY.l(i,v,r,t) ;
 * distpv exogenous capacity is not tracked by rscbin
-cap_icvrt(i,c,v,r,t)$[(upv(i) or wind(i) or distpv(i))$valcap_class(i,c,v,r,t)] =
+cap_icvrt(i,c,v,r,t)$[(upv(i) or wind(i) or distpv(i))$valcap_class(i,c,v,r,t)$trange(t)] =
     (sum{rscbin, capacity_exog_rsc(i,c,v,r,rscbin,t) }$(not distpv(i)) + m_capacity_exog(i,c,v,r,t)$distpv(i))$trange(t)
     + sum{tt$[inv_cond(i,v,r,t,tt)$trange(tt)],
           sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC.l(i,c,v,r,rscbin,tt) }
