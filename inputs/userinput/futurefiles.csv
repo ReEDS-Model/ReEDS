@@ -489,7 +489,6 @@ upgrade_mult_final.csv,.csv,0,None,wide,dummy,1,0,linear_5,0,None,new,
 upgrade_mult_mid.csv,.csv,0,None,wide,dummy,1,0,linear_5,0,None,new,
 upgradelink_water.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 uranium_price.csv,.csv,0,None,year,None,0,0,linear_5,0,None,new,
-va_ng_crf_penalty.csv,.csv,0,None,0,None,0,None,constant,None,None,done,constant
 val_r_all.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 var_map.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 w.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,

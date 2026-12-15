@@ -4441,12 +4441,9 @@ gaslimit_nat(s,"gb1",t) = gaslimit_nat(s,"gb1",t)
 *final category gets a huge bonus so we make sure we do not run out of gas
 gaslimit_nat(s,gb,t)$(ord(gb)=smax(gbb,ord(gbb))) = 5 * gaslimit_nat(s,gb,t) ;
 
-*Penalizing new gas built within cost recovery period of 30 years for states that
+*Penalizing new gas built within the cost recovery period for states that
 * require fossil plants to retire in some future model period.
-* ng_crf_penalty_st (CRF_X / CRF_30, where X is the number of years until the state's
-* required retirement year) is calculated in calc_financial_inputs.py.
-* ng_carb_lifetime_cost_adjust is read from inputs/emission_constraints/ng_crf_penalty.csv
-* in copy_files.py. Both are loaded from inputs.h5.
+* ng_crf_penalty_st is the ratio of the CRF for the remaining life to the CRF for sys_eval_years.
 
 parameter ng_crf_penalty_nat(i,t) "--unitless-- cost adjustment for NG techs that must be retired by a certain year" ;
 * Penalize new gas that can be upgraded to recover upgrade costs prior to upgrade within 20 years of a zero-carbon policy

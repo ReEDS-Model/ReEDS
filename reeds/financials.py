@@ -791,17 +791,11 @@ def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw):
     - value = 100 in or after the forced retirement year
     - value > 1   if the plant would be forced to retire before its full economic life
 
-    States not present in hierarchy.csv (i.e. outside the modeled region) are
-    dropped before any computation. If no forced-retirement states remain,
-    returns an empty DataFrame with columns ['allt', 'st', 'value'].
+    If no forced-retirement states are in the modeled region, returns an
+    empty DataFrame with columns ['allt', 'st', 'value'].
     """
     # Load state-level forced retirement years for NG plants
     ng_st_forced = pd.read_csv(os.path.join(inputs_case, 'ng_st_forced.csv'))
-
-    # Keep only states that exist in this run's modeled region
-    hierarchy = pd.read_csv(os.path.join(inputs_case, 'hierarchy.csv'))
-    valid_states = hierarchy['st'].unique()
-    ng_st_forced = ng_st_forced[ng_st_forced['st'].isin(valid_states)]
 
     # No forced retirements in this region — write an empty parameter so GAMS still declares it
     if ng_st_forced.empty:
@@ -827,7 +821,7 @@ def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw):
     n_eff = np.clip(diff, 1, sw['sys_eval_years'])
 
     # CRF over the truncated life, then normalize by the full-life baseline
-    crf_vals = np.vectorize(calc_crf)(d_real[:, None], n_eff)
+    crf_vals = calc_crf(d_real[:, None], n_eff)
 
     # 100 = prohibitive cost multiplier that blocks new NG builds in and after the forced retirement year
     value_matrix = np.where(diff <= 0, 100.0, crf_vals / base_crf[:, None])
