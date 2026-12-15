@@ -282,7 +282,6 @@ ng_carb_lifetime_cost_adjust,inputs.h5,0,None,allt,None,0,None,constant,None,Non
 ng_crf_penalty_st,inputs.h5,1,,,,9999,,,,,,
 ng_demand_elec.csv,.csv,0,None,wide,"s,Unnamed: 1",1,0,constant,0,None,done,linear_5
 ng_demand_tot.csv,.csv,0,None,wide,"s,Unnamed: 1",1,0,constant,0,None,done,linear_5
-ng_st_forced.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 noretire.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 notvsc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 nuclear_ba_ban_list.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant

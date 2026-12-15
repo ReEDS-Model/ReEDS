@@ -779,23 +779,42 @@ def inv_param_exporter(
     )
 
 
-def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw):
+def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw, tech_groups):
     """
     Compute the CRF-based cost penalty for natural gas plants in states with
     forced retirement policies.
 
-    For each (state, forced-retirement year) pair in ng_st_forced.csv, this
-    function calculates how much of a plant's remaining economic life is cut
-    short by the policy. The penalty is the ratio of the CRF over the
-    truncated remaining life to the CRF over the full evaluation period:
+    A state's forced-retirement year is the earliest of:
+    - the forced retirement year of its GAS techs in forced_retirements
+    - the first year its CO2 cap in state_cap.csv reaches zero (if GSw_StateCap is on)
+
+    For each (state, forced-retirement year) pair, this function calculates
+    how much of a plant's remaining economic life is cut short by the policy.
+    The penalty is the ratio of the CRF over the truncated remaining life to
+    the CRF over the full evaluation period:
     - value = 100 in or after the forced retirement year
     - value > 1   if the plant would be forced to retire before its full economic life
 
     If no forced-retirement states are in the modeled region, returns an
     empty DataFrame with columns ['allt', 'st', 'value'].
     """
-    # Load state-level forced retirement years for NG plants
-    ng_st_forced = pd.read_csv(os.path.join(inputs_case, 'ng_st_forced.csv'))
+    # Earliest forced retirement year of GAS techs in each state
+    forced = reeds.io.read_input(inputs_case, 'forced_retirements')
+    forced.columns = ['i', 'st', 't']
+    gas_techs = [i.lower() for i in tech_groups['GAS']]
+    forced = forced.loc[forced['i'].str.lower().isin(gas_techs)]
+    retire_years = [forced.groupby('st')['t'].min()]
+
+    # A zero CO2 cap also requires gas retirement
+    if int(sw['GSw_StateCap']):
+        state_cap = pd.read_csv(os.path.join(inputs_case, 'state_cap.csv'))
+        zero_cap = state_cap.loc[state_cap['metrictonCO2'] <= 0]
+        retire_years.append(zero_cap.groupby('*st')['t'].min().rename_axis('st'))
+
+    ng_st_forced = (
+        pd.concat(retire_years).groupby(level='st').min().astype(int)
+        .rename('*t').reset_index()
+    )
 
     # No forced retirements in this region — write an empty parameter so GAMS still declares it
     if ng_st_forced.empty:
