@@ -1189,7 +1189,7 @@ def write_miscellaneous_files(
             print(
                 'WARNING: No modeled year falls in the interconnection queue constraint '
                 f'window ({queue_years[0]}-{queue_years[-1]}), so the constraint is inactive; '
-                'adjust yearset or GSw_QueueConstraintYears'
+                'adjust yearset or GSw_QueueConstraintYears if you intend the constraint to be active.'
             )
     reeds.io.write_to_inputs_h5(
         queue_limit, 'queue_limit', inputs_case, gamstype='parameter', units='MW',
