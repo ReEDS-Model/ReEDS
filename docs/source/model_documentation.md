@@ -43,6 +43,7 @@ National Laboratory of the Rockies. ({{ cite_date_last_updated }}). *Model docum
 | dGen | Distributed Generation Market Demand model |
 | DNI | direct normal insolation |
 | DOE | U.S. Department of Energy |
+| DR | demand response |
 | DSIRE | Database of State Incentives for Renewables and Efficiency |
 | EAC | energy attribute credit |
 | EGS | enhanced geothermal system |
@@ -433,7 +434,7 @@ Various methods are used for representative period selection in the literature (
 ReEDS includes options based on hierarchical clustering, *k*-means and *k*-medoids clustering, and an interregional optimization approach described by {cite}`brownInterregionalOptimizationApproach2025`.
 The optimization approach is used by default and is briefly described here.
 
-The optimized method considers three "features" (wind capacity factor, solar capacity factor, and electricity demand)
+The optimized method considers three "features" (land-based wind capacity factor, solar capacity factor, and electricity demand)
 and their daily average values over a user-specified number of regions.
 The 18 planning subregions shown in {numref}`figure-spatial_layers_zones` are used by default, resulting in 3 × 18 = 54 combinations of features and regions.
 The two-step optimization method is illustrated graphically in {numref}`figure-temporal-repdays`.
@@ -444,6 +445,15 @@ The weights are truncated to a user-specified number of representative days (35 
 then rescaled and rounded to integers ({numref}`figure-temporal-repdays`**b**),
 giving the number of times each representative day is to be used over the modeled weather year(s).
 (In this example, December 23 is used 29 times, September 8 is used 3 times, and so on.)
+
+The example in {numref}`figure-temporal-repdays`a--b uses weighted days from a single "basis year" (2012) to match the annual average values over the same "match year" (2012).
+But the basis year and match year need not be the same;
+days from one year, if weighted appropriately, can be used to reproduce the annual average weather metrics from a different year, or from a group of weather years.
+By default, we use 2023 as the basis year (meaning that all modeled representative days within ReEDS are, by default, from 2023)
+and the 15 years spanning 2007--2013 + 2016--2023 as the match years.
+This approach controls problem size and solve time
+by capturing the impact of interannual wind/solar variability on average resource quality
+while limiting the number of dispatch days required in the ReEDS linear optimization.
 
 Because some aspects of system operations are modeled with interday constraints (discussed below),
 each actual day must then be mapped to one of the modeled representative days,
@@ -493,7 +503,9 @@ Some of the most important switches related to temporal resolution are briefly o
 - `GSw_HourlyChunkLengthRep` (default `3`) and `GSw_HourlyChunkLengthStress` (default `3`): Length of time steps (in hours) used within representative and stress periods, respectively.
   - `GSw_HourlyChunkAggMethod` (default `mean`): How to aggregate hourly data within the chunks specified by the `GSw_HourlyChunkLength` switches.
   If using `GSw_HourlyChunkLengthRep = 3`, setting `GSw_HourlyChunkAggMethod` to `mean` will average over the 3 hours in each chunk; `mid` will take the hourly value in the middle (second) hour; 1, 2, or 3 will take the hourly value in the first, second, or third hour.
-- `GSw_HourlyWeatherYears` (default `2012`): Weather years from which to select representative periods.
+- `GSw_HourlyMatchYears` (default 2007--2013 + 2016--2023): Weather years to average to define the regional average CF/load profiles to try to match via representative period weighting.
+The default setting (2007--2013 + 2016--2023) represents a 15-year average capacity factor for variable resources.
+- `GSw_HourlyWeatherYears` (default `2023`): Weather years from which to select representative periods.
 Multiple years can be used by passing a `_`-delimited string; for example, to select representative periods from 2011 to 2013, set the value to `2011_2012_2013`.
 - `GSw_HourlyClusterAlgorithm` (default `optimized`): Algorithm used to select representative periods.
 Choices are `optimized` (for the method described above), `hierarchical` (for hierarchical clustering), `kmeans` (for *k*-means clustering), `kmedoids` (for *k*-medoids clustering), or `user{label}` (for user-defined periods and weights as specified by a file located at `inputs/temporal/period_szn_{GSw_HourlyClusterAlgorithm}.csv`, for example `period_szn_user_myname_20230130.csv`).
@@ -542,6 +554,7 @@ Alternative weather profiles may be provided by the user,
 but the allowable weather years are constrained by the need for coincident hourly profiles for PV and wind capacity factors, electricity demand, and surface air temperature (used in the calculation of [outage rates](#outage-rates)) for all model zones.
 
 ```{admonition} Weather year settings
+- `GSw_HourlyMatchYears` (default `2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023`): Weather years to average to define the regional average CF/load profiles to try to match via representative period weighting
 - `GSw_HourlyWeatherYears` (default `2012`): Weather years from which to select representative periods, as described above
 - `resource_adequacy_years` (default `2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023`): Weather years to include in resource adequacy calculations
 ```
@@ -1796,14 +1809,50 @@ The `GSw_RetailAdder` switch (default 0, units of [2004\$/MWh]) adds a cost adde
 
 ### Demand Response
 
-Demand response (DR) is turned off by default in ReEDS, but the user has the option to enable DR via load shedding.
+Unlike other generation or storage technologies, demand response (DR) contributes to system supply-demand balance through the management of demand-side loads. 
+Load management can be facilitated by different types of signals and responses on different timescales and with different types of communication. 
+For example, price-responsive dispatch mechanisms like time-of-use rates or real-time pricing involve one-way communication of prices that electricity users and/or their devices can use to inform consumption decisions. 
+On the other hand, direct load control programs often involve two-way communications between a utility or an aggregator and devices (e.g., thermostat, electric vehicle charger, industrial equipment) whose consumption patterns are modified to shed or shift load away from peak or reliability event times. 
+ReEDS represents price-responsive DR as a resource that modifies load based on exogenous shapes and represents direct load control programs as dispatchable shed or shift resources.
+
+DR is turned off by default in ReEDS, but the user has the option to enable DR via three types of demand response resources.
+
+#### Load Shedding
+
 The demonstration data used to characterize the amount of load shedding available were obtained from a workflow which includes ResStock, DR-Path, and dsgrid.
 The data reflect the technical potential for residential load shedding in 11 states (AZ, CA, CO, FL, GA, MN, MT, NM, NY, TX, WA) and were developed using the 2018 weather year.
 Through this implementation the demand response is effectively added as a new supply curve-based resource; however, the DR shed potential is only available during stress periods.
-If ReEDS chooses to dispatch DR shed, the "generation" from the resource is subtracted from the load considered in the resource adeqaucy calculations.
+If ReEDS chooses to dispatch DR shed, the "generation" from the resource is subtracted from the load considered in the resource adequacy calculations.
 The capital costs for the residential resource are derived from the installation cost for the DR-enabling technology (program implementation or procurement costs are not included).
 In addition to only allowing the shed resource to be dispatched during stress periods, a max daily capacity factor is defined.
 For the residential heating and cooling resources the max daily capacity factor is set to 4 hours per day.
+
+#### Adoptable Load Shape Modification
+
+This load management method reflects price-responsive demand response resources and is classified as a DR Shape technology in the model. 
+DR-Shape is implemented in ReEDS as a flexibility resource rooted in pre-computed shape profiles that characterize the potential for deferred demand. 
+The resource is represented as hourly time series of fractions describing two quantities: the share of load that can be delayed away from its baseline hour ("generation," in the sense of load reduction), and the corresponding additional load that appears in a later hour when the deferred energy is consumed.
+These fractional profiles are coupled with the adopted DR Shape capacity the model chooses to invest in, with the upper bound on adoptable capacity informed by the MW potential of the resource. 
+The amount of DR shape capacity the model builds is an endogenous decision variable, while the normalized shape fraction profiles are exogenously defined. 
+The modification to the load in the model is then taken as the adopted DR Shape capacity scaled by the "generation' and "load" profiles. 
+In the model, the DR-Shape "generation" fraction is subtracted from the load in the hours when deferral occurs, while the "load" fraction is added back in the hours when deferred energy is recovered. 
+The modifications to the load as a results of DR Shape adoption are incorporated into the load considered in the resource adequacy calculations. 
+Specifically, the load profile that is passed to PRAS is pre-processed to account for DR Shape adoption during stress periods, rather than treating adoption levels as part of the PRAS optimization.
+The DR Shape resource is available in both representative and stress periods; however, its availability during stress periods depends on whether the input profiles contain data for the weather years included in the simulation. 
+For example, if the DR Shape resource is only populated for the 2018 weather year but the user includes all available weather years, only stress periods drawn from 2018 will have DR Shape resource availability.
+
+#### Load Shifting
+
+DR-Shift is implemented in ReEDS as an endogenous flexibility resource that represents load-shifting potential through a storage-like formulation with time-dependent charge and discharge bounds. 
+Rather than pre-computing fixed shape profiles, DR-Shift is characterized by three inputs: a discharge profile defining the load available to be deferred in each hour (equivalent to immediate consumption if the resource is not participating in demand response), a charge profile defining the outer bound on when deferred energy can be recovered (the latest possible payback window), and an energy profile defining the flexibility or deferment potential. 
+Within the ReEDS optimization, DR-Shift is dispatched endogenously subject to several constraints: 
+1. A capacity constraint ensuring that resource use does not exceed time-varying availability (for both the discharge and charge profiles).
+2. A storage level constraint that tracks the state of charge of the DR-Shift device.
+3. A duration constraint ensuring that the storage level does not exceed the time-varying energy capacity at any hour.
+
+This formulation is intended to reflect direct load control programs in which a utility or aggregator can shift flexible end-use loads — such as water heating, space conditioning, or electric vehicle charging — within bounded windows, conserving net energy consumption while allowing the optimization to determine the least-cost dispatch timing across the planning horizon.
+Similar to the DR Shape resource, the load used in the resource adequacy calculations is pre-processed to account for DR Shift dispatch from the ReEDS optimization.
+While PRAS is capable of representing a DR Shift resource that can shift load out of peak periods as part of its own optimization, the required linkage between ReEDS and PRAS has not yet been implemented.
 
 ## Transmission
 
@@ -2393,7 +2442,6 @@ This process is illustrated graphically in {numref}`figure-ra-iteration-example`
 Once all regions meet the reliability threshold,
 the simulation progresses to the next model year, and the process begins again ({numref}`figure-reeds-pras`).
 If the reliability threshold is not met after the user-defined maximum number of iterations, the simulation is halted.
-The default reliability threshold of 1 ppm NEUE is roughly equivalent to a loss of load expectation of 0.1 days/year in many regions {cite}`epriMetricsCriteriaInsights2024`.
 
 ```{figure} figs/docs/ra-iteration-example.png
 :name: figure-ra-iteration-example
@@ -2410,6 +2458,17 @@ The 3 days listed are added as new stress periods for the next iteration.
 **f**, PRAS NEUE for the second-iteration system.
 All regions meet the 1 ppm NEUE target, so the process is complete for the present model year.
 ```
+
+The default reliability threshold of 1 ppm NEUE is roughly equivalent to a loss of load expectation of 0.1 days/year in many regions {cite}`epriMetricsCriteriaInsights2024`.
+This threshold is treated as an upper bound on unserved energy and, equivalently, as a lower bound on reliability;
+it is a constraint rather than a model objective.
+As a result of this treatment:
+- Differences in reliability between scenarios that are below the 1 ppm NEUE threshold are not distinguished by the model, and conclusions should not be drawn from such differences.
+- No action is taken to try to prevent solutions that are "too reliable"
+(i.e., that demonstrate regional NEUE far below the 1 ppm threshold).
+In these cases, there could be room to reduce the system cost
+(for example, by reducing the planning reserve margin)
+while continuing to meet the same reliability threshold.
 
 {numref}`figure-ra-stressperiod-evolution` shows the evolution of NEUE over successive ReEDS-PRAS iterations for an illustrative ReEDS scenario.
 The "seed" stress periods in iteration 0 are the same as in {numref}`figure-ra-seed_stressperiods`.
@@ -3049,10 +3108,18 @@ All policy-mandated offshore wind capacity is assumed to be rebuilt if retiring 
 [^refoffshorenote]: For Maryland, Barbose {cite:year}`barboseStateRenewablesPortfolio2026` shows a nonzero offshore wind carveout beginning in 2024.
 However, the ReEDS offshore wind mandate for Maryland already captures this requirement, so we zero out the wind carveout.
 
-Finally, voluntary renewable energy credits are also represented in ReEDS.
+Voluntary renewable energy credits are also represented in ReEDS.
 Only renewable energy technologies are allowed to supply voluntary RECs, and Canadian imports are not allowed.
 The voluntary REC requirement is based on the observed amount of voluntary RECs from {cite}`heeterStatusTrendsVoluntary2021`, and the requirement is assumed to grow by the smallest amount that has been observed year-over-year (0.1208% in absolute terms).
 The voluntary requirement includes an alternative compliance payment of \$10/MWh (in 2004\$).
+
+By default, RPS (and CES) requirements are enforced during representative periods only, with an option to also enforce them during stress periods.
+
+```{admonition} RPS/CES stress period settings
+`GSw_StateRPS_Stress` allows the requirements to also be enforced during stress periods: 0=off (default), 1=weight all modeled stress hours equally, 2=weight only each state's own peak-load stress period(s).
+
+Voluntary REC requirements and solar/wind set-asides are only ever enforced during representative periods irrespective of `GSw_StateRPS_Stress`.
+```
 
 ```{table} Cumulative Offshore Wind Capacity (MW) Mandated in ReEDS
 :name: offshore-wind-capacity

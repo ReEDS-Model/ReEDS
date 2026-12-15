@@ -189,6 +189,10 @@ eq_Objfn_op(s,t)$tmodel(t)..
             + sum{(i,v,r,h)$[valgen(i,v,r,t)$cost_vom_pvb_b(i,v,r,t)$storage_hybrid(i)$(not csp(i))],
                    hours(h) * cost_vom_pvb_b(i,v,r,t) * GEN_STORAGE(s,i,v,r,h,t) }$Sw_HybridPlant
 
+* DR shape 
+            + sum{(i,v,r,h)$[valcap(i,v,r,t)$dr_shape(i)],
+                   hours(h) * cost_vom(i,v,r,t) * (dr_shape_load(i,r,h,t) - dr_shape_gen(i,r,h,t)) * CAP(i,v,r,t) }
+
 * --- fixed O&M costs---
 * generation
               + sum{(i,v,r)$[valcap(i,v,r,t)],
@@ -339,8 +343,8 @@ eq_Objfn_op(s,t)$tmodel(t)..
                               hours(h) * PRODUCE(s,p,i,v,r,h,t) * Sw_CO2_Storage }$[Sw_DAC$(not Sw_CO2_Detail)]
 
 * ---State RPS alternative compliance payments---
-              + sum{(RPSCat,st)$[(stfeas(st) or sameas(st,"voluntary"))$RecPerc(RPSCat,st,t)$(not acp_disallowed(st,RPSCat))],
-                    acp_price(st,t) * ACP_PURCHASES(s,RPSCat,st,t)
+              + sum{(RPSCat,st,htype)$[(stfeas(st) or sameas(st,"voluntary"))$RecPerc(RPSCat,st,htype,t)$(not acp_disallowed(st,RPSCat))],
+                    acp_price(st,t) * ACP_PURCHASES(s,RPSCat,st,htype,t)
                    }$[(yeart(t)>=firstyear_RPS)$Sw_StateRPS]
 
 * --- dropped/excess load (ONLY if before Sw_StartMarkets)

@@ -60,8 +60,8 @@ csp2,p
 csp3,p
 csp4,p
 dr_shed_1*dr_shed_2,p
-evmc_storage_1*evmc_storage_10,p
-evmc_shape_1*evmc_shape_10,p
+dr_shape_1*dr_shape_2,p
+dr_shift_1*dr_shift_2,p
 egs_allkm,p
 geohydro_allkm,p
 egs_nearfield,p
