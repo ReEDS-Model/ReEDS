@@ -4,7 +4,6 @@
 ### These values reflect the 2026 Standard Scenarios CurrentPolicy_Midcase
 shared:
   yearset: 2010..2050..5
-  resource_adequacy_years: '2007_2008_2009_2010_2011_2012_2013'
 ### CurrentPolicy_Midcase settings:
   coalscen: 'AEO_2026_altelec'
 ##### demandscen: 'AEO_2026_baseline'
@@ -90,6 +89,7 @@ dimensions:
   demand:
     EER2023-IRAlow:
       GSw_LoadProfiles: EER2023_IRAlow
+      resource_adequacy_years: '2007_2008_2009_2010_2011_2012_2013'
     EER2025-IRAlow:
       GSw_LoadProfiles: EER2025_IRAlow
     AEO2026-baseline:
@@ -135,9 +135,9 @@ dimensions:
 ### Duplicates will be filtered out in casemaker.py.
 casegroups:
   ## ((All load scenarios) × (all non-PSH capital cost scenarios) x (all PSH capital cost scenarios) x (all pshsupplycurves))
-  # - [[EER2023-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
-  # - [[EER2023-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
+  - [[EER2023-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
+  - [[EER2023-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
   # - [[EER2025-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
   # - [[EER2025-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
-  - [[AEO2026-baseline], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
-  - [[AEO2026-baseline], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
+  # - [[AEO2026-baseline], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
+  # - [[AEO2026-baseline], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
