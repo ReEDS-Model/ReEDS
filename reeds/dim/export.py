@@ -270,25 +270,34 @@ def copy_prm(casepath: Path, t: int, iteration: int, out_dir: Path) -> None:
     prm[['r', 'fraction']].to_csv(Path(out_dir, PRM_FILE), index=False)
 
 
-def copy_stress_availability(casepath: Path, t: int, iteration: int, out_dir: Path) -> None:
-    stress_dir = Path(casepath, 'inputs_case', f'stress{t}i{iteration}')
-    forced = pd.read_csv(Path(stress_dir, 'outage_forced_h.csv')).rename(
+def outage_availability(folder: Path) -> pd.DataFrame:
+    forced = pd.read_csv(Path(folder, 'outage_forced_h.csv')).rename(
         columns={'*i': 'i', 'outage_rate': 'forced'}
     )
-    scheduled = pd.read_csv(Path(stress_dir, 'outage_scheduled_h.csv')).rename(
+    scheduled = pd.read_csv(Path(folder, 'outage_scheduled_h.csv')).rename(
         columns={'*i': 'i', 'outage_rate': 'scheduled'}
     )
     both = forced.merge(scheduled, on=['i', 'h'], how='left', validate='many_to_one')
     if both['scheduled'].isna().any():
         without = sorted(both.loc[both['scheduled'].isna(), 'i'].unique())
         raise ValueError(
-            f'{stress_dir}: outage_scheduled_h.csv has no rate for technologies {without} '
-            'on some stress timeslice of outage_forced_h.csv'
+            f'{folder}: outage_scheduled_h.csv has no rate for technologies {without} '
+            'on some timeslice of outage_forced_h.csv'
         )
     both['available'] = (1 - both['forced']) * (1 - both['scheduled'])
-    both[['i', 'r', 'h', 'available']].to_csv(
-        Path(out_dir, STRESS_AVAILABILITY_FILE), index=False
-    )
+    return both[['i', 'r', 'h', 'available']]
+
+
+def copy_stress_availability(casepath: Path, t: int, iteration: int, out_dir: Path) -> None:
+    rep = outage_availability(Path(casepath, 'inputs_case', 'rep'))
+    stress = outage_availability(Path(casepath, 'inputs_case', f'stress{t}i{iteration}'))
+    shared = sorted(set(rep['h']) & set(stress['h']))
+    if shared:
+        raise ValueError(
+            f'timeslices {shared[:5]} are in both the representative and the stress '
+            f'outage tables for {t}i{iteration}'
+        )
+    pd.concat([rep, stress]).to_csv(Path(out_dir, STRESS_AVAILABILITY_FILE), index=False)
 
 
 def main(casepath: Path, t: int, iteration: int) -> Path:
