@@ -1034,6 +1034,7 @@ def write_batch_script(
                 f'(\'python {fpath} {batch_case} {max(solveyears)}\')'
                 f' do set "r=%%i"\n'
             )
+        report_switches = ['GSw_calc_powfrac', 'FINITO_dollaryear', 'GSw_UnitInv']
         OPATH.writelines(
             f"gams {Path('reeds','core','terminus','report.gms')}"
             + f" o={os.path.join('lstfiles',f'report_{batch_case}.lst')}"
@@ -1042,8 +1043,8 @@ def write_batch_script(
             + ' gdxcompress=1'
             + toLogGamsString
             + f"--fname={batch_case}"
-            + f" --GSw_calc_powfrac={caseSwitches['GSw_calc_powfrac']}"
-            + f" --FINITO_dollaryear={caseSwitches['FINITO_dollaryear']} \n"
+            + ''.join([f' --{s}={caseSwitches[s]}' for s in report_switches])
+            + '\n'
         )
         OPATH.writelines(writescripterrorcheck("report.gms"))
         if not LINUXORMAC and int(caseSwitches['GSw_FINITO_Link']) != 1:

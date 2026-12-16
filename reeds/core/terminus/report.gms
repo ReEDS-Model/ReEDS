@@ -2246,6 +2246,9 @@ $endif.powerfrac
 
 execute_unload "outputs%ds%results.gdx"
 $include reeds%ds%core%ds%terminus%ds%report_data.csv
+$ifthene.unitinv %GSw_UnitInv% == 1
+INV_UNITS
+$endif.unitinv
 ;
 
 * The parameter list in the following file is read from report_params.csv
