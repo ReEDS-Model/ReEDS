@@ -9,6 +9,8 @@ HYDROGEN_PRICE_FILE = 'hydrogen_price.csv'
 ZONE_LOAD_FILE = 'zone_load_h.csv'
 PRM_FILE = 'prm.csv'
 STRESS_AVAILABILITY_FILE = 'stress_availability.csv'
+ENERGY_PRICE_FILE = 'energy_price_h.csv'
+CAPACITY_PRICE_FILE = 'capacity_price_h.csv'
 STRESS_FLOW_FILE = 'tran_flow_stress.csv'
 CANADA_FILE = 'canada_net_import.csv'
 CANADA_STRESS_FILE = 'canada_net_import_stress.csv'
@@ -20,6 +22,7 @@ HANDOFF_SYMBOLS = {
     'dim_flow_stress': ['r', 'rr', 'h', 'trtype'],
     'dim_trancap': ['r', 'rr', 'trtype'],
     'dim_energy_price': ['r', 'h'],
+    'dim_capacity_price': ['r', 'h'],
     'dim_hours': ['h'],
     'dim_inv': ['i', 'r'],
     'dim_inv_cumulative': ['tg', 'r'],
@@ -328,7 +331,10 @@ def main(casepath: Path, t: int, iteration: int) -> Path:
     )
 
     tables['dim_energy_price'].rename(columns={'Value': 'usd2004_per_mwh'}).to_csv(
-        Path(out_dir, 'energy_price_h.csv'), index=False
+        Path(out_dir, ENERGY_PRICE_FILE), index=False
+    )
+    tables['dim_capacity_price'].rename(columns={'Value': 'usd2004_per_mw'}).to_csv(
+        Path(out_dir, CAPACITY_PRICE_FILE), index=False
     )
     annual_mean_price(tables['dim_energy_price'], tables['dim_hours']).to_csv(
         Path(out_dir, 'energy_price_annual.csv'), index=False

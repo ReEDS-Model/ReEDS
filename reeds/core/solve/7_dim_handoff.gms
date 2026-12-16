@@ -4,6 +4,7 @@ parameter
     dim_trancap(r,rr,trtype)      "--MW-- transmission capacity for energy from r to rr in the current solve year"
     dim_energy_price(r,allh)      "--2004$/MWh-- energy price in the current solve year"
     dim_hours(allh)               "--hours-- hours represented by each representative timeslice"
+    dim_capacity_price(r,allh)    "--2004$/MW-- resource adequacy price in each stress timeslice of the current solve year"
     dim_inv(i,r)                  "--MW-- generation capacity additions in the current solve year"
     dim_inv_cumulative(dimtg,r)      "--MW-- generation capacity additions by tech group from Sw_DIM_StartYear through the current solve year"
     dim_cap_total_reeds(dimtg,r)     "--MW-- total capacity by tech group in the current solve year"
@@ -33,6 +34,7 @@ dim_flow_stress(r,rr,allh,trtype) = 0 ;
 dim_trancap(r,rr,trtype) = 0 ;
 dim_energy_price(r,allh) = 0 ;
 dim_hours(allh) = 0 ;
+dim_capacity_price(r,allh) = 0 ;
 dim_inv(i,r) = 0 ;
 dim_inv_cumulative(dimtg,r) = 0 ;
 dim_cap_total_reeds(dimtg,r) = 0 ;
@@ -70,6 +72,10 @@ dim_energy_price(r,h)$[h_rep(h)$hours(h)] =
         (1 / cost_scale) * (1 / pvf_onm(t)) * eq_supply_demand_balance.m(r,h,t) / hours(h) } ;
 
 dim_hours(h)$h_rep(h) = hours(h) ;
+
+dim_capacity_price(r,h)$[h_stress(h)$(Sw_PRM_CapCredit=0)] =
+    sum{t$tmodel(t),
+        (1 / cost_scale) * (1 / pvf_onm(t)) * eq_supply_demand_balance.m(r,h,t) } ;
 
 dim_inv(i,r) = sum{(v,t)$[tmodel(t)$valinv(i,v,r,t)], INV.l(i,v,r,t) } ;
 
@@ -162,6 +168,7 @@ if(Sw_DIM and (%cur_year% >= Sw_DIM_StartYear),
         dim_trancap
         dim_energy_price
         dim_hours
+        dim_capacity_price
         dim_inv
         dim_inv_cumulative
         dim_cap_total_reeds

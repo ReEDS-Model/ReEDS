@@ -7,6 +7,8 @@ import pandas as pd
 import yaml
 
 from reeds.dim.export import (
+    CAPACITY_PRICE_FILE,
+    ENERGY_PRICE_FILE,
     HYDROGEN_PRICE_FILE,
     PRM_FILE,
     STRESS_AVAILABILITY_FILE,
@@ -257,6 +259,8 @@ def write_config(
         'zone_load': Path(reeds_export_dir, ZONE_LOAD_FILE).resolve(),
         'prm': Path(reeds_export_dir, PRM_FILE).resolve(),
         'stress_availability': Path(reeds_export_dir, STRESS_AVAILABILITY_FILE).resolve(),
+        'energy_price': Path(reeds_export_dir, ENERGY_PRICE_FILE).resolve(),
+        'capacity_price': Path(reeds_export_dir, CAPACITY_PRICE_FILE).resolve(),
     }
     for path in handoff.values():
         if not path.exists():

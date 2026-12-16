@@ -26,3 +26,5 @@ settings:
   prm_constraint: 0
 scope:
   level: zone
+dc_terminals: tied_to_plants
+dc_capacity_value_factor: 1.0

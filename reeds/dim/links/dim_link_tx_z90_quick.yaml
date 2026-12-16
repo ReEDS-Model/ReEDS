@@ -1,7 +1,7 @@
 dim_repo: ../../../../DIM-v2
 conda_env: dim
 runner: run_county_steps.py
-runner_args: [--transmission, 'on', --free-by, county, --round-lines-at, '0.1', --round-units-at, '0.25', --stop-gain-percent, '0.1', --stop-after-steps, '1', --stop-counts, all_steps, --county-order, saving_then_full_line, --step-gap-percent, '25', --step-seconds, '600', --step-lp-method, auto, --solver-log, 'on', --step-tree-threads, '8', --step-reuse-basis, 'on', --step-min-gain-percent, '0.05', --step-reduce-rings, none, --step-reduce-recheck, none, --max-steps, '1', --max-seconds, '7200']
+runner_args: [--transmission, 'on', --free-by, county, --round-lines-at, '0.1', --round-units-at, '0.25', --stop-gain-percent, '0.1', --stop-after-steps, '1', --stop-counts, all_steps, --county-order, saving_then_full_line, --step-gap-percent, '25', --step-seconds, '1800', --step-lp-method, auto, --solver-log, 'on', --step-tree-threads, '8', --step-reuse-basis, 'on', --step-min-gain-percent, '0.05', --step-reduce-rings, none, --step-reduce-recheck, none, --max-steps, '1', --max-seconds, '21600']
 config_template: tx_z90_reeds_link_template_quick.yaml
 run_folder_glob: runs/TX/{year}/county_steps_tx_on/*
 trade_script: input_processing/reeds_neighbour_trade.py

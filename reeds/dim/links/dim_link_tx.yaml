@@ -1,7 +1,7 @@
 dim_repo: ../../../../DIM-v2
 conda_env: dim
 runner: run_county_steps.py
-runner_args: [--transmission, 'on', --free-by, rank_then_county, --rank-share-percent, '2.5', --sweep-stop-after-steps, '5', --round-lines-at, '0.1', --round-units-at, '0.25', --stop-gain-percent, '0.1', --stop-after-steps, '5', --step-gap-percent, '0.01', --step-seconds, '900', --start-check-seconds, '14400', --step-lp-method, auto, --solver-log, 'on', --step-tree-threads, '8', --step-reuse-basis, 'on', --step-min-gain-percent, '0.05', --step-reduce-rings, none, --step-reduce-recheck, none, --max-steps, '300', --max-seconds, '14400']
+runner_args: [--transmission, 'on', --free-by, rank_then_county, --rank-share-percent, '2.5', --sweep-stop-after-steps, '5', --round-lines-at, '0.1', --round-units-at, '0.25', --stop-gain-percent, '0.1', --stop-after-steps, '5', --step-gap-percent, '0.01', --step-seconds, '3600', --start-check-seconds, '43200', --step-lp-method, auto, --solver-log, 'on', --step-tree-threads, '8', --step-reuse-basis, 'on', --step-min-gain-percent, '0.05', --step-reduce-rings, none, --step-reduce-recheck, none, --max-steps, '300', --max-seconds, '43200']
 config_template: tx_reeds_link_template.yaml
 run_folder_glob: runs/TX/{year}/ranked_then_county_steps_tx_on/*
 trade_script: input_processing/reeds_neighbour_trade.py
