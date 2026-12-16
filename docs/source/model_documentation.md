@@ -88,7 +88,7 @@ National Laboratory of the Rockies. ({{ cite_date_last_updated }}). *Model docum
 | m | meter |
 | MACRS | Modified Accelerated Cost Recovery System |
 | MATS | Mercury and Air Toxic Standards |
-| MILP | mixed integer/linear problem|
+| MILP | mixed-integer linear problem|
 | MISO | Midcontinent Independent System Operator |
 | MMBtu | million British thermal units |
 | MTTR | mean time to repair |
@@ -283,8 +283,10 @@ Schematic illustrating the iteration between ReEDS and PRAS in each model year.
 
 ### Model Formulation
 
-ReEDS uses a linear program that governs the evolution and operation of the generation and transmission system.
+By default, ReEDS is formulated as a linear program[^milp] that governs the evolution and operation of the generation and transmission system.
 It seeks to minimize power sector costs as it makes various operational and investment decisions, subject to a set of constraints on those decisions.
+
+[^milp] ReEDS can alternatively be formulated as a mixed-integer linear problem (MILP) to force generation capacity to be added in integer numbers of fixed-size units, as discussed in the [Unit-level investments](#unit-level-investments) section.
 
 The objective function is a minimization of both capital and operating costs for the U.S. electric sector, including the following:
 
@@ -459,7 +461,7 @@ Because some aspects of system operations are modeled with interday constraints 
 each actual day must then be mapped to one of the modeled representative days,
 allowing a reconstructed chronological representation of the year ({numref}`figure-temporal-repdays`**c**).
 This mapping is performed in a second optimization,
-formulated as a mixed integer/linear problem (MILP),
+formulated as a mixed-integer linear problem (MILP),
 to minimize the sum of absolute differences between each day's actual regional feature values and the feature values on the representative day to which it is mapped.
 
 ```{figure} figs/docs/temporal-repdays.png
@@ -1558,6 +1560,29 @@ Values between years are interpolated based on the 2026 and 2030 points.
 The limits are applied regionally by technology.
 
 To avoid infeasibility, the constraint allows a technology to be built over the capacity limits with a penalty of $10,000/kW.
+
+
+#### Unit-level investments
+
+ReEDS is formulated as a linear program by default.
+If desired, the user can choose to formulate and solve ReEDS as a mixed-integer linear program (MILP),
+forcing generation capacity for specified technology types to be added in integer multiples of a fixed technology-dependent unit size.
+
+This experimental capability has been demonstrated on systems with up to 23 model zones.
+Only new endogenous capacity investments are subject to the whole-unit constraint;
+retirements, upgrades, and exogenous planned capacity additions are not.
+
+Because solve time for MILPs can increase exponentially with the number of integer variables,
+and because individual unit capacities represent a small fraction of zonal capacity in most of the 90 default ReEDS zones
+(meaning that the integer-unit constraint has a small effect on zonal capacity),
+this capability is turned off by default.
+
+```{admonition} Unit-level investments
+Unit-level investments can be activated by setting the `GSw_UnitInvTechs` switch to a `/`-delimited list of technologies, using the naming conventions and unit sizes found in `inputs/plant_characteristics/unitsize_atb.csv`.
+For example, setting `GSw_UnitInvTechs` to `nuclear/nuclear-smr/gas-cc` will require large nuclear capacity investments to occur in 1000 MW chunks, small nuclear in 300 MW chunks, and gas combined cycle in 247 MW chunks.
+Large MILPs can take a very long time to solve;
+solve time may be able to be reduced by increasing the MIP gap via the `epgap` parameter (default 1%) in the appropriate solver file in the `reeds/solver` folder.
+```
 
 
 ### Regional Parameter Variations and Adjustments
