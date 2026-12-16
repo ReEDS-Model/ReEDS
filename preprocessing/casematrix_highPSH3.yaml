@@ -24,11 +24,13 @@ shared:
   GSw_GasFuelCell: '1'
   GSw_Geothermal: '2'
   GSw_GrowthAbsCon: '0'
-  GSw_GrowthPenalties: '0'
+  GSw_GrowthPenalties: '1'
   GSw_H2_Demand_Case: 'none'
   GSw_H2_PTC: '1'
   GSw_H2_SMR: '0'
   GSw_H2Combustion: '1'
+  GSw_HarmonizeHistorical: '2025'
+  GSw_HourlyClusterAlgorithm: 'user_20260918_stdscen26_CurrentPolicy_Midcase'
 ##### GSw_LoadProfiles: 'historic'
 ##### GSw_LoadSplice: 'none'
   GSw_NuclearSMR: '1'
@@ -42,7 +44,9 @@ shared:
   GSw_PRM_StressThresholdLOLD: 'transgrp_0.1'
   GSw_PRM_StressThresholdMetrics: 'NEUE/LOLD'
   GSw_PRM_StressThresholdNEUE: 'transgrp_1'
-  GSw_QueueConstraintYears: '5'
+  GSw_QueueConstraintYears: '4'
+  GSw_QueueExemptionAero: '1'
+  GSw_QueueBatteryDurationLimit: '0'
   GSw_ReducedResource: '0'
   GSw_RetireYears_Thermal: '0'
 ##### GSw_SitingUPV: 'reference'
@@ -58,6 +62,7 @@ shared:
   GSw_TransInvMaxLongTerm: '0'
   GSw_TransRestrict: 'country'
   GSw_TransScen: 'none'
+  GSw_UpgradeCost_Mult: '0'
   incentives_suffix: 'obbba_conservative'
   ngscen: 'AEO_2026_baseline'
   plantchar_battery: 'battery_ATB_2025_moderate'
@@ -130,5 +135,9 @@ dimensions:
 ### Duplicates will be filtered out in casemaker.py.
 casegroups:
   ## ((All load scenarios) × (all non-PSH capital cost scenarios) x (all PSH capital cost scenarios) x (all pshsupplycurves))
-  - [[EER2023-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
-  - [[EER2023-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
+  # - [[EER2023-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
+  # - [[EER2023-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
+  # - [[EER2025-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
+  # - [[EER2025-IRAlow], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
+  - [[AEO2026-baseline], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [noSC]]
+  - [[AEO2026-baseline], [refSB,hiSloB], [refPSH,30pctPSH], [lim8hr,ref8hr,open8hr], [SC]]
