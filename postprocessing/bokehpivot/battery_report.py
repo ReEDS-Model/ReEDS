@@ -182,10 +182,10 @@ def build_html(output_dir, core_path):
                         'load.',
                         'Fig 8 with each run&rsquo;s capacity divided by that run&rsquo;s national '
                         'peak load, the highest stress-period block of the summed zone loads, as in '
-                        'Fig 16. ReEDS scales exogenous stress-period load up by the planning reserve '
+                        'Fig 17. ReEDS scales exogenous stress-period load up by the planning reserve '
                         'margin (12% in these runs), so this peak includes it. This puts every run on '
                         'the scale of its own system and matches the axis of the regional capacity '
-                        'credits in Fig 16.', order)
+                        'credits in Fig 17.', order)
     cc_sc_fig = figure(output_dir, 'plcoe_pitch_capacity_credit_scenarios.png', 10,
                        'Capacity credit of new storage and UPV in every scenario.',
                        'The capacity credit above, computed the same way, for new builds of '
@@ -243,7 +243,34 @@ def build_html(output_dir, core_path):
         [('Technology', False)] + [(str(int(y)), True) for y in cc_years], cc_rows)
 
     # ---- 06 by transmission region ----
-    reg_vf_fig = figure(output_dir, 'plcoe_pitch_storage_regional_vf.png', 11,
+    spread_fig = figure(output_dir, 'plcoe_pitch_storage_vf_spread.png', 11,
+                        'Zone spread of new-storage value factor, with the national value factor '
+                        'and value&#8211;cost factor, per MWh and per kW.',
+                        'Box plots over the zones that built storage each year, against the national '
+                        'value factor (solid) and value&#8211;cost factor (dashed) of Fig 3. Model '
+                        'years are on the x axis, each labelled with that year&rsquo;s national '
+                        'share: market share per MWh (top), installed capacity as a share of peak '
+                        'load per kW (bottom). A zone&rsquo;s value factor is the national one times '
+                        'its value per MWh discharged (top) or per kW of new capacity (bottom) over '
+                        'the national value per MWh or per kW, so their mean, weighted by MWh or MW, '
+                        'is the national line. Boxes are the weighted quartiles and median and '
+                        'whiskers the weighted 10th and 90th percentiles, with the same weights. '
+                        'Behind them each zone is a dot sized by the MWh or MW it built, except '
+                        'zones above the top of the axis, which is set just above the highest '
+                        'whisker or national value; the panel notes how many are left out. The '
+                        'national line, a weighted mean, can sit outside the box when a few zones '
+                        'lie far above it. Box width is proportional to the square root of the MWh '
+                        'or MW built. Value is the '
+                        'energy, reserve-margin, operating-reserve and RPS streams summed. Every '
+                        'battery after the initial fleet shares one vintage, and valnew credits a '
+                        'new build with that vintage&rsquo;s dispatch pro-rated by INV/CAP, so a '
+                        'zone&rsquo;s value factor is that of its fleet, weighted by what it built '
+                        'that year. Zones that built a megawatt or less, or only energy capacity, '
+                        'are left out. The value&#8211;cost factor has no boxes: with the marginal '
+                        'LCOE as its cost it is the national value in every zone. The per-kW '
+                        'value&#8211;cost factor takes LCOE base per kW at the four-hour capacity '
+                        'factor of Fig 2, whatever duration was built.', order)
+    reg_vf_fig = figure(output_dir, 'plcoe_pitch_storage_regional_vf.png', 12,
                         'Value factor of new storage by transmission region.',
                         'One panel per region, each on the same axes. The blue line is the '
                         'region&rsquo;s new-build value factor, value per MWh summed over its zones '
@@ -252,48 +279,48 @@ def build_html(output_dir, core_path):
                         'against the national market share of storage in that year, so every '
                         'region&rsquo;s points sit at the same x positions as the national curve. A '
                         'line breaks across years with no build.', order)
-    reg_grid_fig = figure(output_dir, 'plcoe_pitch_storage_regional_vcf.png', 12,
+    reg_grid_fig = figure(output_dir, 'plcoe_pitch_storage_regional_vcf.png', 13,
                           'Value factor, cost factor and value&#8211;cost factor of new storage '
                           'by transmission region.',
                           'Every region on one panel, with the national curve in black. Value '
-                          'factor is as in Fig 11. Value&#8211;cost factor is national: LCOE base, '
+                          'factor is as in Fig 12. Value&#8211;cost factor is national: LCOE base, '
                           'the forcing multiplier and the benchmark price do not vary by region, so '
                           'each region takes the national value in the years it built, and a '
                           'region&rsquo;s cost factor is its value factor divided by that national '
                           'value&#8211;cost factor. Top row: against national market share, as in '
-                          'Fig 11. Bottom row: against the region&rsquo;s own market share, its '
+                          'Fig 12. Bottom row: against the region&rsquo;s own market share, its '
                           'storage discharge over its total generation excluding storage, the '
                           'national definition applied to the region. Points are joined in order '
                           'of market share.', order)
     reg_comp_nat_fig = figure(output_dir, 'plcoe_pitch_storage_regional_vf_components_national.png',
-                              13, 'Energy and capacity components of new-storage value factor by '
+                              14, 'Energy and capacity components of new-storage value factor by '
                               'transmission region, against national market share.',
                               'The split of Fig 5 for each region: value from energy and from the '
                               'reserve margin, each per MWh over the national benchmark price, '
-                              'stacked so the top edge is the region&rsquo;s value factor of Fig 11. '
+                              'stacked so the top edge is the region&rsquo;s value factor of Fig 12. '
                               'The grey line is the national value factor. Points are joined in '
                               'order of market share, so the areas run across years in which the '
                               'region built nothing.', order)
     reg_comp_reg_fig = figure(output_dir, 'plcoe_pitch_storage_regional_vf_components_regional.png',
-                              14, 'Energy and capacity components of new-storage value factor by '
+                              15, 'Energy and capacity components of new-storage value factor by '
                               'transmission region, against regional market share.',
-                              'Fig 13 against the region&rsquo;s own market share, as in the bottom '
-                              'row of Fig 12. The grey national value factor is against national '
+                              'Fig 14 against the region&rsquo;s own market share, as in the bottom '
+                              'row of Fig 13. The grey national value factor is against national '
                               'market share.', order)
-    reg_lv_fig = figure(output_dir, 'plcoe_pitch_storage_regional_lvoe_lvoc.png', 15,
+    reg_lv_fig = figure(output_dir, 'plcoe_pitch_storage_regional_lvoe_lvoc.png', 16,
                         'Levelized value of energy and of capacity of new storage by transmission '
                         'region.',
                         'The value streams of each year&rsquo;s new builds, summed over the '
                         'region&rsquo;s zones, per MWh discharged (left) and per kW of new capacity '
                         '(right), against model year, with the national value in black. Value per '
-                        'MWh divided by the national benchmark price is the value factor of Fig 11. '
+                        'MWh divided by the national benchmark price is the value factor of Fig 12. '
                         'Lines break across years in which a region built nothing.', order)
 
     reg = read_csv_or_empty(output_dir, 'plcoe_pitch_storage_regional_cc.csv')
     level = [c for c in reg.columns if c not in ('year', 'new_mw', 'cap_mw', 'peak_mw',
                                                  'penetration', 'capacity_credit')]
     level = level[0] if level else 'region'
-    reg_fig = figure(output_dir, 'plcoe_pitch_storage_regional_cc.png', 16,
+    reg_fig = figure(output_dir, 'plcoe_pitch_storage_regional_cc.png', 17,
                      'Capacity credit of new storage by transmission region.',
                      f'One panel per {level} region, each on the same axes. The blue line is the '
                      'region&rsquo;s new-build capacity credit, the ratio of sums over its zones that '
@@ -333,7 +360,7 @@ def build_html(output_dir, core_path):
                       'year in which the region built nothing',
                       [('Region', False)] + [(str(int(y)), True) for y in reg_years], reg_rows)
 
-    rdur_fig = figure(output_dir, 'plcoe_pitch_storage_regional_duration.png', 17,
+    rdur_fig = figure(output_dir, 'plcoe_pitch_storage_regional_duration.png', 18,
                       'Duration of the installed storage fleet by transmission region.',
                       'Fig 6 repeated for each region over its own zones: boxes are the '
                       'capacity-weighted 10th, 25th, 50th, 75th and 90th percentiles of zone fleet '
@@ -349,7 +376,7 @@ def build_html(output_dir, core_path):
     #Block length as the run had it, so the caption follows a change of stress resolution.
     blk = (f'{arb["block_hours"].iloc[0]:g}'
            if not arb.empty and 'block_hours' in arb else 'GSw_HourlyChunkLengthStress')
-    arb_fig = figure(output_dir, 'plcoe_pitch_storage_arbitrage.png', 18,
+    arb_fig = figure(output_dir, 'plcoe_pitch_storage_arbitrage.png', 19,
                      'How storage earns its reserve-margin value inside the stress periods.',
                      'Left: the reserve-margin price of each stress block, weighted by the '
                      'storage fleet&rsquo;s discharge and by its charging, on a log scale with the '
@@ -390,7 +417,7 @@ def build_html(output_dir, core_path):
          ('Gross', True), ('Charging cost', True), ('Fleet net credit', True)], arb_rows)
 
     # ---- 08 factors per MWh and per kW ----
-    pk_fig = figure(output_dir, 'plcoe_pitch_storage_perkw.png', 19,
+    pk_fig = figure(output_dir, 'plcoe_pitch_storage_perkw.png', 20,
                     'Value factor, cost factor and value&#8211;cost factor per MWh and per kW.',
                     'Per MWh is as in the figures above: value per MWh of discharge over the '
                     'benchmark price, value over load MWh. Per kW divides value by new power '
@@ -420,7 +447,7 @@ def build_html(output_dir, core_path):
                       ('Benchmark ($/kW-yr)', True)], pk_rows)
 
     # ---- 09 reserve-margin formulation ----
-    form_fig = figure(output_dir, 'plcoe_pitch_storage_formulation_permwh.png', 20,
+    form_fig = figure(output_dir, 'plcoe_pitch_storage_formulation_permwh.png', 21,
                       'Storage under the two reserve-margin formulations, per MWh.',
                       'The storage forcing case run twice: with the stress-period reserve margin, '
                       'the default and the basis of every other figure here, and with the '
@@ -442,18 +469,18 @@ def build_html(output_dir, core_path):
                       ' to the reserve margin rather than its share of the pool. The two runs are '
                       'not held to the same reliability standard: one meets an unserved-energy '
                       'threshold, the other a planning reserve margin.', order)
-    form_kw_fig = figure(output_dir, 'plcoe_pitch_storage_formulation_perkw.png', 21,
+    form_kw_fig = figure(output_dir, 'plcoe_pitch_storage_formulation_perkw.png', 22,
                          'Storage under the two reserve-margin formulations, per kW.',
-                         'Fig 20 per kW, against installed storage capacity as a share of peak '
+                         'Fig 21 per kW, against installed storage capacity as a share of peak '
                          'load (as in section 05) rather than market share, since market share is '
                          'discharge: the per-kW factors of section 08, capacity credit as in Fig '
-                         '20, and the per-kW dollar quantities of Fig 2, with its axis cap. The '
+                         '21, and the per-kW dollar quantities of Fig 2, with its axis cap. The '
                          'capacity-credit formulation run has no stress periods, so its capacity '
                          'is taken as a share of the default run&rsquo;s peak load; the two runs '
                          'have the same load inputs.', order)
 
     # ---- 10 gas-CC start costs ----
-    sc_fig = figure(output_dir, 'plcoe_pitch_storage_startcost_permwh.png', 22,
+    sc_fig = figure(output_dir, 'plcoe_pitch_storage_startcost_permwh.png', 23,
                     'Storage without and with start costs on gas combined cycle, per MWh.',
                     'The storage forcing case run twice: with start costs on coal and CCS only '
                     '(<span class="eq">GSw_StartCost=3</span>), the default and the basis of every'
@@ -467,15 +494,15 @@ def build_html(output_dir, core_path):
                     ' is LVOE over the benchmark price. The value&#8211;cost factor is LCOE base '
                     'times the forcing multiplier over the benchmark price and carries no value '
                     'term, so the two runs can differ in it only through the benchmark price.', order)
-    sc_kw_fig = figure(output_dir, 'plcoe_pitch_storage_startcost_perkw.png', 23,
+    sc_kw_fig = figure(output_dir, 'plcoe_pitch_storage_startcost_perkw.png', 24,
                        'Storage without and with start costs on gas combined cycle, per kW.',
-                       'Fig 22 per kW, against installed storage capacity as a share of peak load '
+                       'Fig 23 per kW, against installed storage capacity as a share of peak load '
                        '(as in section 05) rather than market share, since market share is '
-                       'discharge: the per-kW factors of section 08, capacity credit as in Fig 22,'
+                       'discharge: the per-kW factors of section 08, capacity credit as in Fig 23,'
                        ' and the per-kW dollar quantities of Fig 2, with its axis cap.', order)
 
     # ---- 11 PV forcing case ----
-    pv_fig = figure(output_dir, 'plcoe_pitch_storage_pv_permwh.png', 24,
+    pv_fig = figure(output_dir, 'plcoe_pitch_storage_pv_permwh.png', 25,
                     'Storage in the storage forcing run and in the PV forcing run, per MWh.',
                     'Storage in the run that forces it, the basis of every other figure here, '
                     'against storage as built without forcing in the run that forces PV. Per MWh, '
@@ -488,17 +515,17 @@ def build_html(output_dir, core_path):
                     'multiplier is 1: there its value&#8211;cost factor is LCOE base over the '
                     'benchmark price, its marginal LCOE equals its LVOE and its PLCOE equals the '
                     'benchmark price.', order)
-    pv_kw_fig = figure(output_dir, 'plcoe_pitch_storage_pv_perkw.png', 25,
+    pv_kw_fig = figure(output_dir, 'plcoe_pitch_storage_pv_perkw.png', 26,
                        'Storage in the storage forcing run and in the PV forcing run, per kW.',
-                       'Fig 24 per kW, against installed storage capacity as a share of peak load '
+                       'Fig 25 per kW, against installed storage capacity as a share of peak load '
                        '(as in section 05) rather than market share, since market share is '
-                       'discharge: the per-kW factors of section 08, capacity credit as in Fig 24,'
+                       'discharge: the per-kW factors of section 08, capacity credit as in Fig 25,'
                        ' and the per-kW dollar quantities of Fig 2, with its axis cap.', order)
 
     # ---- 12 fixed battery duration ----
     dur_sens_figs = []
     for i, h in enumerate([4, 8]):
-        n = 26 + 2 * i
+        n = 27 + 2 * i
         dur_sens_figs += [
             figure(output_dir, f'plcoe_pitch_storage_duration{h}h_permwh.png', n,
                    f'Storage with model-chosen duration and with a fixed {h}-hour duration, per MWh.',
@@ -528,7 +555,7 @@ def build_html(output_dir, core_path):
     for i, (name, dur, base) in enumerate([
             ('interday', 'model-chosen duration', 'the core storage run'),
             ('interday4h', 'a fixed 4-hour duration', 'the fixed 4-hour run of section 12')]):
-        n = 30 + 2 * i
+        n = 31 + 2 * i
         interday_figs += [
             figure(output_dir, f'plcoe_pitch_storage_{name}_permwh.png', n,
                    f'Storage with {dur}, without and with inter-day linkage, per MWh.',
@@ -541,15 +568,15 @@ def build_html(output_dir, core_path):
                    'within the energy capacity. Batteries and pumped hydro are linked. Stress '
                    'periods keep their own cyclic state of charge in both runs. Nothing else differs between the '
                    'two runs. Per MWh, against market share, with the quantities and layout of '
-                   'Fig 26.', order),
+                   'Fig 27.', order),
             figure(output_dir, f'plcoe_pitch_storage_{name}_perkw.png', n + 1,
                    f'Storage with {dur}, without and with inter-day linkage, per kW.',
                    f'Fig {n} per kW, against installed storage capacity as a share of peak load, '
-                   'with the quantities and layout of Fig 27.', order)]
+                   'with the quantities and layout of Fig 28.', order)]
 
     # ---- 14 five-day periods ----
     wek_figs = [
-        figure(output_dir, 'plcoe_pitch_storage_wek8_permwh.png', 34,
+        figure(output_dir, 'plcoe_pitch_storage_wek8_permwh.png', 35,
                'Storage with one-day and five-day periods, per MWh.',
                'The core storage run run twice: as it is, with 33 representative days and stress '
                'periods one day long, and with five-day periods (<span class="eq">'
@@ -566,11 +593,11 @@ def build_html(output_dir, core_path):
                'times as many stress hours. In both runs the state of charge runs in order through '
                'each period and returns to where it started at the period&rsquo;s end; neither has '
                'inter-day linkage. Nothing else differs between the two runs. Per MWh, against '
-               'market share, with the quantities and layout of Fig 26.', order),
-        figure(output_dir, 'plcoe_pitch_storage_wek8_perkw.png', 35,
+               'market share, with the quantities and layout of Fig 27.', order),
+        figure(output_dir, 'plcoe_pitch_storage_wek8_perkw.png', 36,
                'Storage with one-day and five-day periods, per kW.',
-               'Fig 34 per kW, against installed storage capacity as a share of peak load, with '
-               'the quantities and layout of Fig 27.', order)]
+               'Fig 35 per kW, against installed storage capacity as a share of peak load, with '
+               'the quantities and layout of Fig 28.', order)]
 
     companion = (f'<a href="{valcostfac_report_url}" target="_blank" rel="noopener">'
                  f'{vr.report_title}</a>' if valcostfac_report_url else vr.report_title)
@@ -630,7 +657,7 @@ def build_html(output_dir, core_path):
      'and CSP and hybrid PV-battery are not covered.</p></div>',
      cc_fig, cc_table, cc_gw_fig, cc_cap_fig, cc_sc_fig, cc_sc_table)}
 
-{sec('06', 'By transmission region', reg_vf_fig, reg_grid_fig, reg_comp_nat_fig, reg_comp_reg_fig, reg_lv_fig, reg_fig, reg_table, rdur_fig)}
+{sec('06', 'By transmission region', spread_fig, reg_vf_fig, reg_grid_fig, reg_comp_nat_fig, reg_comp_reg_fig, reg_lv_fig, reg_fig, reg_table, rdur_fig)}
 
 {sec('07', 'Capacity credit inside the stress periods',
      '<div class="col"><p>Storage&rsquo;s capacity credit is built differently from the other '

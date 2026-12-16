@@ -1964,6 +1964,124 @@ def plot_storage_factors(df, output_path, tech='Battery', peak_scenario=None):
     return fig, pd.concat(tabs.values())
 
 
+def storage_zone_value_factors(df, run_dir, tech='Battery', prefix='battery', peak_scenario=None):
+    """Value factor of each zone's new storage, per MWh and per kW, by year, placed against the
+    national value factors of df as prep_spread in lvoe_vs_lcoe places class-regions:
+        VF_z = VF * (value_z / w_z) / (sum value / sum w),
+    with w the MWh valnew credits the new build with (per MWh) or its new MW (per kW), so the
+    w-weighted mean of VF_z is the national value factor and the dollar basis drops out. Value is
+    the streams grouped_value_factor sums. Zones that built a megawatt or less are left out, as in
+    fleet_duration. Returns the zone rows and the national rows (with cap_peak), or two empty frames.
+    """
+    nat = storage_rows(df, tech, peak_scenario)
+    if nat is None:
+        return pd.DataFrame(), pd.DataFrame()
+    v = pd.read_csv(os.path.join(run_dir, 'outputs', 'valnew.csv'),
+                    names=['output', 'i', 'r', 't', 'value'], header=0)
+    v = v[v['i'].str.lower().str.startswith(prefix) & (v['r'] != 'sys')]
+    z = v.pivot_table(index=['r', 't'], columns='output', values='value', aggfunc='sum').fillna(0)
+    streams = [c for c in ['val_load', 'val_resmarg', 'val_opres', 'val_rps'] if c in z]
+    z = pd.DataFrame({'val': z[streams].sum(axis=1), 'mwh': z['MWh'], 'mw': z['MW']}).reset_index()
+    z = z[(z['mw'] > 1) & (z['mwh'] > 0)].rename(columns={'t': 'year'})
+    z = z[z['year'].isin(nat['year'])]
+    f = nat.set_index('year')
+    rows = []
+    for basis, w, col in [('Per MWh', 'mwh', 'value_factor'), ('Per kW', 'mw', 'value_factor_perkw')]:
+        tot = z.groupby('year')[['val', w]].sum()
+        avg = tot['val'] / tot[w]
+        rows.append(pd.DataFrame({'basis': basis, 'year': z['year'], 'r': z['r'], 'weight': z[w],
+                                  'vf': z['year'].map(f[col]) * (z['val'] / z[w])
+                                  / z['year'].map(avg)}))
+    return pd.concat(rows, ignore_index=True), nat
+
+
+def plot_storage_vf_spread(df, run_dir, output_path, tech='Battery', prefix='battery',
+                           peak_scenario=None):
+    """Zone spread of new-storage value factor as weighted box plots by model year, with the
+    national value factor and value-cost factor, per MWh (top) and per kW (bottom). Model years are
+    on x, labelled with that year's national share - market share per MWh, installed capacity as a
+    share of peak load per kW.
+
+    Boxes are the weighted quartiles and median over the zones that built, whiskers the weighted
+    10th and 90th percentiles, read off the weighted CDF as in weighted_quantile, with weights the
+    MWh (per MWh) or new MW (per kW) the national value factor is weighted by. Every zone is also
+    a dot behind the boxes, sized by weight, except those above the linear axis, which is capped
+    just above the highest whisker or national value; the panel notes how many that leaves out. Box
+    width is proportional to the square root of the year's total weight, with a floor. Value-cost factor has no boxes: with the marginal LCOE as
+    its cost it is the national value in every zone.
+    """
+    zones, nat = storage_zone_value_factors(df, run_dir, tech, prefix, peak_scenario)
+    if zones.empty:
+        return None, pd.DataFrame()
+    color = build_color_map([tech])[tech]
+    box_style = dict(boxprops=dict(facecolor=matplotlib.colors.to_rgba(color, 0.18), edgecolor=color,
+                                   lw=0.9),
+                     medianprops=dict(color=color, lw=1.6),
+                     whiskerprops=dict(color=color, lw=0.9), capprops=dict(color=color, lw=0.9))
+    rng = np.random.default_rng(0)
+    fig, axes = plt.subplots(2, 1, figsize=(11.5, 8.4), gridspec_kw={'hspace': 0.42})
+    tabs = []
+    for ax, (basis, sfx, share, share_label) in zip(axes, [
+            ('Per MWh', '', 'gen_frac', 'market share (% of generation)'),
+            ('Per kW', '_perkw', 'cap_peak', 'installed capacity (% of peak load)')]):
+        n = nat.dropna(subset=['value_factor' + sfx, 'value_cost_factor' + sfx])
+        rows = []
+        for y, s in zones[zones['basis'] == basis].groupby('year'):
+            q = weighted_quantile(s['vf'], s['weight'], [0.1, 0.25, 0.5, 0.75, 0.9])
+            rows.append(dict(basis=basis, year=int(y), weight=s['weight'].sum(), n_zones=len(s),
+                             p10=q[0], p25=q[1], median=q[2], p75=q[3], p90=q[4]))
+        t = pd.DataFrame(rows)
+        tabs.append(t)
+        widths = 0.35 + 1.0 * np.sqrt(t['weight']) / np.sqrt(t['weight']).max()
+        #Zone dots behind the boxes, spread across the box width and sized by weight.
+        z = zones[zones['basis'] == basis].sort_values('weight', ascending=False)
+        half = z['year'].map(dict(zip(t['year'], widths / 2)))
+        ax.scatter(z['year'] + rng.uniform(-1, 1, len(z)) * half, z['vf'],
+                   s=120 * z['weight'] / z['weight'].max() + 5, color=color, alpha=0.35,
+                   edgecolor='white', linewidth=0.3, zorder=2)
+        ax.bxp([dict(whislo=r.p10, q1=r.p25, med=r.median, q3=r.p75, whishi=r.p90, fliers=[])
+                for r in t.itertuples()], positions=t['year'], widths=widths, showfliers=False,
+               patch_artist=True, manage_ticks=False, zorder=3, **box_style)
+        line = dict(markersize=6, markeredgecolor='white', markeredgewidth=0.8, linewidth=1.8,
+                    color=color, zorder=5)
+        ax.plot(n['year'], n['value_factor' + sfx], marker='o', linestyle='-', **line)
+        ax.plot(n['year'], n['value_cost_factor' + sfx], marker='s', linestyle='--', **line)
+        years = n['year'].tolist()
+        ax.set_xticks(years)
+        ax.set_xticklabels([f'{int(y)}\n{x:.1%}' for y, x in zip(years, n[share])], fontsize=8)
+        ax.set_xlim(min(years) - 1.2, max(years) + 1.2)
+        top = max(t['p90'].max(), n['value_factor' + sfx].max(), n['value_cost_factor' + sfx].max())
+        ax.set_ylim(0, top * 1.08)
+        off = int((z['vf'] > top * 1.08).sum())
+        if off:
+            ax.text(0.995, 0.97, f'{off} zone-years above the axis not shown', transform=ax.transAxes,
+                    ha='right', va='top', fontsize=8, color='0.35')
+        if top > 1:
+            ax.axhline(1.0, color=cost_color, lw=0.8, ls=':', zorder=0)
+        ax.set_title(f'{display_tech(tech)}, {basis[0].lower() + basis[1:]}', fontsize=11, loc='left')
+        ax.set_ylabel('Factor')
+        ax.set_xlabel(f'Model year, and national {share_label}', fontsize=9)
+        ax.grid(True, axis='y', linestyle='--', linewidth=0.5, alpha=0.6)
+        ax.set_axisbelow(True)
+        ax.tick_params(axis='y', labelsize=8)
+    handles = [matplotlib.patches.Patch(facecolor=matplotlib.colors.to_rgba(color, 0.18),
+                                        edgecolor=color,
+                                        label='zones: weighted quartiles, whiskers 10th-90th percentile'),
+               Line2D([], [], color=color, marker='o', linestyle='', alpha=0.35,
+                      label='zones, sized by MWh (top) or MW (bottom)'),
+               Line2D([], [], color=color, marker='o', linestyle='-', label='value factor, national'),
+               Line2D([], [], color=color, marker='s', linestyle='--',
+                      label='value-cost factor (national, the same in every zone)')]
+    fig.legend(handles=handles, loc='lower center', ncol=2, fontsize=8.5, frameon=False,
+               bbox_to_anchor=(0.5, -0.02))
+    fig.subplots_adjust(bottom=0.12)
+    fig.savefig(output_path, dpi=200, bbox_inches='tight')
+    tab = pd.concat(tabs, ignore_index=True).merge(
+        nat[['year', 'gen_frac', 'cap_peak', 'value_factor', 'value_factor_perkw', 'value_cost_factor',
+             'value_cost_factor_perkw']], on='year')
+    return fig, tab
+
+
 def plot_vcf_unfitted(df, output_path, tech='Battery'):
     """Value factor, value-cost factor and 1/(cost factor) against market share for one tech, as
     points joined by lines - the series of the VCF figure, with no fits, band or LCOE-base scaling.
@@ -2844,6 +2962,13 @@ def make_figs(valcostfac_core_path, output_dir=None):
                 if fig_pk is not None:
                     plt.close(fig_pk)
                     pk_tab.to_csv(os.path.join(output_dir, 'plcoe_pitch_storage_perkw.csv'),
+                                  index=False)
+                fig_sp, sp_tab = plot_storage_vf_spread(
+                    df_vcf, stor_dirs[tech], os.path.join(output_dir, 'plcoe_pitch_storage_vf_spread.png'),
+                    tech=tech, prefix=prefix, peak_scenario=stor_scen)
+                if fig_sp is not None:
+                    plt.close(fig_sp)
+                    sp_tab.to_csv(os.path.join(output_dir, 'plcoe_pitch_storage_vf_spread.csv'),
                                   index=False)
                 fig_comp, comp_tab = plot_vf_components(
                     df_vcf, os.path.join(output_dir, 'plcoe_pitch_storage_vf_components.png'),
