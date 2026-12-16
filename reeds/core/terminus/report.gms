@@ -189,7 +189,7 @@ avg_cf(s,i,v,r,t)$[CAP.l(i,v,r,t)$(not rsc_i(i))] =
 *LCOE calculation is appropriate for sequential solve mode only where annual energy production is the same in every year.
 *In inter-temporal modes this isn't the case and energy production should be discounted appropriately.
 
-lcoe(i,v,r,t,"bin1")$[(not rsc_i(i))$valcap_init(i,v,r,t)$ivt(i,v,t)$avg_avail(i,v,r)] =
+lcoe(s,i,v,r,t,"bin1")$[(not rsc_i(i))$valcap_init(i,v,r,t)$ivt(i,v,t)$avg_avail(i,v,r)] =
 * cost of capacity divided by generation
    ((crf(t) * cost_cap_fin_mult(i,r,t) * cost_cap(i,t)$newv(v)
      + cost_fom(i,v,r,t)
@@ -197,13 +197,13 @@ lcoe(i,v,r,t,"bin1")$[(not rsc_i(i))$valcap_init(i,v,r,t)$ivt(i,v,t)$avg_avail(i
 *plus VOM costs
    + cost_vom(i,v,r,t)
 * plus fuel costs - assuming constant fuel prices here (model prices might be different)
-   + heat_rate(i,v,r,t) * fuel_price(i,r,t)
+   + heat_rate(i,v,r,t) * fuel_price(s,i,r,t)
 ;
 
 gen_rsc(i,v,r,t)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)] =
     sum{(h,c)$i_c(i,c), m_cf(i,c,v,r,h,t) * hours(h) } ;
 
-lcoe(i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscfeas(r,i,rscbin)$gen_rsc(i,v,r,t)] =
+lcoe(s,i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscfeas(r,i,rscbin)$gen_rsc(i,v,r,t)] =
 * cost of capacity divided by generation
     (crf(t)
      * (cost_cap_fin_mult(i,r,t) * cost_cap(i,t)
@@ -218,7 +218,7 @@ lcoe(i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscfeas(r,i,rsc
     + cost_vom(i,v,r,t)
 ;
 
-lcoe_cf_act(s,i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$rsc_i(i)] = lcoe(i,v,r,t,rscbin) ;
+lcoe_cf_act(s,i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$rsc_i(i)] = lcoe(s,i,v,r,t,rscbin) ;
 lcoe_cf_act(s,i,v,r,t,"bin1")$[(not rsc_i(i))$valcap_init(i,v,r,t)$ivt(i,v,t)$avg_cf(s,i,v,r,t)] =
 * cost of capacity divided by generation
    ((crf(t) * cost_cap_fin_mult(i,r,t) * cost_cap(i,t)$newv(v)
@@ -228,11 +228,11 @@ lcoe_cf_act(s,i,v,r,t,"bin1")$[(not rsc_i(i))$valcap_init(i,v,r,t)$ivt(i,v,t)$av
 *plus VOM costs
    + cost_vom(i,v,r,t)
 *plus fuel costs - assuming constant fuel prices here (model prices might be different)
-   + heat_rate(i,v,r,t) * fuel_price(i,r,t)
+   + heat_rate(i,v,r,t) * fuel_price(s,i,r,t)
 ;
 
-lcoe_nopol(i,v,r,t,rscbin)$valcap_init(i,v,r,t) = lcoe(i,v,r,t,rscbin) ;
-lcoe_nopol(i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscfeas(r,i,rscbin)$gen_rsc(i,v,r,t)] =
+lcoe_nopol(s,i,v,r,t,rscbin)$valcap_init(i,v,r,t) = lcoe(s,i,v,r,t,rscbin) ;
+lcoe_nopol(s,i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscfeas(r,i,rscbin)$gen_rsc(i,v,r,t)] =
 * cost of capacity divided by generation
     (crf(t)
      * (cost_cap_fin_mult_noITC(i,r,t) * cost_cap(i,t)
@@ -246,8 +246,8 @@ lcoe_nopol(i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscfeas(r
     + cost_vom(i,v,r,t)
 ;
 
-lcoe_fullpol(i,v,r,t,rscbin)$valcap_init(i,v,r,t) = lcoe(i,v,r,t,rscbin) ;
-lcoe_fullpol(i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscfeas(r,i,rscbin)$gen_rsc(i,v,r,t)] =
+lcoe_fullpol(s,i,v,r,t,rscbin)$valcap_init(i,v,r,t) = lcoe(s,i,v,r,t,rscbin) ;
+lcoe_fullpol(s,i,v,r,t,rscbin)$[valcap_init(i,v,r,t)$ivt(i,v,t)$rsc_i(i)$m_rscfeas(r,i,rscbin)$gen_rsc(i,v,r,t)] =
 * cost of capacity divided by generation
     (crf(t)
      * (cost_cap_fin_mult(i,r,t) * cost_cap(i,t)
@@ -276,8 +276,8 @@ lcoe_built(s,i,r,t)$[ [sum{(v,h)$[valinv(i,v,r,t)$INV.l(i,v,r,t)], GEN.l(s,i,v,r
        + sum{v$valinv(i,v,r,t), cost_fom(i,v,r,t) * INV.l(i,v,r,t) }
        + sum{v$[valinv(i,v,r,t)$battery(i)], cost_fom_energy(i,v,r,t) * INV_ENERGY.l(i,v,r,t) }
        + sum{v$[upgrade(i)$valcap(i,v,r,t)$Sw_Upgrades], cost_fom(i,v,r,t) * UPGRADES.l(i,v,r,t) }
-       + sum{(v,h)$[valinv(i,v,r,t)$INV.l(i,v,r,t)], (cost_vom(i,v,r,t)+ heat_rate(i,v,r,t) * fuel_price(i,r,t)) * GEN.l(s,i,v,r,h,t) * hours(h) }
-       + sum{(v,h)$[UPGRADES.l(i,v,r,t)$Sw_Upgrades], (cost_vom(i,v,r,t)+ heat_rate(i,v,r,t) * fuel_price(i,r,t)) * GEN.l(s,i,v,r,h,t) * hours(h) }
+       + sum{(v,h)$[valinv(i,v,r,t)$INV.l(i,v,r,t)], (cost_vom(i,v,r,t)+ heat_rate(i,v,r,t) * fuel_price(s,i,r,t)) * GEN.l(s,i,v,r,h,t) * hours(h) }
+       + sum{(v,h)$[UPGRADES.l(i,v,r,t)$Sw_Upgrades], (cost_vom(i,v,r,t)+ heat_rate(i,v,r,t) * fuel_price(s,i,r,t)) * GEN.l(s,i,v,r,h,t) * hours(h) }
         ) / (sum{(v,h)$[valinv(i,v,r,t)$INV.l(i,v,r,t)], GEN.l(s,i,v,r,h,t) * hours(h) }
             + sum{(v,h)$[UPGRADES.l(i,v,r,t)$Sw_Upgrades], GEN.l(s,i,v,r,h,t) * hours(h) })
 ;
@@ -309,9 +309,9 @@ lcoe_pieces(s,"fomcost",i,r,t)$tmodel_new(t) =
 
 lcoe_pieces(s,"vomcost",i,r,t)$tmodel_new(t) =
                   sum{(v,h)$[valinv(i,v,r,t)$INV.l(i,v,r,t)],
-                    (cost_vom(i,v,r,t) + heat_rate(i,v,r,t) * fuel_price(i,r,t)) * GEN.l(s,i,v,r,h,t) * hours(h) }
+                    (cost_vom(i,v,r,t) + heat_rate(i,v,r,t) * fuel_price(s,i,r,t)) * GEN.l(s,i,v,r,h,t) * hours(h) }
                   + sum{(v,h)$[UPGRADES.l(i,v,r,t)$Sw_Upgrades],
-                    (cost_vom(i,v,r,t) + heat_rate(i,v,r,t) * fuel_price(i,r,t)) * GEN.l(s,i,v,r,h,t) * hours(h)} ;
+                    (cost_vom(i,v,r,t) + heat_rate(i,v,r,t) * fuel_price(s,i,r,t)) * GEN.l(s,i,v,r,h,t) * hours(h)} ;
 
 lcoe_pieces(s,"gen",i,r,t)$tmodel_new(t) =
                          sum{(v,h)$[valinv(i,v,r,t)$INV.l(i,v,r,t)], GEN.l(s,i,v,r,h,t) * hours(h) }
@@ -341,7 +341,10 @@ reqt_price(s,'oper_res',ortype,r,h,t)$tmodel_new(t) =
     opex_scale(s,t) * eq_OpRes_requirement.m(s,ortype,r,h,t) / hours(h) ;
 
 reqt_price(s,'state_rps',RPSCat,r,'ann',t)$tmodel_new(t) =
-    opex_scale(s,t) * sum{st$r_st(r,st), eq_REC_Requirement.m(s,RPSCat,st,t) } ;
+    opex_scale(s,t) * sum{st$r_st(r,st), eq_REC_Requirement.m(s,RPSCat,st,"rep",t) } ;
+
+reqt_price(s,'state_rps_stress',RPSCat,r,'ann',t)$tmodel_new(t) =
+    opex_scale(s,t) * sum{st$r_st(r,st), eq_REC_Requirement.m(s,RPSCat,st,"stress",t) } ;
 
 reqt_price(s,'nat_gen','na',r,'ann',t)$tmodel_new(t) =
     opex_scale(s,t) * eq_national_gen.m(s,t) ;
@@ -403,7 +406,7 @@ reqt_quant(s,'oper_res',ortype,r,h,t)$tmodel_new(t) =
            CAP.l(i,v,r,t) }$dayhours(h)
     ) ;
 reqt_quant(s,'state_rps',RPSCat,r,'ann',t)$tmodel_new(t) =
-    sum{(st,h)$r_st_rps(r,st), RecPerc(RPSCat,st,t) * hours(h) *(
+    sum{(st,h)$r_st_rps(r,st), RecPerc(RPSCat,st,"rep",t) * hours(h) *(
         ( (LOAD.l(s,r,h,t) - can_exports_h(r,h,t)$[Sw_Canada=1]
         - sum{v$valgen("distpv",v,r,t), GEN.l(s,"distpv",v,r,h,t) }) * (1.0 - distloss)
         )$(RecStyle(st,RPSCat)=0)
@@ -416,6 +419,23 @@ reqt_quant(s,'state_rps',RPSCat,r,'ann',t)$tmodel_new(t) =
           - (distloss * GEN.l(s,i,v,r,h,t))$(distpv(i))
           - (STORAGE_IN_GRID.l(s,i,v,r,h,t) * storage_eff_pvb_g(i,t))$[storage_hybrid(i)$(not csp(i))$Sw_HybridPlant] }
           - can_exports_h(r,h,t)$[(Sw_Canada=1)$sameas(RPSCat,"CES")]
+        )$(RecStyle(st,RPSCat)=2)
+    )} ;
+
+reqt_quant(s,'state_rps_stress',RPSCat,r,'ann',t)$tmodel_new(t) =
+    sum{(st,allh)$[r_st_rps(r,st)$h_stress_t(allh,t)], RecPerc(RPSCat,st,"stress",t) * rps_hours_t(allh,st,"stress",t) *(
+        ( (LOAD.l(s,r,allh,t) - can_exports_h(r,allh,t)$[Sw_Canada=1]
+        - sum{v$valgen("distpv",v,r,t), GEN.l(s,"distpv",v,r,allh,t) }) * (1.0 - distloss)
+        )$(RecStyle(st,RPSCat)=0)
+
+      + ( LOAD.l(s,r,allh,t) - can_exports_h(r,allh,t)$[Sw_Canada=1]
+        - sum{v$valgen("distpv",v,r,t), GEN.l(s,"distpv",v,r,allh,t) }
+        )$(RecStyle(st,RPSCat)=1)
+
+      + ( sum{(i,v)$[valgen(i,v,r,t)$(not storage_standalone(i))], GEN.l(s,i,v,r,allh,t)
+          - (distloss * GEN.l(s,i,v,r,allh,t))$(distpv(i))
+          - (STORAGE_IN_GRID.l(s,i,v,r,allh,t) * storage_eff_pvb_g(i,t))$[storage_hybrid(i)$(not csp(i))$Sw_HybridPlant] }
+          - can_exports_h(r,allh,t)$[(Sw_Canada=1)$sameas(RPSCat,"CES")]
         )$(RecStyle(st,RPSCat)=2)
     )} ;
 
@@ -442,6 +462,7 @@ reqt_quant(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$h_t(allh,t)] = LOAD.l(s,
 reqt_quant_sys(s,'load','na',h,t)$tmodel_new(t) = sum{r, reqt_quant(s,'load','na',r,h,t)} ;
 reqt_quant_sys(s,'oper_res',ortype,h,t)$tmodel_new(t) = sum{r, reqt_quant(s,'oper_res',ortype,r,h,t)} ;
 reqt_quant_sys(s,'state_rps',RPSCat,'ann',t)$tmodel_new(t) = sum{r, reqt_quant(s,'state_rps',RPSCat,r,'ann',t)} ;
+reqt_quant_sys(s,'state_rps_stress',RPSCat,'ann',t)$tmodel_new(t) = sum{r, reqt_quant(s,'state_rps_stress',RPSCat,r,'ann',t)} ;
 reqt_quant_sys(s,'nat_gen','na','ann',t)$tmodel_new(t) = sum{r, reqt_quant(s,'nat_gen','na',r,'ann',t)} ;
 reqt_quant_sys(s,'annual_cap',e,'ann',t)$tmodel_new(t) = sum{r, reqt_quant(s,'annual_cap',e,r,'ann',t)} ;
 reqt_quant_sys(s,'res_marg','na',ccseason,t)$[Sw_PRM_CapCredit$tmodel_new(t)] =
@@ -462,6 +483,10 @@ reqt_price_sys(s,'oper_res',ortype,h,t)$reqt_quant_sys(s,'oper_res',ortype,h,t) 
 reqt_price_sys(s,'state_rps',RPSCat,'ann',t)$reqt_quant_sys(s,'state_rps',RPSCat,'ann',t) =
     sum{r, reqt_price(s,'state_rps',RPSCat,r,'ann',t) * reqt_quant(s,'state_rps',RPSCat,r,'ann',t)}/
     reqt_quant_sys(s,'state_rps',RPSCat,'ann',t) ;
+
+reqt_price_sys(s,'state_rps_stress',RPSCat,'ann',t)$reqt_quant_sys(s,'state_rps_stress',RPSCat,'ann',t) =
+    sum{r, reqt_price(s,'state_rps_stress',RPSCat,r,'ann',t) * reqt_quant(s,'state_rps_stress',RPSCat,r,'ann',t)}/
+    reqt_quant_sys(s,'state_rps_stress',RPSCat,'ann',t) ;
 
 reqt_price_sys(s,'nat_gen','na','ann',t)$reqt_quant_sys(s,'nat_gen','na','ann',t) =
     sum{r, reqt_price(s,'nat_gen','na',r,'ann',t) * reqt_quant(s,'nat_gen','na',r,'ann',t)}/
@@ -506,8 +531,8 @@ tran_hurdle_cost_ann(s,r,rr,trtype,t)$[tmodel_new(t)$routes(r,rr,trtype,t)$cost_
 * RPS, CES, AND TAX CREDIT OUTPUTS
 *========================================
 
-rec_outputs(s,RPSCat,i,st,ast,t)$[stfeas(st)$(stfeas(ast) or sameas(ast,"voluntary"))$tmodel_new(t)] = RECS.l(s,RPSCat,i,st,ast,t) ;
-acp_purchases_out(s,rpscat,st,t) = ACP_PURCHASES.l(s,RPSCat,st,t) ;
+rec_outputs(s,RPSCat,i,st,ast,htype,t)$[stfeas(st)$(stfeas(ast) or sameas(ast,"voluntary"))$tmodel_new(t)] = RECS.l(s,RPSCat,i,st,ast,htype,t) ;
+acp_purchases_out(s,rpscat,st,htype,t) = ACP_PURCHASES.l(s,RPSCat,st,htype,t) ;
 ptc_out(i,v,t)$[tmodel_new(t)$ptc_value_scaled(i,v,t)] = ptc_value_scaled(i,v,t) * tc_phaseout_mult(i,v,t) ;
 
 *========================================
@@ -572,13 +597,13 @@ repgasquant_nat(s,t)$tmodel_new(t) = sum{cendiv, repgasquant(s,cendiv,t) } ;
 *scale back to $ / mmbtu and apply annual consumption-weighted gas price multipliers
 repgasprice(s,cendiv,t)$[(Sw_GasCurve = 0)$tmodel_new(t)$repgasquant(s,cendiv,t)$(not tfinito_all(t))] =
     smax{gb$[repgasquant_gb(s,cendiv,gb,t)],
-        gasprice(cendiv,gb,t)
+        gasprice(s,cendiv,gb,t)
         * sum{h, gasprice_adj_cendiv(cendiv,h) * GASUSED.l(s,cendiv,gb,h,t) * hours(h) / (repgasquant_gb(s,cendiv,gb,t) * 1e9) }
     } ;
 
 repgasprice(s,cendiv,t)$[(Sw_GasCurve = 2)$tmodel_new(t)$repgasquant(s,cendiv,t)$(not tfinito_all(t))] =
     sum{(i,v,r,h)$[r_cendiv(r,cendiv)$valgen(i,v,r,t)$gas(i)$heat_rate(i,v,r,t)],
-          hours(h) * heat_rate(i,v,r,t) * fuel_price(i,r,t) * GEN.l(s,i,v,r,h,t) * gasprice_adj_r(r,h)
+          hours(h) * heat_rate(i,v,r,t) * fuel_price(s,i,r,t) * GEN.l(s,i,v,r,h,t) * gasprice_adj_r(r,h)
        } / (repgasquant(s,cendiv,t) * 1e9) ;
 
 
@@ -623,15 +648,15 @@ repgasprice_r(s,r,t)$[(tfinito_all(t) or (Sw_GasCurve = 0 or Sw_GasCurve = 2))$t
 
 repgasprice_r(s,r,t)$[(Sw_GasCurve = 1)$tmodel_new(t)$(not tfinito_all(t))] =
               ( sum{(h,cendiv),
-                   gasmultterm(cendiv,t) * cendiv_weights(r,cendiv) *
+                   gasmultterm(s,cendiv,t) * cendiv_weights(r,cendiv) *
                    hours(h) * gasprice_adj_r(r,h) } / sum{h, hours(h) }
 
-              + smax((fuelbin,cendiv)$[VGASBINQ_REGIONAL.l(s,fuelbin,cendiv,t)$r_cendiv(r,cendiv)], gasbinp_regional(fuelbin,cendiv,t) )
+              + smax((fuelbin,cendiv)$[VGASBINQ_REGIONAL.l(s,fuelbin,cendiv,t)$r_cendiv(r,cendiv)], gasbinp_regional(s,fuelbin,cendiv,t) )
 
-              + smax(fuelbin$VGASBINQ_NATIONAL.l(s,fuelbin,t), gasbinp_national(fuelbin,t) )
+              + smax(fuelbin$VGASBINQ_NATIONAL.l(s,fuelbin,t), gasbinp_national(s,fuelbin,t) )
               ) ;
 
-*Now calculate the remaining repgasprice(cendiv,t) (for Sw_GasCurve = 1)
+*Now calculate the remaining repgasprice(s,cendiv,t) (for Sw_GasCurve = 1)
 repgasprice(s,cendiv,t)$[(Sw_GasCurve = 1)$tmodel_new(t)$repgasquant(s,cendiv,t)$(not tfinito_all(t))] =
     sum{(i,r)$r_cendiv(r,cendiv), repgasprice_r(s,r,t) * repgasquant_irt(s,i,r,t) } / repgasquant(s,cendiv,t) ;
 
@@ -657,27 +682,27 @@ gascost_cendiv(s,cendiv,t)$[tmodel_new(t)$(not tfinito_all(t))] =
 *cost of natural gas for Sw_GasCurve = 2 (static natural gas prices)
               + sum{(i,v,r,h)$[r_cendiv(r,cendiv)$valgen(i,v,r,t)$gas(i)$heat_rate(i,v,r,t)
                               $[not bio(i)]$[not cofire(i)]$[Sw_GasCurve = 2]],
-                   hours(h) * heat_rate(i,v,r,t) * fuel_price(i,r,t) * GEN.l(s,i,v,r,h,t) * gasprice_adj_r(r,h) }
+                   hours(h) * heat_rate(i,v,r,t) * fuel_price(s,i,r,t) * GEN.l(s,i,v,r,h,t) * gasprice_adj_r(r,h) }
 
 *cost of natural gas for Sw_GasCurve = 0 (census division supply curves natural gas prices)
-              + sum{gb, sum{h,hours(h) * GASUSED.l(s,cendiv,gb,h,t) * gasprice_adj_cendiv(cendiv,h) } * gasprice(cendiv,gb,t)
+              + sum{gb, sum{h,hours(h) * GASUSED.l(s,cendiv,gb,h,t) * gasprice_adj_cendiv(cendiv,h) } * gasprice(s,cendiv,gb,t)
                    }$[Sw_GasCurve = 0]
 
 *cost of natural gas for Sw_GasCurve = 3 (national supply curve for natural gas prices with census division multipliers)
               + sum{(h,gb), hours(h) * GASUSED.l(s,cendiv,gb,h,t)
-                   * gasadder_cd(cendiv,t,h) * gasprice_adj_cendiv(cendiv,h) + gasprice_nat_bin(gb,t)
+                   * gasadder_cd(s,cendiv,t,h) * gasprice_adj_cendiv(cendiv,h) + gasprice_nat_bin(s,gb,t)
                    }$[Sw_GasCurve = 3]
 *cost of natural gas for Sw_GasCurve = 1 (national and census division supply curves for natural gas prices)
 *first - anticipated costs of gas consumption given last year's amount
               + (sum{(i,v,r,h)$[valgen(i,v,r,t)$gas(i)],
-                   gasmultterm(cendiv,t) * cendiv_weights(r,cendiv) *
+                   gasmultterm(s,cendiv,t) * cendiv_weights(r,cendiv) *
                    hours(h) * heat_rate(i,v,r,t) * GEN.l(s,i,v,r,h,t) * gasprice_adj_r(r,h) }
 *second - adjustments based on changes from last year's consumption at the regional and national level
               + sum{(fuelbin),
-                   gasbinp_regional(fuelbin,cendiv,t) * VGASBINQ_REGIONAL.l(s,fuelbin,cendiv,t) }
+                   gasbinp_regional(s,fuelbin,cendiv,t) * VGASBINQ_REGIONAL.l(s,fuelbin,cendiv,t) }
 
               + sum{(fuelbin),
-                   gasbinp_national(fuelbin,t) * VGASBINQ_NATIONAL.l(s,fuelbin,t) } * gasshare_cendiv(s,cendiv,t)
+                   gasbinp_national(s,fuelbin,t) * VGASBINQ_NATIONAL.l(s,fuelbin,t) } * gasshare_cendiv(s,cendiv,t)
 
               )$[Sw_GasCurve = 1];
 
@@ -720,6 +745,13 @@ gen_h(s,i,r,h,t)$[tmodel_new(t)$valgen_irt(i,r,t)] =
 * less load from hydrogen production
   - sum{(v,p)$[consume(i)$valcap(i,v,r,t)$i_p(i,p)], PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t)}$Sw_Prod
 ;
+* Calculate 'generation' from DR shape resource
+gen_h(s,i,r,h,t)$[tmodel_new(t)$dr_shape(i)] =
+* minus dr_shape_load loads
+ - sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_load(i,r,h,t) * CAP.l(i,v,r,t)}
+* plus dr_shape_gen loads
+ + sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_gen(i,r,h,t) * CAP.l(i,v,r,t)}
+;
 * A small amount of upv capacity is actually csp-ns, so convert it back now.
 * UPV capacity is already in MWac at this point (matching csp-ns),
 * so don't need to account for ILR.
@@ -733,6 +765,7 @@ gen_h(s,"upv_5",r,h,t)$[cap_cspns(r,t)$tmodel_new(t)]
 gen_h(s,"upv_5",r,h,t)$[cap_cspns(r,t)$tmodel_new(t)$(gen_h(s,"upv_5",r,h,t) < 0)] = 0 ;
 gen_h_nat(s,i,h,t)$tmodel_new(t) = sum{r, gen_h(s,i,r,h,t) } ;
 
+
 * Do it again for stress periods
 gen_h_stress(s,i,r,allh,t)$[tmodel_new(t)$valgen_irt(i,r,t)$h_stress_t(allh,t)] =
   sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,allh,t)
@@ -742,6 +775,15 @@ gen_h_stress(s,i,r,allh,t)$[tmodel_new(t)$valgen_irt(i,r,t)$h_stress_t(allh,t)] 
   - sum{(v,p)$[consume(i)$valcap(i,v,r,t)$i_p(i,p)],
         PRODUCE.l(s,p,i,v,r,allh,t) / prod_conversion_rate(i,v,r,t)}$Sw_Prod
 ;
+
+* Calculate stress period 'generation' from DR shape resource
+gen_h_stress(s,i,r,allh,t)$[tmodel_new(t)$dr_shape(i)$h_stress_t(allh,t)] =
+* minus dr_shape_load loads
+ - sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_load(i,r,allh,t) * CAP.l(i,v,r,t)}
+* plus dr_shape_gen loads
+ + sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_gen(i,r,allh,t) * CAP.l(i,v,r,t)}
+;
+
 gen_h_stress_nat(s,i,allh,t)$[tmodel_new(t)$h_stress_t(allh,t)] = sum{r, gen_h_stress(s,i,r,allh,t) } ;
 
 gen_ann(s,i,r,t)$tmodel_new(t) = sum{h, gen_h(s,i,r,h,t) * hours(h) } ;
@@ -1006,6 +1048,10 @@ cap_sdbin_out(i,r,ccseason,sdbin,t)$valcap_irt(i,r,t) = sum{v, CAP_SDBIN.l(i,v,r
 stor_energy_cap(i,v,r,t)$[tmodel_new(t)$valcap(i,v,r,t)] =
         storage_duration_m(i,v,r) * CAP.l(i,v,r,t) * (1$CSP_Storage(i) + 1$psh(i) + bcr(i)$[battery(i) or storage_hybrid(i)$(not csp(i))]) ;
 
+* stor_level_cap; energy capacity of DR shift, which has time-varying energy capacity
+stor_energy_cap_DR_shift(i,v,r,h,t)$[valgen(i,v,r,t)$dr_shift(i)] = 
+    dr_shift_energy_hours(i,r,h,t) * CAP.l(i,v,r,t) * (bcr(i)) ;
+
 * add PSH energy capacity to cap_energy_ivrt
 cap_energy_ivrt(i,v,r,t)$[valcap(i,v,r,t)$psh(i)] = CAP.l(i,v,r,t) * storage_duration_m(i,v,r) ;
 
@@ -1069,7 +1115,9 @@ revenue(s,'oper_res',i,r,t)$valgen_irt(i,r,t) = sum{(ortype,v,h)$valgen(i,v,r,t)
 
 revenue(s,'rps',i,r,t)$valgen_irt(i,r,t) =
   sum{(v,h,RPSCat)$[valgen(i,v,r,t)$sum{st$r_st(r,st), RecTech(RPSCat,i,st,t) }],
-      GEN.l(s,i,v,r,h,t) * sum{st$r_st(r,st), RPSTechMult(RPSCat,i,st) } * hours(h) * reqt_price(s,'state_rps',RPSCat,r,'ann',t) } ;
+      GEN.l(s,i,v,r,h,t) * sum{st$r_st(r,st), RPSTechMult(RPSCat,i,st) } * hours(h) * reqt_price(s,'state_rps',RPSCat,r,'ann',t) }
++ sum{(v,allh,RPSCat)$[valgen(i,v,r,t)$h_stress_t(allh,t)$sum{st$r_st(r,st), RecTech(RPSCat,i,st,t) }],
+      GEN.l(s,i,v,r,allh,t) * sum{st$r_st(r,st), RPSTechMult(RPSCat,i,st) * rps_hours_t(allh,st,"stress",t) } * reqt_price(s,'state_rps_stress',RPSCat,r,'ann',t) } ;
 
 revenue_nat(s,rev_cat,i,t)$tmodel_new(t) = sum{r, revenue(s,rev_cat,i,r,t) } ;
 
@@ -1189,18 +1237,24 @@ valnew(s,'val_opres','benchmark','sys',t)$tmodel_new(t) =
     sum{(ortype,r,h), reqt_price(s,'oper_res',ortype,r,h,t) * reqt_quant(s,'oper_res',ortype,r,h,t)} ;
 
 valnew(s,'val_rps',i,r,t)$valnew(s,'MW',i,r,t) =
-  sum{(v,h,RPSCat)$[valinv(i,v,r,t)$sum{st$r_st(r,st), RecTech(RPSCat,i,st,t) }],
+  ( sum{(v,h,RPSCat)$[valinv(i,v,r,t)$sum{st$r_st(r,st), RecTech(RPSCat,i,st,t) }],
       GEN.l(s,i,v,r,h,t) * sum{st$r_st(r,st), RPSTechMult(RPSCat,i,st) } * hours(h) * reqt_price(s,'state_rps',RPSCat,r,'ann',t) }
-  * valnew(s,'inv_cap_ratio',i,r,t) ;
+  + sum{(v,allh,RPSCat)$[valinv(i,v,r,t)$h_stress_t(allh,t)$sum{st$r_st(r,st), RecTech(RPSCat,i,st,t) }],
+      GEN.l(s,i,v,r,allh,t) * sum{st$r_st(r,st), RPSTechMult(RPSCat,i,st) * rps_hours_t(allh,st,"stress",t) } * reqt_price(s,'state_rps_stress',RPSCat,r,'ann',t) }
+  ) * valnew(s,'inv_cap_ratio',i,r,t) ;
 valnew(s,'val_rps_sys',i,r,t)$valnew(s,'MW',i,r,t) =
-  sum{(v,h,RPSCat)$[valinv(i,v,r,t)$sum{st$r_st(r,st), RecTech(RPSCat,i,st,t) }],
+  ( sum{(v,h,RPSCat)$[valinv(i,v,r,t)$sum{st$r_st(r,st), RecTech(RPSCat,i,st,t) }],
       GEN.l(s,i,v,r,h,t) * sum{st$r_st(r,st), RPSTechMult(RPSCat,i,st) } * hours(h) * reqt_price_sys(s,'state_rps',RPSCat,'ann',t) }
-  * valnew(s,'inv_cap_ratio',i,r,t) ;
+  + sum{(v,allh,RPSCat)$[valinv(i,v,r,t)$h_stress_t(allh,t)$sum{st$r_st(r,st), RecTech(RPSCat,i,st,t) }],
+      GEN.l(s,i,v,r,allh,t) * sum{st$r_st(r,st), RPSTechMult(RPSCat,i,st) * rps_hours_t(allh,st,"stress",t) } * reqt_price_sys(s,'state_rps_stress',RPSCat,'ann',t) }
+  ) * valnew(s,'inv_cap_ratio',i,r,t) ;
 valnew(s,'val_rps','benchmark',r,t)$tmodel_new(t) =
-    sum{RPSCat, reqt_price(s,'state_rps',RPSCat,r,'ann',t) * reqt_quant(s,'state_rps',RPSCat,r,'ann',t)} ;
+    sum{RPSCat, reqt_price(s,'state_rps',RPSCat,r,'ann',t) * reqt_quant(s,'state_rps',RPSCat,r,'ann',t)
+              + reqt_price(s,'state_rps_stress',RPSCat,r,'ann',t) * reqt_quant(s,'state_rps_stress',RPSCat,r,'ann',t)} ;
 *Annual-average price of the system
 valnew(s,'val_rps','benchmark','sys',t)$tmodel_new(t) =
-    sum{(r,RPSCat), reqt_price(s,'state_rps',RPSCat,r,'ann',t) * reqt_quant(s,'state_rps',RPSCat,r,'ann',t)} ;
+    sum{(r,RPSCat), reqt_price(s,'state_rps',RPSCat,r,'ann',t) * reqt_quant(s,'state_rps',RPSCat,r,'ann',t)
+                  + reqt_price(s,'state_rps_stress',RPSCat,r,'ann',t) * reqt_quant(s,'state_rps_stress',RPSCat,r,'ann',t)} ;
 
 *=========================
 * EMISSIONS
@@ -1415,7 +1469,7 @@ systemcost_techba(s,"op_vom_costs",i,r,t)$tmodel_new(t)  =
 
 * include production costs from production technologies
               + sum{(p,v,h)$[(h2(i) or dac(i))$valcap(i,v,r,t)$i_p(i,p)],
-                    hours(h) * cost_prod(i,v,r,t) * PRODUCE.l(s,p,i,v,r,h,t) }$Sw_Prod
+                    hours(h) * cost_prod(s,i,v,r,t) * PRODUCE.l(s,p,i,v,r,h,t) }$Sw_Prod
 ;
 
 systemcost_techba(s,"op_consume_vom",i,r,t)$[tmodel_new(t)$consume(i)] = systemcost_techba(s,"op_vom_costs",i,r,t)$tmodel_new(t) ;
@@ -1438,8 +1492,8 @@ systemcost_techba(s,"op_fom_costs",i,r,t)$[tmodel_new(t)$consume(i)] = 0 ;
 
 systemcost_techba(s,"op_operating_reserve_costs",i,r,t)$tmodel_new(t)  =
 *operating reserve costs
-              + sum{(v,h,ortype)$[valgen(i,v,r,t)$cost_opres(i,ortype,t)],
-                   hours(h) * cost_opres(i,ortype,t) * OPRES.l(s,ortype,i,v,r,h,t) }
+              + sum{(v,h,ortype)$[valgen(i,v,r,t)$cost_opres(s,i,ortype,t)],
+                   hours(h) * cost_opres(s,i,ortype,t) * OPRES.l(s,ortype,i,v,r,h,t) }
 ;
 
 systemcost_techba(s,"op_fuelcosts_objfn",i,r,t)$tmodel_new(t)  =
@@ -1447,13 +1501,13 @@ systemcost_techba(s,"op_fuelcosts_objfn",i,r,t)$tmodel_new(t)  =
               + sum{(v,h)$[valgen(i,v,r,t)$heat_rate(i,v,r,t)
                          $(not gas(i))$(not bio(i))$(not cofire(i))
                          $((not h2_gen(i)) or h2_gen(i)$[(Sw_H2=0) or h_stress(h)])],
-                   hours(h) * heat_rate(i,v,r,t) * fuel_price(i,r,t) * GEN.l(s,i,v,r,h,t)
+                   hours(h) * heat_rate(i,v,r,t) * fuel_price(s,i,r,t) * GEN.l(s,i,v,r,h,t)
                 }$(not tfinito_all(t))
 
 *cofire coal consumption - cofire bio consumption already accounted for in accounting of BIOUSED
               + sum{(v,h)$[valgen(i,v,r,t)$cofire(i)$heat_rate(i,v,r,t)],
                    (1-bio_cofire_perc) * hours(h) * heat_rate(i,v,r,t)
-                   * fuel_price("coal-new",r,t) * GEN.l(s,i,v,r,h,t)
+                   * fuel_price(s,"coal-new",r,t) * GEN.l(s,i,v,r,h,t)
                 }$(not tfinito_all(t))
 
 *cost of natural gas fuel
@@ -1474,7 +1528,7 @@ systemcost_techba(s,"op_emissions_taxes",i,r,t)$tmodel_new(t)  =
 systemcost_techba(s,"op_h2_fuel_costs",i,r,t)$tmodel_new(t)  =
 * H2 production costs 
               sum{(v,h,p)$[h2(i)$valcap(i,v,r,t)],
-                  hours(h) * h2_fuel_cost(i,v,r,t) * PRODUCE.l(s,p,i,v,r,h,t) }
+                  hours(h) * h2_fuel_cost(s,i,v,r,t) * PRODUCE.l(s,p,i,v,r,h,t) }
 ;
 
 systemcost_techba(s,"op_h2combustion_fuel_costs",i,r,t)$[tmodel_new(t)$h2_gen(i)$Sw_H2]  =
@@ -1699,15 +1753,22 @@ systemcost_ba(s,"op_h2_storage",r,t)$[tmodel_new(t)$(Sw_H2 = 2)] =
 ;
 
 systemcost_ba(s,"op_acp_compliance_costs",r,t)$[tmodel_new(t)$(yeart(t)>=firstyear_RPS)]  =
-*plus ACP purchase costs, attributed to bas based on fraction of state requirement
+*plus ACP purchase costs, attributed to bas based on fraction of state requirement (for rep periods)
               + sum{(st,RPSCat)
-                    $[stfeas(st)$r_st(r,st)$RecPerc(RPSCat,st,t)
+                    $[stfeas(st)$r_st(r,st)$RecPerc(RPSCat,st,"rep",t)
                     $sum{rr$r_st(rr,st), reqt_quant(s,'state_rps',RPSCat,rr,'ann',t) }],
-                       acp_price(st,t) * ACP_PURCHASES.l(s,RPSCat,st,t) * reqt_quant(s,'state_rps',RPSCat,r,'ann',t)
+                       acp_price(st,t) * ACP_PURCHASES.l(s,RPSCat,st,"rep",t) * reqt_quant(s,'state_rps',RPSCat,r,'ann',t)
                        / sum{rr$r_st(rr,st), reqt_quant(s,'state_rps',RPSCat,rr,'ann',t) }
                    }
+*plus ACP purchase costs, attributed to bas based on fraction of state requirement (for stress periods)
+              + sum{(st,RPSCat)
+                    $[stfeas(st)$r_st(r,st)$RecPerc(RPSCat,st,"stress",t)
+                    $sum{rr$r_st(rr,st), reqt_quant(s,'state_rps_stress',RPSCat,rr,'ann',t) }],
+                       acp_price(st,t) * ACP_PURCHASES.l(s,RPSCat,st,"stress",t) * reqt_quant(s,'state_rps_stress',RPSCat,r,'ann',t)
+                       / sum{rr$r_st(rr,st), reqt_quant(s,'state_rps_stress',RPSCat,rr,'ann',t) }
+                   }
 * spread voluntary purchase costs based on BA load frac
-              + sum{RPSCat$RecPerc(RPSCat,"voluntary",t), acp_price("voluntary",t) * ACP_PURCHASES.l(s,RPSCat,"voluntary",t) }
+              + sum{(RPSCat,htype)$RecPerc(RPSCat,"voluntary",htype,t), acp_price("voluntary",t) * ACP_PURCHASES.l(s,RPSCat,"voluntary",htype,t) }
                 * load_frac_rt(s,r,t)
 
 ;
@@ -1894,7 +1955,7 @@ error_check('z') = round(error_check('z'), 6) ;
 error_check("gen") = sum{(s,i,v,r,allh,t)$[not valgen(i,v,r,t)], GEN.l(s,i,v,r,allh,t) * scenario_probability(s) } ;
 error_gen(s,i,v,r,allh,t)$[not valgen(i,v,r,t)] = GEN.l(s,i,v,r,allh,t) ;
 error_check("cap") = sum{(i,v,r,t)$[not valcap(i,v,r,t)], CAP.l(i,v,r,t) } ;
-error_check("RPS") = sum{(s,RPSCat,i,st,ast,t)$[(not RecMap(i,RPSCat,st,ast,t))$[(not stfeas(ast)) or not sameas(ast,"voluntary")]], RECS.l(s,RPSCat,i,st,ast,t) } ;
+error_check("RPS") = sum{(s,RPSCat,i,st,ast,htype,t)$[(not RecMap(i,RPSCat,st,ast,htype,t))$[(not stfeas(ast)) or not sameas(ast,"voluntary")]], RECS.l(s,RPSCat,i,st,ast,htype,t) } ;
 error_check("OpRes") = sum{(s,ortype,i,v,r,h,t)$[not valgen(i,v,r,t)], OPRES.l(s,ortype,i,v,r,h,t)  * scenario_probability(s) } ;
 error_check("m_rsc_dat") = sum{(r,i,rscbin)$m_rsc_dat(r,i,rscbin,"cap"), m_rsc_dat_init(r,i,rscbin) - m_rsc_dat(r,i,rscbin,"cap") } ;
 
@@ -1973,7 +2034,7 @@ expenditure_flow(s,'oper_res',r,rr,t)$[tmodel_new(t)$sum{trtype, routes(r,rr,trt
   sum{(h,ortype), hours(h) * reqt_price(s,'oper_res',ortype,r,h,t) * OPRES_FLOW.l(s,ortype,r,rr,h,t) } ;
 *unlike for the three services above, use the destination price rather than the sending price for calculating RPS expenditure flows
 expenditure_flow_rps(s,st,ast,t)$[tmodel_new(t)$[not sameas(st,ast)]] =
-  opex_scale(s,t) * sum{RPSCat, eq_REC_Requirement.m(s,RPSCat,ast,t) * sum{i, RECS.l(s,RPSCat,i,st,ast,t) } } ;
+  opex_scale(s,t) * sum{(RPSCat,htype), eq_REC_Requirement.m(s,RPSCat,ast,htype,t) * sum{i, RECS.l(s,RPSCat,i,st,ast,htype,t) } } ;
 *International exports are negative expenditures, imports are positive. Use prices from the region where the imports/exports occur.
 expenditure_flow_int(s,r,t)$tmodel_new(t) =
   sum{(i,v,h)$[canada(i)$valgen(i,v,r,t)], GEN.l(s,i,v,r,h,t) * hours(h) * reqt_price(s,'load','na',r,h,t) }  - sum{h, hours(h) * reqt_price(s,'load','na',r,h,t) * can_exports_h(r,h,t) } ;
