@@ -30,6 +30,7 @@ geothermal,3.24,0,0
 Hydro,1.62,0,0
 lfill-gas,3.24,0,0
 nuclear,10.13,0,0
+nuclear-microreactor,10.13,0,0
 nuclear-SMR,10.13,0,0
 o-g-s,3.24,0,0
 pumped-hydro,1.62,0,0

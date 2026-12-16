@@ -27,6 +27,7 @@ gas-cc-ccs_max,Gas-CC-CCS,Gas-CCS,Thermal,Gas-CC-CCS
 gas-ct,Gas-CT,Gas,Thermal,Gas-CT
 geothermal,Geothermal,Geothermal,Thermal,Geothermal
 nuclear,Nuclear,Nuclear,Thermal,Nuclear
+nuclear-microreactor,Nuclear-microreactor,Nuclear,Thermal,Nuclear-microreactor
 nuclear-smr,Nuclear-SMR,Nuclear,Thermal,Nuclear-SMR
 storage-h2,Storage-H2,Storage,Storage,Storage-H2
 caes,CAES,Storage,Storage,CAES

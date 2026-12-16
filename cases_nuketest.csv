@@ -1,0 +1,9 @@
+,Default Value,Pacific
+ignore,1,0
+GSw_Region,cendiv/Pacific,
+endyear,2040,
+yearset,2010..2040..5,2010..2040..5
+GSw_ZoneSet,z90,z90
+GSw_GasCurve,2,
+GSw_Geothermal,,
+plantchar_nuclear_microreactor,nuclear-microreactor_ATB_2025_moderate,nuclear-microreactor_ATB_2025_advanced

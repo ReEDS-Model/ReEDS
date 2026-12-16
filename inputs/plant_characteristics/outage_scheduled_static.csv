@@ -27,6 +27,7 @@ Coal-CCS-F2,0.12
 Coal-CCS-F3,0.12
 o-g-s,0.13
 nuclear,0.06
+nuclear-microreactor,0.06
 nuclear-SMR,0.06
 geothermal,0.024
 biopower,0.076

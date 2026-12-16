@@ -30,6 +30,7 @@ o-g-s,0.04
 CofireOld,0.02
 CofireNew,0.02
 nuclear,0.02
+nuclear-microreactor,0.02
 nuclear-SMR,0.02
 lfill-gas,0.04
 H2-CT,0.08

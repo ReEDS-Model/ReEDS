@@ -146,6 +146,11 @@
   - `nuclear-smr_ATB_2024_conservative.csv`:
   - `nuclear-smr_ATB_2024_moderate.csv`:
 
+- `nuclear-microreactor_ATB_2025_*.csv`:
+  - `nuclear-microreactor_ATB_2025_advanced.csv`:
+  - `nuclear-microreactor_ATB_2025_conservative.csv`:
+  - `nuclear-microreactor_ATB_2025_moderate.csv`:
+
 - `nuclear-smr_ATB_2025_*.csv`:
   - `nuclear-smr_ATB_2025_advanced.csv`:
   - `nuclear-smr_ATB_2025_conservative.csv`:

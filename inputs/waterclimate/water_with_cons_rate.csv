@@ -54,6 +54,10 @@ nuclear,o,with,44350
 nuclear,r,with,1101
 nuclear,d,with,0
 nuclear,p,with,7050
+nuclear-microreactor,o,with,44350
+nuclear-microreactor,r,with,1101
+nuclear-microreactor,d,with,0
+nuclear-microreactor,p,with,7050
 nuclear-SMR,o,with,44350
 nuclear-SMR,r,with,1101
 nuclear-SMR,d,with,0

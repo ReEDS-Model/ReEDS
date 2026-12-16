@@ -58,6 +58,7 @@ gas-ct,Gas-CT
 gas-ct_aero,Gas-CT
 geothermal,Geothermal
 nuclear,Nuclear
+nuclear-microreactor,Nuclear-micro
 nuclear-smr,Nuclear-SMR
 caes,CAES
 pumped-hydro,Pumped-Hydro

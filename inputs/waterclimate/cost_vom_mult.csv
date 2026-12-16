@@ -81,6 +81,10 @@ nuclear,o,0.989
 nuclear,r,1.0
 nuclear,d,1.051
 nuclear,p,0.989
+nuclear-microreactor,o,0.989
+nuclear-microreactor,r,1.0
+nuclear-microreactor,d,1.051
+nuclear-microreactor,p,0.989
 nuclear-SMR,o,0.989
 nuclear-SMR,r,1.0
 nuclear-SMR,d,1.051
