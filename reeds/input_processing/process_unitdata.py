@@ -189,6 +189,13 @@ def main(inputs_case):
     # Read unitdata
     unitdata = pd.read_csv(os.path.join(inputs_case, 'unitdata_orig.csv'))
 
+    # Operating nuclear units without an announced retire year retire nukeretscen
+    # years after they came online
+    unitdata.loc[(unitdata['tech']=='nuclear') &
+                 (unitdata['status'].isin(OPERATING_STATUS)) &
+                 (unitdata['RetireYear']==NO_RETIRE_YEAR),
+                 'RetireYear'] = unitdata['StartYear'] + int(sw['nukeretscen'])
+
     # Set retire years of units without an announced retire year
     unitdata['RetireYear'] = fill_retire_years(
         unitdata=unitdata,
@@ -247,14 +254,6 @@ def main(inputs_case):
     unitdata['T_LONG'] = unitdata['T_LONG'].fillna(unitdata['T_LONG_orig'])
     unitdata['T_LAT'] = unitdata['T_LAT'].fillna(unitdata['T_LAT_orig'])
     unitdata['r'] = unitdata['r'].fillna(unitdata['r_orig'])
-
-    # Update RetireYear column based on nukeretscen for operating nuclear units
-    # (unit Diablo Canyon with PID=6099 is exempted from this rule since its units 
-    # are set to retire in 2029 and 2030
-    unitdata.loc[(unitdata['tech']=='nuclear') & 
-                 (unitdata['status'].isin(OPERATING_STATUS)) &
-                 ((unitdata['T_PID']!='6099') & (unitdata['T_PID']!=6099)), 
-                 'RetireYear'] = unitdata['StartYear'] + int(sw['nukeretscen'])
 
     # Add county and state
     county_state = pd.read_csv(Path(reeds.io.reeds_path, 'inputs', 'zones', 'county_state.csv'), dtype=str)

@@ -373,7 +373,7 @@ With the defaults and `this_year` = 2026, plants can retire starting in 2034:
 
 Other settings also affect these years:
 
-- `nukeretscen`: Sets the year for operating nuclear plants, except Diablo Canyon.
+- `nukeretscen`: Sets the year for operating nuclear plants without an announced retirement year, in place of their lifetime.
 - `GSw_RetireYears_Coal` and `GSw_RetireYears_Thermal`: Shift both announced and lifetime-based years.
 
 ## Supply curves
