@@ -267,7 +267,7 @@ Code within ReEDS should generally point to the links in <code class="docutils l
 </pre></div>
 </div>
 <ul class="simple">
-<li><p>If set to ‘optimized’, then a two-step custom optimization is performed using the <code class="docutils literal notranslate"><span class="pre">hourly_repperiods.optimize_period_weights()</span></code> and <code class="docutils literal notranslate"><span class="pre">hourly_repperiods.match_act2rep_milp()</span></code> functions to minimize the deviation in regional load and PV/wind CF between the weighted representative periods and the full year.</p></li>
+<li><p>If set to ‘optimized’, then a two-step custom optimization is performed using the <code class="docutils literal notranslate"><span class="pre">reeds.timeseries.optimize_period_weights()</span></code> and <code class="docutils literal notranslate"><span class="pre">reeds.timeseries.match_act2rep_assignment()</span></code> functions to minimize the deviation in regional load and PV/wind CF between the weighted representative periods and the full year.</p></li>
 <li><p>If set to a string containing the substring ‘user’, then instead of optimizing the choice of representative periods for this run, the model reads a user-supplied file at <code class="docutils literal notranslate"><span class="pre">inputs/temporal/period_szn_{GSw_HourlyClusterAlgorithm}.csv</span></code>.</p>
 <ul>
 <li><p>So if you want to use the example period:szn map, set <code class="docutils literal notranslate"><span class="pre">GSw_HourlyClusterAlgorithm=user</span></code> and provide <code class="docutils literal notranslate"><span class="pre">inputs/temporal/period_szn_user.csv</span></code>.</p></li>
@@ -1025,7 +1025,7 @@ for example, if you ran already 200 runs and now want to add 100 more, set the s
 new sampled runs.</p>
 <p>The second approach, Latin Hypercube sampling (LHS), utilizes a quasi-Monte Carlo sampling method that is
 designed to improve efficiency by reducing overlap of the sampled values. An overview of this method
-can be found in <span class="bibtex-citation" id="id2">[<a class="reference internal" href="model_documentation.html#id2354" title="Razi Sheikholeslami and Saman Razavi. Progressive Latin Hypercube Sampling: An efficient approach for robust sampling-based analysis of environmental models. Environmental Modelling &amp; Software, 93:109–126, July 2017. URL: https://www.sciencedirect.com/science/article/pii/S1364815216305096 (visited on 2025-10-13), doi:10.1016/j.envsoft.2017.03.010.">Sheikholeslami and Razavi, 2017</a>]</span>. For this method, an NxD matrix is generated upfront
+can be found in <span class="bibtex-citation" id="id2">[<a class="reference internal" href="model_documentation.html#id2356" title="Razi Sheikholeslami and Saman Razavi. Progressive Latin Hypercube Sampling: An efficient approach for robust sampling-based analysis of environmental models. Environmental Modelling &amp; Software, 93:109–126, July 2017. URL: https://www.sciencedirect.com/science/article/pii/S1364815216305096 (visited on 2025-10-13), doi:10.1016/j.envsoft.2017.03.010.">Sheikholeslami and Razavi, 2017</a>]</span>. For this method, an NxD matrix is generated upfront
 for all model runs based on the number of samples (N) and the independent dimensions being sampled (D).
 The values in this matrix represent sampling of the cumulative probability distribution functions,
 and are later used by the inverse CDF (percent point) functions to derive the actual sample values.
