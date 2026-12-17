@@ -866,7 +866,7 @@ def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw, tech_
 
     reeds.io.write_to_inputs_h5(
         ng_crf_penalty_st, 'ng_crf_penalty_st', inputs_case, gamstype='parameter',
-        units='(CRF_X / CRF_30)',
+        units='unitless',
         comment='cost adjustment for NG in states where all NG techs must be retired by a certain year',
     )
 
