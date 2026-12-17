@@ -805,7 +805,7 @@ def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw, tech_
     forced = forced.loc[forced['i'].str.lower().isin(gas_techs)]
     retire_years = [forced.groupby('st')['t'].min()]
 
-    # A zero CO2 cap also requires gas retirement
+    # A zero CO2 cap also discourages new gas builds
     if int(sw['GSw_StateCap']):
         state_cap = pd.read_csv(os.path.join(inputs_case, 'state_cap.csv'))
         zero_cap = state_cap.loc[state_cap['metrictonCO2'] <= 0]
