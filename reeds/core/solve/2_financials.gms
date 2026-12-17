@@ -160,7 +160,7 @@ cost_cap_fin_mult_out(i,r,t) = cost_cap_fin_mult(i,r,t) ;
 * national zero-carbon penalty is precomputed. The larger of the two applies.
 cost_cap_fin_mult(i,r,t)$[gas(i)$valcap_irt(i,r,t)] =
     cost_cap_fin_mult(i,r,t) 
-    * max(sum{st$r_st(r,st), ng_crf_penalty_st(t,st) }$(not ccs(i))$Sw_StateRPS$(yeart(t)>=firstyear_RPS), 
+    * max(sum{st$r_st(r,st), ng_crf_penalty_st(t,st) }$(not ccs(i))$(yeart(t)>=firstyear_RPS), 
           ng_crf_penalty_nat(i,t) ) ;
 
 * --- End calculations of cost_cap_fin_mult family of parameters --- *
