@@ -93,12 +93,7 @@ Here is partial list of remotely hosted files used by ReEDS:
     - You can feed the period:szn mapping from a completed run into the inputs folder of your repo to force ReEDS to use the same representative or stress periods.
       More detail can be found in the <a href="postprocessing_tools.html#fix-representative-stress-periods-preprocessing-get-case-periods-py">postprocessing tools</a> guide.
 
-- `GSw_PRM_StressThreshold`: The default setting of 'transgrp_1_EUE_sum' means a threshold of "**1** ppm NEUE in each **transgrp**", with stress periods selected by the daily **sum** of **EUE** within each **transgrp**.
-  - The first argument can be selected from ['country', 'interconnect', 'nercr', 'transreg', 'transgrp', 'st', 'r'] and specifies the hierarchy level within which to compare RA performance against the threshold.
-  - The second argument can be any float and specifies the RA performance threshold in parts per million [ppm].
-  - The third argument can be 'NEUE' or 'EUE', specifying which metric to use when selecting stress periods. If set to 'NEUE' the model will add stress periods with the largest **fraction** of dropped load; if set to 'EUE' the model will add stress periods with the largest **absolute MWh** of dropped load.
-  - The fourth argument can be 'sum' or 'max', specifying whether to add stress periods in order of their daily per-hour max dropped load or by their daily sum of dropped load when selecting stress periods.
-  - If desired you can provide /-delimited entries like 'transgrp_10_EUE_sum/country_1_EUE_sum', meaning that each transgrp must have ≤10 ppm NEUE and the country overall must have ≤1 ppm NEUE.
+- Stress periods are added based on the thresholds described in [Resource adequacy](#resource-adequacy).
 
 
 ### Conventions
@@ -151,9 +146,13 @@ For EER’s load profiles, “weather” includes everything considered by NLR's
 
 Demand response is turned off by default. To enable it the following switches are needed:
 
-- `GSw_DRShed`: turns on/off the demand response resource
+- `GSw_DRShed`: turns on/off the demand response shed resource
 - `GSw_MaxDailyCF` : turns on/off daily maximum capacity factor constraint
-- `dr_shedscen`: scenario to define which scalars will be used for the supply curve cost and capacity
+- `dr_shedscen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profile
+- `GSw_DRShape`: turns on/off the demand response shape resource
+- `dr_shapescen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles
+- `GSw_DRShift`: turns on/off the demand response shift resource
+- `dr_shiftscen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles
 
 ## Hydrogen inputs
 
@@ -307,7 +306,7 @@ If the final regulations include a 4-hr year safe harbor (consistent with other 
   - Qualifying clean technologies include: wind, solar PV, nuclear, gas with CCS, geothermal, hydropower
   - These are defined by the set i_h2_ptc_gen(i) and carried through the model as valcap_h2ptc and valgen_h2ptc
 - Electrolyzers must purchase and retire EACs for all MWh used in order to receive the 45V credit
-  - This is accomplished via the new variable CREDIT_H2PTC(i,v,r,allh,t)
+  - This is accomplished via the new variable CREDIT_H2PTC(s,i,v,r,allh,t)
 - Pre-2030 those EACs can be generated at any time within the year the H2 is generated; 2030 and later the EACs must be matched hourly
 - Simplifying assumption used for vintage: generators must have a commercial online date in 2024 or later in order to qualify as an EAC producer
   - Applied by restricting valcap_h2ptc to have firstyear_v(i,v)>=h2_ptc_firstyear
@@ -400,20 +399,39 @@ In addition, the `GSw_ReducedResource` switch allows for a uniform reduction of 
 1. `GSw_TransSquigglinessMin`: Minimum squiggliness (straight-line length multiplier) to apply for interzonal transmission; the default value of 1.3 is from the [MISO Transmission Cost Estimation Guide](https://www.misoenergy.org/planning/transmission-planning/mtep).
 The cost and length of representative interzonal transmission routes that are straighter than `GSw_TransSquigglinessMin` are scaled up to match `GSw_TransSquigglinessMin`
 (i.e., if a representative route is 11 miles long and the straight-line distance between its endpoints is 10 miles, giving a squiggliness factor of 1.1, its cost and length are scaled up by 1.3 / 1.1 = 1.18).
-1. `GSw_TransHurdle`: Intra-US hurdle rate for interzonal flows, measured in $2004/MWh
-1. `GSw_TransHurdleLevel`: Indicate the level of hierarchy.csv between which to apply the hurdle rate specified by `GSw_TransHurdle`. i.e. if set to ‘st’, intra-state flows will have no hurdle rates but inter-state flows will have hurdle rates specified by `GSw_TransHurdle`.
+1. `GSw_TransHurdleRate`: Turn on (1) or off (0) hurdle rates for intra-US interzonal flows. The rates [$/MWh] are taken by year from the column of `inputs/transmission/cost_hurdle_intra.csv` that matches the selected hierarchy level.
+1. `GSw_TransHurdleLevel1` and `GSw_TransHurdleLevel2`: Levels of hierarchy.csv between which to apply hurdle rates when `GSw_TransHurdleRate=1`. For example, if `GSw_TransHurdleLevel1=st`, intra-state flows will have no level-1 hurdle rate but inter-state flows will. The hurdle rate on each interface is the larger of the level-1 and level-2 rates (with a floor of `hurdle_rate_floor` from `inputs/scalars.csv`). Hurdle rates between the US and Canada/Mexico are set separately in `inputs/transmission/cost_hurdle_country.csv`.
 1. `GSw_TransRestrict`: Spatial hierarchy level within which to allow transmission expansion. For example, if set to `st`, no inter-state expansion is allowed.
 1. `GSw_TransScen`: Which `inputs/transmission/hvdc_planned-{GSw_TransScen}.csv` file to use.
 This file provides a list of additional transmission lines that can be built.
 The full list of candidate lines is indicated by this file plus `hvdc_planned-baseline.csv` (currently planned additions) plus existing AC and DC interfaces (which can be expanded by default).
 1. `GSw_PRM_hierarchy_level`: Level of hierarchy.csv within which to calculate net load, used for capacity credit. Larger levels indicate more planning coordination between regions.
+1. `GSw_PRM_CapCreditHours`: Number of highest net-load hours per capacity-credit region and season used in seasonal capacity credit calculations. Thermal forced-outage derates are averaged over these hours using their actual weather-year timestamps, not representative-period timestamps.
 1. `GSw_PRMTRADE_level`: Level of hierarchy.csv within which to allow PRM trading. By default it’s set to ‘country’, indicating no limits. If set to ‘r’, no PRM trading is allowed.
 
 
 
 
 
-## ReEDS2PRAS and PRAS
+## Resource adequacy
+
+### Stress period thresholds
+
+- `GSw_PRM_StressThresholdMetrics` and `GSw_PRM_StressThreshold{metric}`: Resource adequacy thresholds used to decide whether to add new stress periods.
+  - `GSw_PRM_StressThresholdMetrics` (default `NEUE`) is a /-delimited list of the metrics that can be used. Supported metrics are `NEUE`, `LOLD`, `LOLE`, `LOLH`, `Depth`, and `Duration`.
+  - Each listed metric reads its threshold from the matching `GSw_PRM_StressThreshold{metric}` switch, formatted as `{level}_{value}`. The default `GSw_PRM_StressThresholdNEUE=transgrp_1` means a threshold of "**1** ppm NEUE in each **transgrp**".
+    - `{level}` can be selected from ['country', 'interconnect', 'nercr', 'transreg', 'transgrp', 'st', 'r'] and specifies the hierarchy level within which to compare RA performance against the threshold.
+    - `{value}` is a non-negative number in the units of the metric: NEUE [ppm]; LOLD [event-days/year]; LOLE [events/year]; LOLH [event-hours/year]; Depth [maximum hourly EUE as a fraction of peak load]; Duration [hours in the longest EUE event].
+    - If desired you can provide /-delimited entries like `GSw_PRM_StressThresholdNEUE=transgrp_10/country_1`, meaning that each transgrp must have ≤10 ppm NEUE and the country overall must have ≤1 ppm NEUE.
+  - For each region that exceeds the threshold for a given metric, `GSw_PRM_StressIncrement` new stress periods (2 by default) are added for that metric:
+    - NEUE: Periods with the highest sum of EUE [MWh]
+    - Depth: Periods with the highest peak hourly EUE [MW]
+    - Duration: Periods with the longest continuous EUE event [hours]
+    - LOLD or LOLE: Periods with the highest peak hourly loss-of-load probability [fraction]
+    - LOLH: Periods with the highest sum of loss-of-load hours [hours]
+  - Shoulder periods for storage recharge (`GSw_PRM_StressStorageCutoff`) are only added for the NEUE metric.
+
+### ReEDS2PRAS and PRAS switches
 
 Some of the behavior of ReEDS2PRAS and PRAS (used for the stress periods resource adequacy method) can be controlled via the following switches:
 
@@ -446,6 +464,17 @@ if a single unit is larger than the planning reserve margin, unserved energy is 
 This approach should therefore be used with caution.
 
 
+## State RPS/CES stress-period requirement
+
+By default, state RPS/CES compliance (`GSw_StateRPS`) is calculated over representative periods only. `GSw_StateRPS_Stress` adds a parallel requirement over stress periods, reusing the same compliance target. Settings `1` and `2` require `GSw_StateRPS=1`, and `GSw_PRM_CapCredit=0` since stress periods are modeled only with the stress-period PRM formulation:
+
+- `0` (default): off.
+- `1`: weight all modeled stress hours equally.
+- `2`: weight only each state's own peak-load stress period(s) — the seeded peak-load period(s) that the state's regions belong to (a state spanning multiple `GSw_PRM_StressSeedLoadLevel` groups gets the union of all of them). Also requires `GSw_PRM_StressSeedLoadLevel` to be enabled and is not supported with user-defined stress periods (`GSw_PRM_StressModel=user...`).
+
+The voluntary REC market and the wind and solar carve-outs (`GSw_StateRPS_Carveouts`) are enforced over representative periods only; they have no stress-period requirement under either setting.
+
+
 ## Monte Carlo Sampling (MCS)
 
 This guide explains how to enable, configure, and run Monte Carlo simulations so you can propagate input uncertainty through ReEDS runs.
@@ -458,7 +487,7 @@ This guide explains how to enable, configure, and run Monte Carlo simulations so
 For example, `default` will use `inputs/userinput/mcs_distributions_default.yaml`.
 
 3. Set `MCS_dist_groups` to one or more YAML group names. Separate multiple groups with a dot.
-   For example `tech.load_st.ng_fuel_price`.
+   For example `tech_tri.load_state_flat.gasprice_flat`.
 
 4. Choose the sampling method; `MCS_lhs=1` uses a Latin Hypercube sampling method and `MCS_lhs=0` uses random sampling.
 
@@ -768,6 +797,76 @@ MCS Example: Total transmission capacity by interface.
 ```
 
 For additional information on using Hourlize, you can watch the training video: [Hourlize wind/solar resource preprocessing tutorial](https://nrel-my.sharepoint.com/:v:/r/personal/bsergi_nrel_gov/Documents/Misc/Recordings/Hourlize%20wind_solar%20resource%20preprocessing%20tutorial-20240212_150245-Meeting%20Recording.mp4?csf=1&web=1&e=vIds6r&nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJTdHJlYW1XZWJBcHAiLCJyZWZlcnJhbFZpZXciOiJTaGFyZURpYWxvZy1MaW5rIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXcifX0%3D)
+
+## ReEDS-FINITO 
+
+The Fuels and Industry Integrated Optimization Model (FINITO) provides a representation of the U.S. energy system with a bottom-up, technology-rich representation of certain energy-intensive industrial subsectors. 
+ReEDS and FINITO can be linked to provide integrated modeling of the power sector with economy-wide energy supply and demand dynamics.
+When linked, ReEDS and FINITO are formulated as a single optimization problem.
+
+### Setup
+
+FINITO can be cloned from https://github.com/NatLabRockies/FINITO (Note: this repository is currently private and only available within NLR).
+By default ReEDS will look for a copy of the FINITO in the parent directory, but this can be configured by setting a value for `FINITO_dir` in your cases file.
+
+ReEdS switches controlling ReEDS-FINITO linkage:
+- `FINITO` (default 0): Turn off/on the linked model. 
+Passes its value to `GSw_FINITO_Link` which is used to activate the linkage in the model.
+- `FINITO_cases_file` (default 'linked'): Filename suffix of the FINITO cases file to use.
+- `FINITO_case` (default 'same'): Name of the case in `FINITO_cases_file` to use for the ReEDS run; used to determine FINITO switch settings.
+When set to 'same' it will assume the same case name as used in ReEDS.
+
+A linked model run is launched using the same call to `runreeds.py` as a normal ReEDS run. 
+
+All ReEDS and FINITO switches are combined into a single group of switches. 
+As FINITO can also be run as a standalone model, some switches in the FINITO cases files have the same name as switches in ReEDS.
+For any switches with conflicting values, a linked run will always use the value specified from ReEDS, using the default in the ReEDS `cases.csv` file as a fallback for any unspecfied switches.
+
+### Linkage points
+
+**Load balance**
+- Electricity demand from FINITO's industrial focus sectors (set by the FINITO `focus_sectors` switch) and from converted fuel processing is added to the ReEDS load balancing equation via `USE_ELE_FINITO`.
+- The load projection input data in ReEDS accounts for demand from sectors represented endogenously in FINITO. 
+To avoid double-counting, in a linked run the estimated 'reference' electricity demand for covered sectors is substracted from the load data processed for ReEDS in `hourly_load.py` (see the `finito.remove_finito_load` function)
+- Due to lack of granular sector electricity demand data, the current approach takes annual demand estimates and allocates to hourly profiles assuming constant demand, and the broadcasts those across all weather years. This approach is a coarse assumption that enables running the linked model with detailed hourly sectoral, and future work aims to improve the temporal and interannual characterization of industrial loads. 
+- When itereating with PRAS, the demand represented by `USE_ELE_FINITO` is added back to the original load file. Values from each representative timeslice are mapped back to their corresponding 'actual' hour for the modeled year, with the data being repeated for other weather years. Currently all load is assumed to be inflexible; future work aims to explore characterizing the flexibility of this load in PRAS.
+- The FINITO switch `GSw_ConstantProduction` can be used to enforce flat hourly production (and therefore electricity demand) across all hours represented by the model.
+
+**Fuel supply curves**
+- When linked, ReEDS defers to FINITO for representation of hydrocarbon and biomass supply curves for solve years with FINITO activated. This representation supersedes any settings specified by fuel price switches in ReEDS (e.g., `ngscen`, `GSw_GasCurve`).
+- Consumption of fuel equivalents in ReEDS is accounted for in FINITO by the `USE_FE_REEDS` variable.
+- The activation of the FINITO supply curves is controlled by the `tfinito_all` set, which is populated for any years running with FINITO. In a standalone ReEDS run `tfinito_all` will not include any solve years; in a linked run it will include all t >= `FINITO_first_year`. Any years not in `tfinito_all` use the ReEDS supply curve representation.
+- When linked, the output reporting in `report.gms` utilizes the FINITO marginals for calculating prices on the relevant quantities.
+- The fuel supply curves can be adjusted by scenario by the `GSw_supply_scen` in FINITO, which includes scenarios from the AEO (e.g., Reference, HOG, LOG).
+- Setting `GSw_DetailedNG=1` in FINITO enables explicit representation of natural gas production and interstate pipeline transport. 
+- Projections for transportation and buildings sector demand are scenario based and can be toggled using `GSw_demand_scen`. Scenarios derived from both AEO and EER data are supported.
+
+**Hydrogen**
+- When linked, FINITO defers to ReEDS for the representation of the production and transport of hydrogen. 
+- FINITO focus sector hydrogen demand from future conversion to hydrogen processes is tracked in ReEDS by `USE_H2_FINITO`. 
+- Note that when linked, FINITO does not represent existing industrial hydrogen demand; to account for this demand, when linked `GSw_H2_Demand_Case` should be set to `FINITO`.
+
+**CO2 representation**
+- The linked model relies on ReEDS for the representation of CO2 transport and storage. 
+- Total CO2 captured from FINITO is represented by `CAPTURE_CO2EM`.
+- In the absence of explicit CO2 transport and storage modeling (i.e., `GSw_CO2_Detail=0`), the FINITO switches `GSw_CO2Cost_opt` and `GSw_CO2Cost_value` should be used to provide a cost for transport and sequestration. 
+
+**Other linkages**
+- Functions for processing related the linked model are located in the `reeds/finito.py` module.
+- Costs represented by FINITO are captured by `Z_finito`, which is rescaled and converted from `FINITO_dollaryear` before being added to costs from ReEDS in `eq_ObjFn`. 
+- Select outputs are saved by FINITO to a `finito_reeds_outputs_%case%.gdx` file, which is processed by `report_dump.py` to save csv/h5 outputs alongside other ReEDS results.
+
+**Summary of linkage**
+
+The following ReEDS sets, parameters, and variables are referenced in FINITO. If you plan to update any of these in a breaking way (e.g., changing the name or indices) please let one of the FINITO developers know.
+
+Sets: `allh`, `allt`, `bio(i)`, `ccsflex(i)`, `ccsflex_byp(i)`, `ccsflex_sto(i)`, `cendiv`, `co2_routes(r,rr)`, `cofire(i)`, `consume(i)`, `cs`, `csfeas(cs)`, `dac(i)`, `e`, `emit_modeled(s,e,r,t)`, `etype`, `gas(i)`, `h(allh)`, `h_rep(allh)`, `h2_combustion(i)`, `hyd_add_pump(i)`, `i`, `i_p(i,p)`, `inv_cond(i,v,r,t,tt)`, `m_refurb_cond(i,v,r,t,tt)`, `p`, `r`, `r_cendiv(r,cendiv)`, `r_cs(r,cs)`, `r_st(r,st)`, `re(i)`, `RecTech(RPSCat,i,st,t)`, `retiretech(i,v,r,t)`, `RPSCat`, `rscbin`, `s`, `st`, `storage_standalone(i)`, `t(allt)`, `tfinito_all(t)`, `tfix(t)`, `tg`, `tg_i(tg,i)`, `tmodel(t)`, `tmodel_new(t)`, `tprev(t,tt)`, `upgrade(i)`, `upgrade_to(i,ii)`, `v`, `valcap(i,v,r,t)`, `valgen(i,v,r,t)`, `valinv(i,v,r,t)`, `valinv_irt(i,r,t)`, `valinv_tg(st,tg,t)`
+
+Parameters: `allow_cap_up(i,v,r,rscbin,t)`, `allow_ener_up(i,v,r,rscbin,t)`, `bio_cofire_perc`, `capture_rate`, `ccsflex_co2eff(i,allt)`, `co2_captured_incentive(i,v,r,allt)`, `co2_detail_startyr`, `co2_injection_limit(cs)`, `co2_storage_limit(cs)`, `co2_tax(allt)`, `consume_char0(i,allt,*)`, `cost_co2_pipeline_cap(r,rr,allt)`, `cost_co2_pipeline_fom(r,rr,allt)`, `cost_co2_spurline_cap(r,cs,allt)`, `cost_co2_spurline_fom(r,cs,allt)`, `cost_co2_stor_bec(cs)`, `cost_fom`, `cost_prod`, `cost_scale`, `cost_upgrade`, `cost_vom`, `crf(t)`, `crf_co2_incentive(t)`, `dac_gas_cons_rate(i,v,t)`, `deflator(allt)`, `emit_rate`, `fuel_price(i,r,t)`, `h2_combustion_intensity`, `h2_demand_start`, `h2_exogenous_demand_regional(r,p,allh,allt)`, `heat_rate(i,v,r,t)`, `hours(allh)`, `load_exog_static(r,allh,t)`, `m_capacity_exog`, `prod_conversion_rate(i,v,r,t)`, `prod_emit_rate(etype,e,i,allt)`, `pvf_capital(t)`, `pvf_onm(t)`, `scenario_probability(s)`, `Sw_Prod`, `upgrade_derate`, `yeart(t)`, `yearweight(t)`
+
+Variables: `CCSFLEX_POW(s,i,v,r,h,t)`, `CCSFLEX_POWREQ(s,i,v,r,allh,t) `, `CO2_STORED(s,r,cs,h,t)`, `GEN(s,i,v,r,h,t)`, `PRODUCE(s,p,i,v,r,h,t)`, `STORAGE_IN(s,i,v,r,h,t)`
+
+Switches: `endyear`, `FINITO_dollaryear`, `GSw_CarbTax`, `GSw_CarbTaxOption`, `GSw_CCSFLEX_BYP`, `GSw_CCSFLEX_DAC`, `GSw_CCSFLEX_STO`, `GSw_CO2_Detail`, `GSw_DAC`, `GSw_DAC_Gas`, `GSw_FINITO_Link` (set by `FINITO` switch in ReEDS `cases.csv`), `GSw_H2`, `GSw_Region`, `GSw_RemoveSmallNumbers`, `GSw_RetailAdder`, `GSw_ZoneSet`, `ignore`, `keep_run_terminal`, `solver`, `yearset`
 
 
 ## Troubleshooting

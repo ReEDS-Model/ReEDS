@@ -247,7 +247,7 @@ except Exception:
     print(traceback.format_exc())
 
 try:
-    level = 'nercr'
+    level = 'transreg'
     plt.close()
     f, ax, df = reedsplots.plot_max_imports(case=case, level=level)
     savename = f"plot_max_imports-{level}"
@@ -792,16 +792,7 @@ if not int(sw.GSw_PRM_CapCredit):
 
     try:
         level = 'transreg'
-        metrics = [
-            'cap',
-            'rep_mean',
-            'stress_mean',
-            'stress_top5_load',
-            'stress_top5_netload',
-            'stress_bottom5_vregen',
-            'stress_max_load',
-            'stress_max_price',
-        ]
+        metrics = reedsplots.DEFAULT_STRESS_MIX_METRICS
         for units in ['percent', 'GW']:
             plt.close()
             f, ax, dictout = reedsplots.plot_cap_rep_stress_mix(
@@ -846,6 +837,7 @@ if not int(sw.GSw_PRM_CapCredit):
         'stress_top10_netload',
         'stress_top10_load',
         'stress_bottom10_vregen',
+        'stress_weight_price',
     ]:
         savename = f"plot_stress_cf-{level}-{metric}.png"
         try:
@@ -862,6 +854,12 @@ if not int(sw.GSw_PRM_CapCredit):
         except Exception:
             print(f'{savename} failed:')
             print(traceback.format_exc())
+
+    try:
+        reeds.reedsplots.plot_stressors(case=case, t=year, seed=True, onlyseed=True)
+    except Exception:
+        print('plot_stressors failed:')
+        print(traceback.format_exc())
 
 
 #%% PRM if iterating
@@ -976,3 +974,24 @@ try:
 except Exception:
     print('map_hybrids failed:')
     print(traceback.format_exc())
+
+
+#%% DR Shift resource plots
+try: 
+    if int(sw.GSw_DRShift) == 1:
+        dr_plots = reedsplots.dr_shift_resource_compare(
+            case = case,
+            year = year,
+            savepath = savepath,
+        )
+
+        for plot_title, fig in dr_plots.items():
+            savename = f"dr_shift-{plot_title.replace(':','').replace(' ','_')}-{year}.png"
+            if write:
+                fig.savefig(os.path.join(savepath, savename))
+            if interactive:
+                plt.show()
+            print(savename)
+            
+except Exception:
+    print('dr_shift_resource plots failed')

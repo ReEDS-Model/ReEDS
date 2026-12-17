@@ -103,6 +103,24 @@ The PRAS model is typically run multiple times during each ReEDS case (as long a
 This script reruns PRAS on a finished ReEDS case (provided by the single required command-line argument) and allows the settings to be changed.
 For example, to use a different number of samples than are specified by the default `pras_samples` switch, use the `-s/--samples` command-line argument.
 
+### Parse a run for R2X: `postprocessing/run_r2x.py`
+
+This script converts a completed ReEDS run into an R2X system using `r2x-reeds`.
+Run it against a copy of the run directory because the parser can update input files in place.
+For example, with `uv` and Python 3.11:
+
+```bash
+uv run --python 3.11 --script postprocessing/run_r2x.py \
+  --reeds-run-path runs/example_case \
+  --scenario example_case \
+  --solve-year 2030 \
+  --weather-year 2012 \
+  --system-json example_system.json
+```
+
+The command writes `example_system.json` and an `example_system_time_series/` directory.
+Keep both together to reload the system.
+
 ### Run a dispatch model: `postprocessing/run_pcm.py`
 
 This script reruns a completed ReEDS case as a dispatch simulation at higher time resolution.
