@@ -2,9 +2,9 @@
 csp,100
 coal,100
 gas,300
-geothermal,150
+geothermal,100
 h2,100
-nuclear,600
+nuclear,345
 pv,100
 battery,100
 hydro,100
