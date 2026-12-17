@@ -336,7 +336,7 @@ eq_Objfn_op(s,t)$tmodel(t)..
 * --- H2 transport network fixed OM costs (compute cumulative sum of investments to get total capacity)
                + sum{(r,rr)$h2_routes_inv(r,rr), cost_h2_transport_fom(r,rr,t) 
                               * sum{tt$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))],
-                                   H2_TRANSPORT_INV(r,rr,t) } }$[Sw_H2 = 2]
+                                   H2_TRANSPORT_INV(r,rr,tt) } }$[Sw_H2 = 2]
 
 * -- H2 intra-regional transport investment costs, levelized per kg of H2 produced --
 * Unit conversion: [hours] * [tonnes/hour] * [$/kg] * [kg/tonne] = [$]
