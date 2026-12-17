@@ -1705,7 +1705,7 @@ To avoid double-counting, in a linked run the estimated ‘reference’ electric
 <li><p>The activation of the FINITO supply curves is controlled by the <code class="docutils literal notranslate"><span class="pre">tfinito_all</span></code> set, which is populated for any years running with FINITO. In a standalone ReEDS run <code class="docutils literal notranslate"><span class="pre">tfinito_all</span></code> will not include any solve years; in a linked run it will include all t &gt;= <code class="docutils literal notranslate"><span class="pre">FINITO_first_year</span></code>. Any years not in <code class="docutils literal notranslate"><span class="pre">tfinito_all</span></code> use the ReEDS supply curve representation.</p></li>
 <li><p>When linked, the output reporting in <code class="docutils literal notranslate"><span class="pre">report.gms</span></code> utilizes the FINITO marginals for calculating prices on the relevant quantities.</p></li>
 <li><p>The fuel supply curves can be adjusted by scenario by the <code class="docutils literal notranslate"><span class="pre">GSw_supply_scen</span></code> in FINITO, which includes scenarios from the AEO (e.g., Reference, HOG, LOG).</p></li>
-<li><p>Setting <code class="docutils literal notranslate"><span class="pre">GSw_DetailedNG=1</span></code> in FINITO enables explicit representation of natural gas production and interstate pipeline transport.</p></li>
+<li><p>Including ‘gasp’ (short for gas processing) when setting the <code class="docutils literal notranslate"><span class="pre">cf_select</span></code> switch in FINITO enables explicit representation of natural gas production and interstate pipeline transport.</p></li>
 <li><p>Projections for transportation and buildings sector demand are scenario based and can be toggled using <code class="docutils literal notranslate"><span class="pre">GSw_demand_scen</span></code>. Scenarios derived from both AEO and EER data are supported.</p></li>
 </ul>
 <p><strong>Hydrogen</strong></p>
@@ -1873,7 +1873,7 @@ These characteristics include:</p>
 
   <div role="contentinfo">
     <p>&#169; Copyright 2024, NREL.
-      <span class="lastupdated">Last updated on December 14, 2026.
+      <span class="lastupdated">Last updated on December 17, 2026.
       </span></p>
   </div>
 
