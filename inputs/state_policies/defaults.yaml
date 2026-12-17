@@ -1,0 +1,369 @@
+# Top-level keys are state policies. Each policy starts with its settings (including `enabled`);
+# each parameter's comment describes its layout. Parameters with {year: value} maps set
+# fill_missing_values, which fills the years between listed years: `step_fill` holds each value
+# until the next listed year, and `linear_interpolation` interpolates linearly between them. Both
+# hold the last value after the last listed year.
+rps_ces:
+  # `enabled: true` becomes `Sw_StateRPS=1` in GAMS
+  enabled: true
+  # RPS wind and solar carve-outs (`rps_solar` and `rps_wind`); requires `rps_ces: enabled: true`
+  # `carveouts: true` becomes `Sw_StateRPS_Carveouts=1` in GAMS
+  carveouts: false
+  # Required fractions of each state's sales (or generation; see `recstyle`) come from the file
+  # named by `default_file`, relative to inputs/state_policies (by default rps_fraction.csv and
+  # ces_fraction.csv, which are generated in ReEDS_Input_Processing); states not in it have no
+  # requirement. A state listed here has its series replaced, either by a {year: fraction} map
+  # or by the name of a file in the same layout (e.g. trajectories/high_ces.csv). Years between
+  # the listed years are filled by `fill_missing_values`; the default_file's values are kept
+  # before the first listed year, and a state not in it starts from 0. `override_file` names a
+  # file whose states are replaced last, overriding any listed states. Named files use the
+  # layout of rps_fraction.csv or ces_fraction.csv. The defaults list no states.
+  rps_fraction:
+    # {default_file: file name,
+    #  state: {rps_all | rps_solar | rps_wind: {year: fraction} or file name},
+    #  override_file: file name}
+    default_file: rps_fraction.csv
+    fill_missing_values: linear_interpolation
+  ces_fraction:
+    # {default_file: file name, 
+    #  state: {year: fraction} or file name,
+    #  override_file: file name}
+    default_file: ces_fraction.csv
+    fill_missing_values: linear_interpolation
+  acp_disallowed:
+    # Whether ACP purchases are disallowed, by state:
+    # {state: {RPS_All | RPS_Wind | RPS_Solar | CES: true/false}} or {state: true/false} for all
+    # four. RPS_Bundled follows RPS_All and CES_Bundled follows CES. `default` (in the same form)
+    # applies to states and keys not listed. The carve-outs are separate requirements, so
+    # disallowing ACPs for RPS_All alone still lets a state meet its carve-outs with ACPs (when
+    # `Sw_StateRPS_Carveouts=1`) and its RPS_All requirement with other eligible generation.
+    default: false
+    NY: {RPS_All: false, CES: true}
+  acp_prices:
+    # $/REC (2004$) by state: a single value for all years or a {year: value} map. States with an
+    # RPS or CES that are not listed get the default; listed states without one are dropped.
+    fill_missing_values: step_fill
+    default: 200
+    CA: 50
+    MT: 10
+    NM: 45.13
+    NY: 14.07
+    voluntary: 10
+    VT: 9
+    WA: 42
+    CT: {2010: 48, 2011: 47, 2012: 46, 2013: 45, 2014: 44, 2015: 43, 2016: 42, 2017: 41, 2018: 40,
+        2019: 39, 2021: 38, 2022: 37, 2023: 36, 2025: 35, 2026: 34, 2028: 33, 2029: 32}
+    DE: {2010: 22, 2011: 21, 2014: 20, 2016: 19, 2018: 18, 2021: 17, 2024: 16, 2027: 15, 2030: 14}
+    IL: {2010: 10, 2011: 11, 2012: 15, 2013: 25, 2015: 23, 2016: 21, 2017: 18, 2018: 16, 2019: 14,
+        2020: 13, 2021: 12, 2022: 11, 2023: 10, 2025: 9}
+    MA: {2010: 53, 2011: 54, 2012: 55, 2013: 57, 2015: 58}
+    MD: {2010: 17, 2011: 34, 2013: 33, 2014: 32, 2016: 31, 2017: 30, 2018: 29, 2020: 28, 2022: 27,
+        2023: 26, 2025: 25, 2027: 24, 2029: 23}
+    ME: {2010: 53, 2011: 57}
+    NH: {2010: 53, 2011: 54, 2012: 55, 2013: 48, 2016: 49, 2020: 50}
+    NJ: {2010: 43, 2012: 42, 2013: 41, 2014: 40, 2016: 39, 2017: 38, 2018: 37, 2019: 36, 2020: 35,
+        2021: 34, 2023: 33, 2024: 32, 2026: 31, 2027: 30, 2029: 29}
+    OH: {2010: 40, 2012: 42, 2013: 43}
+    OR: {2010: 43, 2012: 42, 2013: 41, 2014: 40, 2016: 39, 2017: 38, 2018: 37, 2019: 36, 2020: 35,
+        2021: 34, 2023: 33, 2024: 32, 2026: 31, 2027: 30, 2029: 29}
+    PA: {2010: 39, 2011: 38, 2013: 37, 2014: 36, 2016: 35, 2017: 34, 2018: 33, 2019: 32, 2021: 31,
+        2022: 30, 2024: 29, 2026: 28, 2027: 27, 2029: 26}
+    RI: {2010: 53, 2012: 54}
+    TX: {2010: 43, 2012: 42, 2013: 41, 2014: 40, 2016: 39, 2017: 38, 2018: 37, 2019: 36, 2020: 35,
+        2021: 34, 2023: 33, 2024: 32, 2026: 31, 2027: 30, 2029: 29}
+    VA: {2010: 45, 2011: 45.45, 2012: 45.9, 2013: 46.36, 2014: 46.83, 2015: 47.3, 2016: 47.77,
+        2017: 48.25, 2018: 48.73, 2019: 49.22, 2020: 49.71, 2021: 50.21, 2022: 50.71, 2023: 51.21,
+        2024: 51.73, 2025: 52.24, 2026: 52.77, 2027: 53.29, 2028: 53.83, 2029: 54.36, 2030: 54.91,
+        2031: 55.46, 2032: 56.01, 2033: 56.57, 2034: 57.14, 2035: 57.71, 2036: 58.29, 2037: 58.87,
+        2038: 59.46, 2039: 60.05, 2040: 60.65, 2041: 61.26, 2042: 61.87, 2043: 62.49, 2044: 63.12,
+        2045: 63.75, 2046: 64.38, 2047: 65.03, 2048: 65.68, 2049: 66.34, 2050: 67}
+  oosfrac:
+    # Fraction of RPS/CES credits that can come from out of state, by state
+    AZ: 1
+    CA: 0.25
+    CO: 0.083
+    CT: 0.59
+    DE: 0.94
+    IL: 0.08
+    MA: 0.62
+    MD: 0.71
+    ME: 1
+    MN: 0.24
+    MO: 0.94
+    MT: 0.06
+    NC: 0.25
+    NH: 0.35
+    NJ: 0.76
+    NV: 0
+    NY: 0
+    OH: 0.573
+    OR: 1
+    PA: 0.47
+    RI: 0.77
+    VA: 0.25
+    VT: 0.8
+    WA: 0.43
+    WI: 0.41
+    voluntary: 1
+    NS: 1
+  recstyle:
+    # Sales that each state requirement applies to, by state and RPS/CES category:
+    # end_use (end-use sales), busbar (bus-bar sales), or generation. `default` applies to every
+    # state, as one style for all categories or a {category: style} map; a listed state's
+    # categories replace it.
+    default: end_use
+    RI: {RPS_All: busbar, CES: busbar}
+    VT: {RPS_All: busbar, CES: busbar}
+  unbundled_limit_rps:
+    # Largest fraction of the state RPS that can be met with unbundled credits, by state, as a
+    # {year: fraction} map. States not listed have no limit. A listed state's limit is 0 (no
+    # unbundled credits) in years before the first listed year, and must be nonzero in at least
+    # one year, since the model reads a limit of 0 in every year as no limit.
+    # To set a limit of 0 in all years, a temporary workaround is to set a pre-`firstyear_RPS`
+    # entry to a nonzero value, e.g., `MI: {2010: 0.01, 2024: 0}`.
+    fill_missing_values: step_fill
+    CA: {2010: 0.1}
+    MI: {2024: 0.05, 2036: 0}
+  unbundled_limit_ces:
+    # Largest fraction of the state CES that can be met with unbundled credits, by state, as a
+    # {year: fraction} map. States not listed have no limit. A listed state's limit is 0 (no
+    # unbundled credits) in years before the first listed year, and must be nonzero in at least
+    # one year, since the model reads a limit of 0 in every year as no limit.
+    fill_missing_values: step_fill
+    MI: {2024: 0.019823789, 2025: 0.025, 2026: 0.029304029, 2027: 0.032939189, 2028: 0.036050157,
+        2029: 0.03874269, 2030: 0.04109589, 2031: 0.040206186, 2032: 0.039416058,
+        2033: 0.038709677, 2034: 0.038074398, 2035: 0.0375, 2036: 0}
+    NC: {2030: 0.027546129, 2031: 0.027186949, 2032: 0.026755624, 2033: 0.026209928,
+        2034: 0.025807452, 2035: 0.025481785, 2036: 0.025185056, 2037: 0.024886873,
+        2038: 0.024639378, 2039: 0.024386983, 2040: 0.024091747, 2041: 0.023761574,
+        2042: 0.023424364, 2043: 0.023087827, 2044: 0.022778954, 2045: 0.022493608,
+        2046: 0.022197044, 2047: 0.021891913, 2048: 0.021589114, 2049: 0.021286053,
+        2050: 0.013921962}
+    WA: {2010: 1, 2030: 0.2, 2031: 0.186666667, 2032: 0.173333333, 2033: 0.16, 2034: 0.146666667,
+        2035: 0.133333333, 2036: 0.12, 2037: 0.106666667, 2038: 0.093333333, 2039: 0.08,
+        2040: 0.066666667, 2041: 0.053333333, 2042: 0.04, 2043: 0.026666667, 2044: 0.013333333,
+        2045: 0}
+  ng_crf_penalty_st:
+    # Capital cost multiplier for new non-CCS gas in states that phase out gas, so new gas
+    # recovers its cost before the phaseout: 1 before `start`, `CRF(years left) / CRF(sys_eval_years)`
+    # at the run's real discount rate from `start` until `phaseout`, and `penalty_after_phaseout` from
+    # `phaseout` on
+    penalty_after_phaseout: 100
+    # Year the phaseout became law (`start`) and year by which all gas must be retired
+    # (`phaseout`), by state: {state: {start: year, phaseout: year}}
+    states:
+      DE: {start: 2024, phaseout: 2045}
+      IL: {start: 2021, phaseout: 2045}
+      NY: {start: 2019, phaseout: 2040}
+      VA: {start: 2020, phaseout: 2045}
+  rectable:
+    # Where each state's RPS/CES can get credits: {buyer: {unbundled: [sellers], bundled: [sellers]}}.
+    # Bundled sellers can provide only credits bundled with their energy. Sellers are states,
+    # non_us regions, groups, or level/region from the run's zone hierarchy (e.g. transreg/PJM),
+    # which includes every state with at least one zone in that region. IL, IN, MI, and NC are
+    # listed with transreg/PJM because some zone sets put none of their zones in PJM.
+    # Quote 'ON' (Ontario), which YAML otherwise reads as on (i.e., true).
+    non_us: [MEX, BC, MB, 'ON', SK, QC, NB, NS, NL, NFI, PEI]
+    groups:
+      eastern_canada: [QC, NB, NS, NL, NFI, PEI]
+    trade:
+      AZ: {unbundled: [AZ], bundled: [CA, CO, NM]}
+      CA: {unbundled: [CA, ID, MT, NM, WA], bundled: [AZ, MEX, NV, OR, UT, WY]}
+      CO: {unbundled: [CO, WY]}
+      CT: {unbundled: [transreg/ISONE], bundled: [NY, eastern_canada]}
+      DE: {unbundled: [DE, MD, NJ, OH, PA, VA, WV], bundled: [IL, IN, KY, MI, NC, NY, TN]}
+      IL: {unbundled: [IA, IL, IN, MO, WI], bundled: [DE, KY, MD, MI, NJ, OH, PA, VA, WV]}
+      IN: {unbundled: [DE, IA, IL, IN, KY, MD, MN, MO, NJ, OH, PA, VA, WV]}
+      KS: {unbundled: [KS, MO, NE, NM, OK, TX], bundled: [AR, CO]}
+      MA: {unbundled: [transreg/ISONE], bundled: [NY, eastern_canada]}
+      MD: {unbundled: [transreg/PJM, IL, IN, MI, NC, IA, MN, NY, TN, WI]}
+      ME: {unbundled: [transreg/ISONE], bundled: [NY, eastern_canada]}
+      MI: {unbundled: [transreg/PJM, IL, IN, MI, NC, AR, IA, LA, MN, MO, MS, MT, ND, SD, TN, WI]}
+      MN: {unbundled: [IA, MI, MN, ND, SD, WI, MB, 'ON', SK]}
+      MO: {unbundled: [IA, KS, MO]}
+      MT: {unbundled: [MT], bundled: [ND, OR, WA, BC]}
+      NC: {unbundled: [NC], bundled: [AL, FL, GA, LA, MS, OH, PA, SC, TN, VA, WV]}
+      ND: {unbundled: [IA, ND, SD, MB, 'ON', SK]}
+      NH: {unbundled: [transreg/ISONE], bundled: [NY, eastern_canada]}
+      NJ: {unbundled: [DE, IL, IN, KY, MD, MI, NJ, OH, PA, VA, WV], bundled: [NY]}
+      NM: {unbundled: [NM]}
+      NV: {unbundled: [NV]}
+      NY: {unbundled: [NY]}
+      OH: {unbundled: [OH], bundled: [IN, KY, MI, PA, WV]}
+      OK: {unbundled: [OK]}
+      OR: {unbundled: [OR], bundled: [CA, ID, MT, UT, WA, WY, BC]}
+      PA: {unbundled: [transreg/PJM, IL, IN, MI, NC]}
+      RI: {unbundled: [transreg/ISONE], bundled: [NY, eastern_canada]}
+      SD: {unbundled: [IA, ND, NE, SD, MB, 'ON', SK]}
+      TX: {unbundled: [TX]}
+      UT: {unbundled: [UT]}
+      VA: {unbundled: [DE, MD, NJ, OH, PA, VA, WV], bundled: [KY]}
+      VT: {unbundled: [transreg/ISONE]}
+      WA: {unbundled: [ID, OR, WA], bundled: [BC]}
+      WI: {unbundled: [WI], bundled: [IA, MI, MN, ND, SD, MB, SK]}
+      NB: {unbundled: [NFI, NL, QC]}
+      NS: {unbundled: [NB, NL, NS, QC]}
+      voluntary: {unbundled: [country/USA, MEX, BC, MB, 'ON', SK, eastern_canada]}
+  # Techs whose generation can't count toward a state's policy:
+  # {state: {tech_groups: [groups from inputs/tech-subset-table.csv], techs: [names from
+  # inputs/sets/i.csv]}}; either key can be left out
+  techs_banned_rps:
+    # Can't count toward any of the state's RPS categories (RPS_All, RPS_Wind, RPS_Solar)
+    CA: {techs: [distpv]}
+    IL: {tech_groups: [GEO_EGS, GEO_HYDRO, PSH], techs: [hydED_pumped-hydro,
+        hydED_pumped-hydro-flex, hydD, hydND, hydSD, hydSND, hydNPD, hydNPND]}
+    MD: {tech_groups: [PSH], techs: [hydSD, hydSND]}
+    MI: {tech_groups: [PSH], techs: [hydED_pumped-hydro, hydED_pumped-hydro-flex, hydSD, hydSND]}
+    MN: {tech_groups: [GEO_EGS, GEO_HYDRO]}
+    MO: {tech_groups: [GEO_EGS, GEO_HYDRO]}
+    NY: {tech_groups: [GEO_EGS, GEO_HYDRO]}
+    VA: {tech_groups: [PSH], techs: [hydED_pumped-hydro, hydED_pumped-hydro-flex, hydSD, hydSND]}
+    VT: {techs: [hydD, hydND, hydSD, hydSND, hydNPD, hydNPND, biopower]}
+    WA: {techs: [can-imports]}
+  techs_banned_ces:
+    MA: {tech_groups: [HYDRO_D, HYDRO_ND]}
+    MI: {tech_groups: [COAL_CCS], techs: [Coal-IGCC_coal-CCS_mod, coal-new_coal-CCS_mod,
+        CoalOldScr_coal-CCS_mod, CoalOldUns_coal-CCS_mod, CofireNew_coal-CCS_mod,
+        CofireOld_coal-CCS_mod, Coal-IGCC_coal-CCS_max, coal-new_coal-CCS_max,
+        CoalOldScr_coal-CCS_max, CoalOldUns_coal-CCS_max, CofireNew_coal-CCS_max,
+        CofireOld_coal-CCS_max, hydSD, hydSND]}
+  techs_banned_imports_rps:
+    # Can count toward the state's overall RPS (RPS_All) only when generated in the state
+    DE: {techs: [distpv]}
+    IL: {techs: [distpv, hydD, hydND, hydSD, hydSND, hydNPD, hydNPND]}
+    MD: {tech_groups: [GEO_EGS, GEO_HYDRO], techs: [distpv, hydD, hydND, hydSD, hydSND, upv_1,
+        upv_2, upv_3, upv_4, upv_5]}
+    NJ: {tech_groups: [HYDRO_D, HYDRO_ND, OFSWIND], techs: [distpv]}
+    VA: {tech_groups: [BIO]}
+    WA: {tech_groups: [HYDRO_D, HYDRO_ND]}
+  hydrofrac_policy:
+    # Fraction of hydro generation whose credits count toward the state's RPS (RPS_All) and CES,
+    # by state; unlisted states are 0. Computed in ReEDS_Input_Processing/state_policies from the
+    # hydro generation that LBNL's Non-RE Accounting data counts toward each state's RPS (and, for
+    # CES, its RPS plus CES), divided by existing hydro generation (hydED, hydEND, hydUD, hydUND)
+    # in the state in 2023 from a ReEDS Reference run, capped at 1.
+    CA: {RPS_All: 0.097959, CES: 0.984461}
+    CO: {RPS_All: 0.234909, CES: 0.953289}
+    CT: {RPS_All: 1, CES: 1}
+    IL: {RPS_All: 1, CES: 1}
+    MA: {RPS_All: 1, CES: 1}
+    MD: {RPS_All: 0.49871, CES: 0.49871}
+    ME: {RPS_All: 0.127467, CES: 0.127467}
+    MI: {RPS_All: 0.748946, CES: 1}
+    MN: {RPS_All: 1, CES: 1}
+    MO: {RPS_All: 0.580249, CES: 0.580249}
+    MT: {RPS_All: 0.008558, CES: 0.008558}
+    NC: {RPS_All: 0.176255, CES: 0.176255}
+    NH: {RPS_All: 0.167435, CES: 0.167435}
+    NV: {RPS_All: 1, CES: 1}
+    NY: {RPS_All: 1, CES: 1}
+    OR: {RPS_All: 0.052975, CES: 0.052975}
+    PA: {RPS_All: 0.210023, CES: 0.210023}
+    RI: {RPS_All: 1, CES: 1}
+    VA: {RPS_All: 0.813418, CES: 0.813418}
+    VT: {RPS_All: 0.865721, CES: 0.865721}
+    WA: {RPS_All: 0.013332, CES: 0.013332}
+    WI: {RPS_All: 0.004606, CES: 0.004606}
+tech_bans:
+  enabled: true
+  # `nuclear_ban_mode` options are: 
+  #  - `none`: no nuclear ban (becomes `Sw_NukeStateBan=0` in GAMS)
+  #  - `full`: no new nuclear in banned zones (becomes `Sw_NukeStateBan=1` in GAMS)
+  #  - `cost_mult`: the capital cost of nuclear in banned zones is multiplied by 
+  #    `nuclear_ban_cost_mult` (becomes `Sw_NukeStateBan=2` in GAMS)
+  nuclear_ban_mode: full
+  nuclear_ban_cost_mult: 1.5
+  techs_banned:
+    # Techs that can't be built in each state (`st`) or county (`FIPS`), as `tech_groups` (from
+    # inputs/tech-subset-table.csv) and `techs` (from inputs/sets/i.csv); either key can be left out.
+    # Note: technology groups are case sensitive.
+    # A county ban applies to a zone only if all of the zone's counties ban the tech. A ban on
+    # the `NUCLEAR` tech group follows `nuclear_ban_mode` for every nuclear tech. Other techs,
+    # including `Nuclear` or `Nuclear-SMR` listed by name, always get a ban on new investment.
+    # source: https://www.ncsl.org/environment-and-natural-resources/states-restrictions-on-new-nuclear-power-facility-construction
+    st:
+      CA: {tech_groups: [NUCLEAR]}
+      MA: {tech_groups: [NUCLEAR]}
+      ME: {tech_groups: [NUCLEAR]}
+      MN: {tech_groups: [NUCLEAR]}
+      NY: {tech_groups: [CCS_MAX], techs: [Gas-CC-CCS_mod, Gas-CC_H_1x1-CCS_mod,
+          Gas-CC_H_2x1-CCS_mod, beccs_mod, biopower, coal-CCS_mod, geothermal, lfill-gas]}
+      OR: {tech_groups: [GAS_CT, COFIRE, NUCLEAR], techs: [Coal-IGCC, CoalOldScr, CoalOldUns,
+          Gas-CC, Gas-CC_H_1x1, Gas-CC_H_2x1, Gas-CC-CCS_max, Gas-CC-CCS_mod,
+          Gas-CC_H_1x1-CCS_max, Gas-CC_H_1x1-CCS_mod, Gas-CC_H_2x1-CCS_max, Gas-CC_H_2x1-CCS_mod,
+          ng-fuel-cell, coal-CCS_max, coal-CCS_mod, coal-new, o-g-s]}
+      RI: {tech_groups: [NUCLEAR]}
+      VT: {tech_groups: [GAS_CT, COFIRE, NUCLEAR], techs: [Coal-IGCC, CoalOldScr, CoalOldUns,
+          Gas-CC, Gas-CC_H_1x1, Gas-CC_H_2x1, Gas-CC-CCS_max, Gas-CC-CCS_mod,
+          Gas-CC_H_1x1-CCS_max, Gas-CC_H_1x1-CCS_mod, Gas-CC_H_2x1-CCS_max, Gas-CC_H_2x1-CCS_mod,
+          ng-fuel-cell, coal-CCS_max, coal-CCS_mod, coal-new]}
+    county:
+      # The following two counties represent Long Island, NY
+      36059: {tech_groups: [NUCLEAR]}
+      36103: {tech_groups: [NUCLEAR]}
+offshore_wind_mandates:
+  # Requires `rps_ces: enabled: true` (above) and `GSw_OfsWind` in `cases_{suffix}.csv`
+  enabled: true
+  offshore_req:
+    # Cumulative offshore wind capacity [MW] required by state, as a {year: MW} map; the
+    # requirement is 0 before the first listed year.
+    fill_missing_values: step_fill
+    CA: {2034: 1800, 2035: 3600, 2036: 4775, 2037: 7600}
+    CT: {2026: 304, 2031: 1504, 2035: 2000}
+    MA: {2026: 806, 2029: 1597, 2030: 2829, 2033: 3916, 2035: 5600}
+    MD: {2029: 300, 2030: 1710, 2032: 2676, 2036: 8500}
+    ME: {2031: 144, 2040: 3000}
+    NJ: {2032: 1222.6, 2033: 2732.6, 2034: 5449.8, 2035: 5936.8, 2038: 8336.8, 2039: 9650.1,
+        2040: 11000}
+    NY: {2024: 132, 2027: 1866, 2033: 3126, 2034: 4476, 2035: 9000}
+    RI: {2019: 30, 2026: 430, 2033: 630, 2035: 1430}
+    VA: {2020: 12, 2026: 2599, 2031: 3949.7, 2034: 5200}
+storage_mandates:
+  # Requires `rps_ces: enabled: true` (above) and `GSw_Storage=1` in `cases_{suffix}.csv`
+  # `enabled: true` becomes `Sw_BatteryMandate=1` in GAMS
+  enabled: true
+  storage_mandates:
+    # Cumulative battery storage mandate [MW] by state, as a {year: MW} map; there is no
+    # mandate before the first listed year. `override_file` names a file (columns *st,t,MW)
+    # whose states replace the listed ones.
+    fill_missing_values: step_fill
+    CA: {2019: 309.8, 2020: 1325, 2028: 2325}
+    IL: {2028: 259.5, 2029: 519, 2030: 1038, 2031: 3000}
+    MA: {2019: 50, 2026: 740, 2027: 1430, 2028: 2120, 2029: 2810, 2030: 3500}
+    MD: {2023: 7, 2024: 306.3, 2025: 605.6, 2026: 904.9, 2027: 1204.2, 2028: 1503.5, 2029: 1802.8,
+        2030: 2102.1, 2031: 2401.4, 2032: 2700.7, 2033: 3000}
+    MI: {2024: 2145, 2025: 2204.166667, 2026: 2263.333333, 2027: 2322.5, 2028: 2381.666667,
+        2029: 2440.833333, 2030: 2500}
+    NJ: {2019: 300, 2020: 600, 2021: 755.6, 2022: 911.1, 2023: 1066.7, 2024: 1222.2, 2025: 1377.8,
+        2026: 1533.3, 2027: 1688.9, 2028: 1844.4, 2029: 2000}
+    NV: {2022: 200, 2024: 400, 2026: 600, 2028: 800, 2030: 1000}
+    NY: {2019: 250, 2020: 500, 2021: 750, 2022: 1000, 2023: 1250, 2024: 1500, 2025: 1750,
+        2026: 2000, 2027: 2250, 2028: 2500, 2029: 2750, 2030: 3000}
+    OR: {2019: 2.5}
+    RI: {2022: 3, 2023: 20.4, 2024: 37.8, 2025: 55.2, 2026: 72.6, 2027: 90, 2028: 142.5, 2029: 195}
+    VA: {2020: 42.7, 2021: 248.3, 2025: 275, 2026: 1072, 2027: 1869, 2028: 2666, 2029: 3463,
+        2030: 4260, 2031: 5112, 2032: 5964, 2033: 6816, 2034: 7668, 2035: 8520, 2036: 9372,
+        2037: 10224, 2038: 11076, 2039: 11928, 2040: 12780, 2041: 13580, 2042: 14380, 2043: 15180,
+        2044: 15980, 2045: 16780}
+forced_retirements:
+  enabled: true
+  forced_retirements:
+    # Year by which each tech must be retired, by state: {state: {year: [techs]}}
+    IL:
+      2045: [CoalOldScr, CoalOldUns, coal-CCS_mod, coal-IGCC, coal-new, gas-CC, gas-CC_h_1x1,
+            gas-CC_h_2x1, gas-CT, gas-CT_aero, ng-fuel-cell, o-g-s]
+    NY:
+      2040: [CoalOldScr, CoalOldUns, coal-CCS_mod, coal-IGCC, coal-new, gas-CC, gas-CC_h_1x1,
+            gas-CC_h_2x1, gas-CT, gas-CT_aero, ng-fuel-cell, o-g-s]
+    VA:
+      2024: [CoalOldScr, CoalOldUns, coal-CCS_mod, coal-IGCC, coal-new]
+      2028: [biopower]
+      2045: [gas-CC, gas-CC_h_1x1, gas-CC_h_2x1, gas-CT, gas-CT_aero, ng-fuel-cell, o-g-s]
+nuclear_subsidies:
+  enabled: true
+  nuclear_subsidies:
+    # Year an existing nuclear subsidy ends, by state; existing nuclear cannot retire before then
+    CT: 2030
+    IL: 2028
+    NJ: 2026
+    NY: 2030
