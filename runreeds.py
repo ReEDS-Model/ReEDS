@@ -322,6 +322,14 @@ def setup_intertemporal(
         ## resume from the previous save, not the current iteration number
         restartfile = f"{batch_case}_{startiter - 1}"
 
+    ### 6_data_dump.gms uses compile-time years, so include it once per solve year,
+    ### in order since some parameters accumulate
+    Path(casedir, 'reeds', 'core', 'solve', '6_data_dump_allyears.gms').write_text(''.join(
+        f'$set cur_year {t}\n$set next_year {tnext}\n'
+        '$include reeds%ds%core%ds%solve%ds%6_data_dump.gms\n'
+        for t, tnext in zip(solveyears, solveyears[1:] + solveyears[-1:])
+    ))
+
     ## Validate the initial restart file before the first solved iteration in either
     ## a fresh or resumed intertemporal run.
     OPATH.writelines(writeerrorcheck(os.path.join("g00files", restartfile + ".g*")))

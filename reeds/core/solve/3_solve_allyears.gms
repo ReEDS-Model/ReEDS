@@ -199,7 +199,8 @@ cap_energy_firm_iter(i,v,r,ccseason,t,"%niter%")$storage(i) = sum{sdbin, CAP_SDB
 
 
 *** Dump data for each solve year, used in resource adequacy calculations and reporting
-$include inputs_case%ds%6_data_dump_allyears.gms
+* 6_data_dump_allyears.gms is written into the run folder by runreeds.py
+$include reeds%ds%core%ds%solve%ds%6_data_dump_allyears.gms
 
 *** Abort if the solver returns an error
 if (ReEDSmodel.modelStat > 1,
