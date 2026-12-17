@@ -960,7 +960,6 @@ def write_batch_script(
             'fuelcostprep',
             'writecapdat',
             'writesupplycurves',
-            'writedrshift',
             'plantcostprep',
             'hourly_load',
             'recf',
