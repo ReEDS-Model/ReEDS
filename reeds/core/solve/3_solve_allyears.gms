@@ -164,6 +164,20 @@ cc_scale(i,r,ccseason,t) = round(cc_scale(i,r,ccseason,t), 4) ;
 
 solve ReEDSmodel using lp minimizing z ;
 
+* record objective function values 
+z_rep_inv(t)$tmodel(t) = Z_inv.l(t) ;
+z_rep_op(s,t)$tmodel(t) = Z_op.l(s,t) ;
+$ifthene.linked_objective Sw_FINITO_Link==1
+z_rep_finito(t)$tfinito(t) = deflator('%FINITO_dollaryear%') / cost_scale_finito * Z_finito.l(t) ;
+$endif.linked_objective
+* Z.l is the total across all years, so build each year's value from its components
+z_rep(t)$tmodel(t) =
+    cost_scale * (
+        z_rep_inv(t)
+        + sum{s, z_rep_op(s,t) * scenario_probability(s) }
+        + z_rep_finito(t)
+    ) ;
+
 if(Sw_Loadpoint = 1,
 execute_unload 'gdxfiles%ds%%case%_load.gdx' ;
 ) ;
