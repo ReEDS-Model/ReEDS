@@ -3,6 +3,7 @@
 ### ===========================================================================
 
 import reeds
+import reeds.input_processing.state_policies
 import os
 import git
 import queue
@@ -874,6 +875,15 @@ def write_batch_script(
 
     pd.Series(caseSwitches).to_csv(
         os.path.join(inputs_case,'switches.csv'), header=False)
+
+    ## Record the state policies for this run (defaults plus GSw_StatePolicies overrides)
+    reeds.input_processing.state_policies.write_run_policies(
+        policy_dir=os.path.join(reeds_path, 'inputs', 'state_policies'),
+        GSw_StatePolicies=caseSwitches['GSw_StatePolicies'],
+        inputs_case=inputs_case,
+    )
+    ## Record the switches those policies imply, for comparison (the run uses caseSwitches)
+    reeds.input_processing.state_policies.write_switch_record(inputs_case, caseSwitches)
 
     solveyears = reeds.inputs.parse_yearset(caseSwitches['yearset'])
 
