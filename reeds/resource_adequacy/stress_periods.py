@@ -1,5 +1,7 @@
 #%%### General imports
 import os
+import shutil
+import traceback
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -904,6 +906,20 @@ def main(sw, t, iteration=0, logging=True):
         make_plots=0,
         logging=logging
     )
+
+    # Carry forward the state RPS/CES peak-day file. It's computed once per model
+    # year and doesn't change across iterations, but each iteration's folder needs
+    # its own copy.
+    shutil.copy2(
+        os.path.join(sw.casedir, 'inputs_case', f'stress{t}i0', 'ces_peakday_st.csv'),
+        os.path.join(sw.casedir, 'inputs_case', newstresspath, 'ces_peakday_st.csv'),
+    )
+
+    #%% Plot diagnostics for the new stress periods
+    try:
+        reeds.reedsplots.plot_stressors(case=sw.casedir, t=t, iteration=iteration, seed=int(sw.debug))
+    except Exception:
+        print(traceback.format_exc())
 
     #%% Write updated PRM values
     if (
