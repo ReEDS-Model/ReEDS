@@ -648,10 +648,8 @@ def warn_experimental(sw, force=0):
         ]),
         'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.',
         'timetype': '\n'.join([
-            ('  - Intertemporal mode does not run resource adequacy, so stress periods are not '
-             'updated; all model years share the same seeded stress periods.'),
-            ('  - State CO2 caps do not account for emissions from imported power, and the '
-             'objective value (z_rep) is not reported.'),
+            ('  - Intertemporal mode does not run resource adequacy.'),
+            ('  - State CO2 caps do not account for emissions from imported power.'),
         ]),
     }
     off_if = {
