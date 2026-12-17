@@ -1738,7 +1738,7 @@ systemcost_ba(s,"op_h2_transport",r,t)$[tmodel_new(t)$(Sw_H2 = 2)] =
               sum{rr$h2_routes_inv(r,rr), 
                 cost_h2_transport_fom(r,rr,t) * 
                 sum{tt$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))],
-                    H2_TRANSPORT_INV.l(r,rr,t) } }
+                    H2_TRANSPORT_INV.l(r,rr,tt) } }
 ;
 
 systemcost_ba(s,"op_h2_transport_intrareg",r,t)$[tmodel_new(t)$Sw_H2] = 
