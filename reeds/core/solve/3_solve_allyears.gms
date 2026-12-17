@@ -182,6 +182,9 @@ if(Sw_Loadpoint = 1,
 execute_unload 'gdxfiles%ds%%case%_load.gdx' ;
 ) ;
 
+*** Emission rates from this solve set import emissions in state CO2 caps in the next iteration
+$include reeds%ds%core%ds%solve%ds%4_post_solve_adjustments.gms
+
 *============================
 * --- Iteration Tracking ---
 *============================

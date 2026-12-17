@@ -649,7 +649,8 @@ def warn_experimental(sw, force=0):
         'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.',
         'timetype': '\n'.join([
             ('  - Intertemporal mode does not run resource adequacy.'),
-            ('  - State CO2 caps do not account for emissions from imported power.'),
+            ('  - State CO2 caps count imported power as zero emissions in the initial solve; '
+             'set GSw_Int_MaxIter >= 1 to update import emission rates between iterations.'),
         ]),
     }
     off_if = {

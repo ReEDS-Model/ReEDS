@@ -110,7 +110,7 @@ By default (`timetype=seq`), ReEDS solves each model year in order. With `timety
 - `GSw_Int_MaxIter` sets the number of extra iterations after the initial solve. The default of 0 solves the model once.
 - All model years share the same seeded stress periods. 
 - `timetype=int` does not support `GSw_PRM_CapCredit=1`, `GSw_DRShed=1`, or `GSw_TCPhaseout_forceyear=0`.
-- In intertemporal mode, state CO2 caps do not account for emissions from imported power.
+- State CO2 caps value imported power at the previous model year's emission rate from the previous iteration. The initial solve counts imports as zero emissions, so set `GSw_Int_MaxIter` to at least 1 when state CO2 caps matter.
 
 ## Electricity Demand Profiles
 
