@@ -93,12 +93,7 @@ Here is partial list of remotely hosted files used by ReEDS:
     - You can feed the period:szn mapping from a completed run into the inputs folder of your repo to force ReEDS to use the same representative or stress periods.
       More detail can be found in the <a href="postprocessing_tools.html#fix-representative-stress-periods-preprocessing-get-case-periods-py">postprocessing tools</a> guide.
 
-- `GSw_PRM_StressThreshold`: The default setting of 'transgrp_1_EUE_sum' means a threshold of "**1** ppm NEUE in each **transgrp**", with stress periods selected by the daily **sum** of **EUE** within each **transgrp**.
-  - The first argument can be selected from ['country', 'interconnect', 'nercr', 'transreg', 'transgrp', 'st', 'r'] and specifies the hierarchy level within which to compare RA performance against the threshold.
-  - The second argument can be any float and specifies the RA performance threshold in parts per million [ppm].
-  - The third argument can be 'NEUE' or 'EUE', specifying which metric to use when selecting stress periods. If set to 'NEUE' the model will add stress periods with the largest **fraction** of dropped load; if set to 'EUE' the model will add stress periods with the largest **absolute MWh** of dropped load.
-  - The fourth argument can be 'sum' or 'max', specifying whether to add stress periods in order of their daily per-hour max dropped load or by their daily sum of dropped load when selecting stress periods.
-  - If desired you can provide /-delimited entries like 'transgrp_10_EUE_sum/country_1_EUE_sum', meaning that each transgrp must have ≤10 ppm NEUE and the country overall must have ≤1 ppm NEUE.
+- Stress periods are added based on the thresholds described in [Resource adequacy](#resource-adequacy).
 
 
 ### Conventions
@@ -151,9 +146,13 @@ For EER’s load profiles, “weather” includes everything considered by NLR's
 
 Demand response is turned off by default. To enable it the following switches are needed:
 
-- `GSw_DRShed`: turns on/off the demand response resource
+- `GSw_DRShed`: turns on/off the demand response shed resource
 - `GSw_MaxDailyCF` : turns on/off daily maximum capacity factor constraint
-- `dr_shedscen`: scenario to define which scalars will be used for the supply curve cost and capacity
+- `dr_shedscen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profile
+- `GSw_DRShape`: turns on/off the demand response shape resource
+- `dr_shapescen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles
+- `GSw_DRShift`: turns on/off the demand response shift resource
+- `dr_shiftscen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles
 
 ## Hydrogen inputs
 
@@ -307,7 +306,7 @@ If the final regulations include a 4-hr year safe harbor (consistent with other 
   - Qualifying clean technologies include: wind, solar PV, nuclear, gas with CCS, geothermal, hydropower
   - These are defined by the set i_h2_ptc_gen(i) and carried through the model as valcap_h2ptc and valgen_h2ptc
 - Electrolyzers must purchase and retire EACs for all MWh used in order to receive the 45V credit
-  - This is accomplished via the new variable CREDIT_H2PTC(i,v,r,allh,t)
+  - This is accomplished via the new variable CREDIT_H2PTC(s,i,v,r,allh,t)
 - Pre-2030 those EACs can be generated at any time within the year the H2 is generated; 2030 and later the EACs must be matched hourly
 - Simplifying assumption used for vintage: generators must have a commercial online date in 2024 or later in order to qualify as an EAC producer
   - Applied by restricting valcap_h2ptc to have firstyear_v(i,v)>=h2_ptc_firstyear
@@ -343,6 +342,39 @@ This assumption is enforced by the constraints `eq_h2_ptc_region_balance` and `e
 - Fun fact: There is an Investment Tax Credit (ITC) component to 45V.
 However, all analyses (both ours and from other research groups) indicate that hydrogen producing facilities will choose to take the H2 PTC so in ReEDS we exclusively model the PTC.
 
+
+## Retirement years of existing plants
+
+The unit database (`inputs/capacity_exogenous/ReEDS_generator_database_final_EIA-NEMS.csv`) holds announced retirement years.
+Plants without one have `RetireYear` = `9999`.
+At the start of each run, `process_unitdata.py` gives those plants a retirement year.
+
+A plant's lifetime ends at its `LifeStartYear` (from the unit database) plus its lifetime in `inputs/plant_characteristics/maxage.csv`.
+
+If an operating plant without an announced retirement date has a lifetime that ends before or during the waiting period, then the lifetime is extended in equal steps until it falls outside the waiting period.
+
+The waiting period starts in `this_year` (from `inputs/scalars.csv`).
+
+Two switches control these years:
+
+| Switch | Default | Meaning |
+| --- | --- | --- |
+| `GSw_RetireLifetimeWait` | 8 | Length of the waiting period, in years (0 or more) |
+| `GSw_RetireLifetimeExtension` | 10 | Length of each lifetime extension, in years (1 or more) |
+
+With the defaults and `this_year` = 2026, plants can retire starting in 2034:
+
+| Lifetime ends | Extensions | Retirement year |
+| --- | --- | --- |
+| 2019 | 2 (to 2029, then to 2039) | 2039 |
+| 2024 | 1 | 2034 |
+| 2033 | 1 | 2043 |
+| 2034 | None | 2034 |
+
+Other settings also affect these years:
+
+- `nukeretscen`: Sets the year for operating nuclear plants without an announced retirement year, in place of their lifetime.
+- `GSw_RetireYears_Coal` and `GSw_RetireYears_Thermal`: Shift both announced and lifetime-based years.
 
 ## Supply curves
 
@@ -400,20 +432,39 @@ In addition, the `GSw_ReducedResource` switch allows for a uniform reduction of 
 1. `GSw_TransSquigglinessMin`: Minimum squiggliness (straight-line length multiplier) to apply for interzonal transmission; the default value of 1.3 is from the [MISO Transmission Cost Estimation Guide](https://www.misoenergy.org/planning/transmission-planning/mtep).
 The cost and length of representative interzonal transmission routes that are straighter than `GSw_TransSquigglinessMin` are scaled up to match `GSw_TransSquigglinessMin`
 (i.e., if a representative route is 11 miles long and the straight-line distance between its endpoints is 10 miles, giving a squiggliness factor of 1.1, its cost and length are scaled up by 1.3 / 1.1 = 1.18).
-1. `GSw_TransHurdle`: Intra-US hurdle rate for interzonal flows, measured in $2004/MWh
-1. `GSw_TransHurdleLevel`: Indicate the level of hierarchy.csv between which to apply the hurdle rate specified by `GSw_TransHurdle`. i.e. if set to ‘st’, intra-state flows will have no hurdle rates but inter-state flows will have hurdle rates specified by `GSw_TransHurdle`.
+1. `GSw_TransHurdleRate`: Turn on (1) or off (0) hurdle rates for intra-US interzonal flows. The rates [$/MWh] are taken by year from the column of `inputs/transmission/cost_hurdle_intra.csv` that matches the selected hierarchy level.
+1. `GSw_TransHurdleLevel1` and `GSw_TransHurdleLevel2`: Levels of hierarchy.csv between which to apply hurdle rates when `GSw_TransHurdleRate=1`. For example, if `GSw_TransHurdleLevel1=st`, intra-state flows will have no level-1 hurdle rate but inter-state flows will. The hurdle rate on each interface is the larger of the level-1 and level-2 rates (with a floor of `hurdle_rate_floor` from `inputs/scalars.csv`). Hurdle rates between the US and Canada/Mexico are set separately in `inputs/transmission/cost_hurdle_country.csv`.
 1. `GSw_TransRestrict`: Spatial hierarchy level within which to allow transmission expansion. For example, if set to `st`, no inter-state expansion is allowed.
 1. `GSw_TransScen`: Which `inputs/transmission/hvdc_planned-{GSw_TransScen}.csv` file to use.
 This file provides a list of additional transmission lines that can be built.
 The full list of candidate lines is indicated by this file plus `hvdc_planned-baseline.csv` (currently planned additions) plus existing AC and DC interfaces (which can be expanded by default).
 1. `GSw_PRM_hierarchy_level`: Level of hierarchy.csv within which to calculate net load, used for capacity credit. Larger levels indicate more planning coordination between regions.
+1. `GSw_PRM_CapCreditHours`: Number of highest net-load hours per capacity-credit region and season used in seasonal capacity credit calculations. Thermal forced-outage derates are averaged over these hours using their actual weather-year timestamps, not representative-period timestamps.
 1. `GSw_PRMTRADE_level`: Level of hierarchy.csv within which to allow PRM trading. By default it’s set to ‘country’, indicating no limits. If set to ‘r’, no PRM trading is allowed.
 
 
 
 
 
-## ReEDS2PRAS and PRAS
+## Resource adequacy
+
+### Stress period thresholds
+
+- `GSw_PRM_StressThresholdMetrics` and `GSw_PRM_StressThreshold{metric}`: Resource adequacy thresholds used to decide whether to add new stress periods.
+  - `GSw_PRM_StressThresholdMetrics` (default `NEUE`) is a /-delimited list of the metrics that can be used. Supported metrics are `NEUE`, `LOLD`, `LOLE`, `LOLH`, `Depth`, and `Duration`.
+  - Each listed metric reads its threshold from the matching `GSw_PRM_StressThreshold{metric}` switch, formatted as `{level}_{value}`. The default `GSw_PRM_StressThresholdNEUE=transgrp_1` means a threshold of "**1** ppm NEUE in each **transgrp**".
+    - `{level}` can be selected from ['country', 'interconnect', 'nercr', 'transreg', 'transgrp', 'st', 'r'] and specifies the hierarchy level within which to compare RA performance against the threshold.
+    - `{value}` is a non-negative number in the units of the metric: NEUE [ppm]; LOLD [event-days/year]; LOLE [events/year]; LOLH [event-hours/year]; Depth [maximum hourly EUE as a fraction of peak load]; Duration [hours in the longest EUE event].
+    - If desired you can provide /-delimited entries like `GSw_PRM_StressThresholdNEUE=transgrp_10/country_1`, meaning that each transgrp must have ≤10 ppm NEUE and the country overall must have ≤1 ppm NEUE.
+  - For each region that exceeds the threshold for a given metric, `GSw_PRM_StressIncrement` new stress periods (2 by default) are added for that metric:
+    - NEUE: Periods with the highest sum of EUE [MWh]
+    - Depth: Periods with the highest peak hourly EUE [MW]
+    - Duration: Periods with the longest continuous EUE event [hours]
+    - LOLD or LOLE: Periods with the highest peak hourly loss-of-load probability [fraction]
+    - LOLH: Periods with the highest sum of loss-of-load hours [hours]
+  - Shoulder periods for storage recharge (`GSw_PRM_StressStorageCutoff`) are only added for the NEUE metric.
+
+### ReEDS2PRAS and PRAS switches
 
 Some of the behavior of ReEDS2PRAS and PRAS (used for the stress periods resource adequacy method) can be controlled via the following switches:
 
@@ -448,11 +499,13 @@ This approach should therefore be used with caution.
 
 ## State RPS/CES stress-period requirement
 
-By default, state RPS/CES compliance (`GSw_StateRPS`) is calculated over representative periods only. `GSw_StateRPS_Stress` adds a parallel requirement over stress periods, reusing the same compliance target:
+By default, state RPS/CES compliance (`GSw_StateRPS`) is calculated over representative periods only. `GSw_StateRPS_Stress` adds a parallel requirement over stress periods, reusing the same compliance target. Settings `1` and `2` require `GSw_StateRPS=1`, and `GSw_PRM_CapCredit=0` since stress periods are modeled only with the stress-period PRM formulation:
 
 - `0` (default): off.
 - `1`: weight all modeled stress hours equally.
-- `2`: weight only each state's own peak-load stress period(s) — the seeded peak-load period(s) that the state's regions belong to (a state spanning multiple `GSw_PRM_StressSeedLoadLevel` groups gets the union of all of them). Requires `GSw_PRM_CapCredit=0` and `GSw_PRM_StressSeedLoadLevel` to be enabled.
+- `2`: weight only each state's own peak-load stress period(s) — the seeded peak-load period(s) that the state's regions belong to (a state spanning multiple `GSw_PRM_StressSeedLoadLevel` groups gets the union of all of them). Also requires `GSw_PRM_StressSeedLoadLevel` to be enabled and is not supported with user-defined stress periods (`GSw_PRM_StressModel=user...`).
+
+The voluntary REC market and the wind and solar carve-outs (`GSw_StateRPS_Carveouts`) are enforced over representative periods only; they have no stress-period requirement under either setting.
 
 
 ## Monte Carlo Sampling (MCS)

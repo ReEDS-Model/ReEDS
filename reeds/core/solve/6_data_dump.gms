@@ -51,6 +51,8 @@ cost_cap_fin_mult_filt(i,r,t)      "--unitless-- capital cost financial multipli
 cost_vom_filt(i,v,r)               "--$/MWh-- VO&M costs filtered for the previous solve year and existing capacity"
 ctt_i_ii_filt(i,ii)                "--set-- set linking watercooling techs i to numeraire techs ii filtered for existing watercooling techs"
 ctt_i_ii_psh(i,ii)                 "--set-- set linking PSH techs with water i to numeraire techs ii filtered for valid capacity techs"
+dr_shape_load_mod(s,i,v,r,allh,t)    "--MW-- power consumed or reduced for DR shape"
+dr_shift_load_mod(s,i,v,r,allh,t)    "--MW-- power consumed or reduced for DR shift"
 emit_rate_filt(e,i,v,r)            "--metric tons/MWh-- emission rate for the previous solve year"
 gen_h_stress_filt(s,i,r,allh,t)      "--MW-- generation by stress timeslice with charge and production load as negative generation"
 heat_rate_filt(i,v,r)              "--MMBtu/MWh-- heat rate"
@@ -132,8 +134,6 @@ ret(i,v,r)$valcap_ivr(i,v,r) = sum{t, ret_ivrt(i,v,r,t) } ;
 
 cap_exog_filt(i,v,r)$([not canada(i)]$valcap_ivr(i,v,r)) = sum{t$tnext(t), m_capacity_exog(i,v,r,t) } ;
 
-gen_h_stress_filt(s,i,r,allh,t)$[tcur(t)$valgen_irt(i,r,t)$h_stress_t(allh,t)] =
-  sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,allh,t)}
 ;
 
 *============================
@@ -219,6 +219,21 @@ $endif.linked_load
 * Extra consumption data
 *============================
 
+* DR Shape load modification based on net dr shift charging
+dr_shape_load_mod(s,i,v,r,h,t)$[tcur(t)$dr_shape(i)$hours(h)] =
+    (dr_shape_load(i,r,h,t) - dr_shape_gen(i,r,h,t)) * CAP.l(i,v,r,t);
+
+* DR Shift load modification based on net dr shift charging
+dr_shift_load_mod(s,i,v,r,h,t)$[tcur(t)$dr_shift(i)$hours(h)] =
+                 STORAGE_IN.l(s,i,v,r,h,t)-GEN.l(s,i,v,r,h,t) ;
+
+* DR Shed load modification 
+gen_h_stress_filt(s,i,r,h,t)$[tcur(t)$valgen_irt(i,r,t)$h_stress_t(h,t)] =
+                sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,h,t)};
+
+gen_h_stress_filt(s,i,r,allh,t)$[tcur(t)$valgen_irt(i,r,t)$h_stress_t(allh,t)] =
+  sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,allh,t)};
+
 prod_filt(s,i,v,r,h)$[sum{t$tcur(t), valcap(i,v,r,t)}$consume(i)$hours(h)] =
                 sum{(p,t)$[i_p(i,p)$tcur(t)], PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t) } ;
 
@@ -250,6 +265,14 @@ execute_unload 'handoff%ds%reeds_data%ds%reeds_data_%cur_year%.gdx'
     ctt_i_ii_filt
     ctt_i_ii_psh
     degrade_annual
+    dr_shape
+    dr_shape_gen
+    dr_shape_load
+    dr_shape_load_mod
+    dr_shift_load_mod
+    dr_shift_charge_frac
+    dr_shift_discharge_frac
+    dr_shift_energy_hours
     emit_rate_filt
     fuel2tech
     gen_h_stress_filt

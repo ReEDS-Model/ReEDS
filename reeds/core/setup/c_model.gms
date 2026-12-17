@@ -25,7 +25,7 @@ positive variables
 * capacity and investment variables
   CAP_SDBIN(i,v,r,ccseason,sdbin,t)        "--MW-- generation power capacity by storage duration bin for relevant technologies"
   CAP_SDBIN_ENERGY(i,v,r,ccseason,sdbin,t) "--MWh-- generation energy capacity by storage duration bin for relevant technologies"
-  CAP(i,v,r,t)                             "--MW-- total generation capacity in MWac (MWdc for PV); PV capacity of hybrid PV+battery; max native, flexible EV load for EVMC"
+  CAP(i,v,r,t)                             "--MW-- total generation capacity in MWac (MWdc for PV); PV capacity of hybrid PV+battery"
   CAP_ENERGY(i,v,r,t)                      "--MWh-- battery capacity in terms of energy"
   CAP_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is deployed above the interconnection queue limits (running maximum over modeled years)"
   CAP_ABOVE_LIM_INC(tg,r,t)                "--MW-- increase in CAP_ABOVE_LIM relative to the previous modeled year; penalized once in the objective"
@@ -113,6 +113,7 @@ positive variables
   H2_STOR_LEVEL_SZN(s,h2_stor,r,actualszn,t)  "--metric tons-- total storage level of H2 in a period by storage type"
   CREDIT_H2PTC(s,i,v,r,allh,t)              "--MW-- generation by resources which qualify for the hydrogen production tax credit, in hour h"
 
+
 * water climate variables
   WATCAP(i,v,r,t)                        "--million gallons/year; Mgal/yr-- total water access capacity available in terms of withdraw/consumption per year"
   WAT(s,i,v,w,r,allh,t)                    "--Mgal-- quantity of water withdrawn or consumed in hour h"
@@ -191,6 +192,7 @@ eq_interconnection_queues_inc(tg,r,t)     "--MW-- capacity above the interconnec
  eq_capacity_limit_nd(s,i,v,r,allh,t)            "--MW-- generation limited to available capacity for non-dispatchable resources"
  eq_dhyd_dispatch(s,i,v,r,allszn,t)              "--MWh-- dispatchable hydro seasonal energy constraint (when not allowing seasonal enregy shifting)"
  eq_min_cf(s,i,r,t)                              "--MWh-- minimum capacity factor constraint for each generator fleet, applied to (i,r)"
+ eq_min_cf_chp(s,i,v,r,t)                        "--MWh-- minimum annual capacity factor constraint for each existing combined heat and power (CHP) class"
  eq_max_daily_cf(s,i,r,allszn,t)                 "--MWh-- maximum daily capacity factor constraint for any technology with maxdailycf(i,t) specified"
  eq_mingen_fixed(s,i,v,r,allh,t)                 "--MW-- Generation in each timeslice must be greater than mingen_fixed_ivr * available capacity"
  eq_mingen_lb(s,r,allh,allszn,t)                 "--MW-- lower bound on minimum generation level"
@@ -222,14 +224,14 @@ eq_interconnection_queues_inc(tg,r,t)     "--MW-- capacity above the interconnec
  eq_caa_rate_standard(s,st,t)               "--metric tons CO2-- maximum coal emissions per state under Clean Air Act Section 111 (rate-based emissions standard)"
  
 * RPS Policy equations
- eq_REC_Generation(s,RPSCat,i,st,htype,t)         "--RECs-- Generation of RECs by state"
- eq_REC_Requirement(s,RPSCat,st,htype,t)          "--RECs-- RECs generated plus trade must meet the state's requirement"
- eq_REC_ooslim(s,RPSCat,st,htype,t)               "--RECs-- RECs imported cannot exceed a fraction of total requirement for certain states",
- eq_REC_launder(s,RPSCat,st,htype,t)              "--RECs-- RECs laundering constraint"
- eq_REC_BundleLimit(s,RPSCat,st,ast,htype,t)      "--RECS-- trade in bundle recs must be less than interstate electricity transmission"
- eq_REC_unbundledLimit(s,RPScat,st,htype,t)       "--RECS-- unbundled RECS cannot exceed some percentage of total REC requirements"
- eq_RPS_OFSWind(st,t)                     "--MW-- MW of offshore wind capacity must be greater than or equal to RPS amount"
- eq_national_gen(s,t)                       "--MWh-- e.g. a national RPS or CES. require a certain amount of total generation to be from specified sources."
+ eq_REC_Generation(s,RPSCat,i,st,htype,t)    "--RECs-- Generation of RECs by state"
+ eq_REC_Requirement(s,RPSCat,st,htype,t)     "--RECs-- RECs generated plus trade must meet the state's requirement"
+ eq_REC_ooslim(s,RPSCat,st,htype,t)          "--RECs-- RECs imported cannot exceed a fraction of total requirement for certain states",
+ eq_REC_launder(s,RPSCat,st,htype,t)         "--RECs-- RECs laundering constraint"
+ eq_REC_BundleLimit(s,RPSCat,st,ast,htype,t) "--RECS-- trade in bundle recs must be less than interstate electricity transmission"
+ eq_REC_unbundledLimit(s,RPScat,st,htype,t)  "--RECS-- unbundled RECS cannot exceed some percentage of total REC requirements"
+ eq_RPS_OFSWind(st,t)                        "--MW-- MW of offshore wind capacity must be greater than or equal to RPS amount"
+ eq_national_gen(s,t)                        "--MWh-- e.g. a national RPS or CES. require a certain amount of total generation to be from specified sources."
 
 * fuel supply curve equations
  eq_gasused(s,cendiv,allh,t)                "--MMBtu-- gas used must be from the sum of gas bins"
@@ -316,6 +318,8 @@ eq_interconnection_queues_inc(tg,r,t)     "--MW-- capacity above the interconnec
  eq_storage_thermalres(s,i,v,r,allh,t)              "--MW-- thermal storage contribution to operating reserves is store_in only"
  eq_battery_minduration(i,v,r,t)                  "--MWh-- when power capacity is built, energy capacity should have a minimum capacity"
  eq_battery_maxduration(i,v,r,t)                  "--MWh-- energy capacity invested since interconnection_start cannot exceed the maximum duration in interconnection-queue-constrained years"
+ eq_dr_shift_gen_capacity(s,i,v,r,allh,t)           "--MW-- storage generation capacity (deferment) for DR shifting resources is limited to a fraction of total capacity"
+ eq_dr_shift_storage_in_capacity(s,i,v,r,allh,t)    "--MW-- storage load capacity (payback) for DR shifting resources is limited to a fraction of total capacity"
 
 * hybrid plant equations
  eq_plant_total_gen(s,i,v,r,allh,t)           "--MW-- generation post curtailment = generation from pv (post curtailment) + generation from battery - charging from PV"
@@ -365,11 +369,10 @@ eq_loadcon(s,r,h,t)$tmodel(t)..
 * while net_trade can be negative and cause infeasibilities
     + can_exports_h(r,h,t)$[Sw_Canada=1]
 
-*[plus] load from EV charging (baseline/unmanaged)
-    + evmc_baseline_load(r,h,t)$Sw_EVMC
+*[plus] shifted load from adopted DR shape resources
+    + sum{(i,v)$[dr_shape(i)$valcap(i,v,r,t)], dr_shape_load(i,r,h,t) * CAP(i,v,r,t)}
+    - sum{(i,v)$[dr_shape(i)$valcap(i,v,r,t)], dr_shape_gen(i,r,h,t) * CAP(i,v,r,t)}
 
-*[plus] shifted load from adopted EVMC shape resources
-    + sum{(i,v)$[evmc_shape(i)$valcap(i,v,r,t)], evmc_shape_load(i,r,h) * CAP(i,v,r,t)}
 
 *[plus] load shifted from other timeslices
     + sum{flex_type, FLEX(s,flex_type,r,h,t) }$Sw_EFS_flex
@@ -1200,8 +1203,8 @@ eq_capacity_limit(s,i,v,r,h,t)
     $(not spur_techs(i))
     $(not storage_standalone(i))$(not storage_hybrid(i)$(not csp(i)))$(not nondispatch(i))]..
     
-*total amount of dispatchable, non-hydro capacity
-    avail(i,r,h)$[dispatchtech(i)$(not hydro_d(i))]
+*total amount of dispatchable, non-hydro, non DR shape and shift capacity
+    avail(i,r,h)$[dispatchtech(i)$(not hydro_d(i))$(not dr_shape(i))$(not dr_shift(i))]
     * derate_geo_vintage(i,v)
     * (1 + sum{szn, h_szn(h,szn) * seas_cap_frac_delta(i,v,r,szn,t)})
     * CAP(i,v,r,t)
@@ -1224,8 +1227,6 @@ eq_capacity_limit(s,i,v,r,h,t)
 *subtract energy that would be embedded in a capacity-only upsizing
                 - degrade_new(i,tt,t) * INV_CAP_UP(i,v,r,rscbin,tt)$allow_cap_up(i,v,r,rscbin,tt) })
       )$[not dispatchtech(i)]
-*add EVMC shape generation
-    + (evmc_shape_gen(i,r,h) * CAP(i,v,r,t))
 
     =g=
 
@@ -1331,6 +1332,19 @@ eq_min_cf(s,i,r,t)$[minCF(i,t)$tmodel(t)$valgen_irt(i,r,t)$Sw_MinCF]..
     =g=
 
     sum{v$valgen(i,v,r,t), CAP(i,v,r,t) } * sum{h$h_rep(h), hours(h) } * minCF(i,t)
+;
+
+* ---------------------------------------------------------------------------
+
+*requirement for each existing CHP class to have a minimum annual capacity factor
+eq_min_cf_chp(s,i,v,r,t)$[chp_ivr(i,v,r)$valgen(i,v,r,t)$tmodel(t)
+                         $(Sw_MinCFCHP > 0)$(yeart(t)>=Sw_StartMarkets)]..
+
+    sum{h$h_rep(h), hours(h) * GEN(s,i,v,r,h,t) }
+
+    =g=
+
+    Sw_MinCFCHP * sum{h$h_rep(h), hours(h) } * CAP(i,v,r,t)
 ;
 
 * Maximum allowed daily capacity factor
@@ -2649,8 +2663,8 @@ eq_REC_Generation(s,RPSCat,i,st,htype,t)$[stfeas(st)$(not tfirst(t))$tmodel(t)
 *because GEN from pvb(i) includes grid charging, subtract out its grid charging
     + sum{(v,r,h)$[valgen(i,v,r,t)$r_st(r,st)$h_htype(h,htype)],
           RPSTechMult(RPSCat,i,st) * rps_hours(h,st,htype)
-          * (GEN(s,i,v,r,h,t) 
-          - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC] 
+          * (GEN(s,i,v,r,h,t)
+          - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)]
           - (STORAGE_IN_GRID(s,i,v,r,h,t) * storage_eff_pvb_g(i,t))$[storage_hybrid(i)$(not csp(i))$Sw_HybridPlant] )
          }
 
@@ -2821,7 +2835,7 @@ eq_REC_launder(s,RPSCat,st,htype,t)$[RecStates(RPSCat,st,t)$(not tfirst(t))$(yea
 
 *in-state REC generation
     + sum{(i,v,r,h)$[valgen(i,v,r,t)$RecTech(RPSCat,i,st,t)$r_st(r,st)$h_htype(h,htype)],
-          rps_hours(h,st,htype) * (GEN(s,i,v,r,h,t) - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC])
+          rps_hours(h,st,htype) * (GEN(s,i,v,r,h,t) - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)])
          }
 
 *minus ACP_PURCHASES with a 10x multiplier (the multiplier discourages the model from
@@ -2938,7 +2952,7 @@ eq_gasused(s,cendiv,h,t)$[tmodel(t)$(not tfinito_all(t))$((Sw_GasCurve=0) or (Sw
 * gas from each bin needs to less than its capacity
 eq_gasbinlimit(s,cendiv,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=0)]..
 
-    gaslimit(cendiv,gb,t)
+    gaslimit(s,cendiv,gb,t)
 
     =g=
 
@@ -2949,7 +2963,7 @@ eq_gasbinlimit(s,cendiv,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=0)]..
 
 eq_gasbinlimit_nat(s,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=3)]..
 
-   gaslimit_nat(gb,t)
+   gaslimit_nat(s,gb,t)
 
    =g=
 
@@ -2988,7 +3002,7 @@ eq_gasaccounting_national(s,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=1)].
 
 eq_gasbinlimit_regional(s,fuelbin,cendiv,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=1)]..
 
-    Gasbinwidth_regional(fuelbin,cendiv,t)
+    gasbinwidth_regional(s,fuelbin,cendiv,t)
 
     =g=
 
@@ -2999,7 +3013,7 @@ eq_gasbinlimit_regional(s,fuelbin,cendiv,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_
 
 eq_gasbinlimit_national(s,fuelbin,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=1)]..
 
-    Gasbinwidth_national(fuelbin,t)
+    gasbinwidth_national(s,fuelbin,t)
 
     =g=
 
@@ -3052,10 +3066,10 @@ eq_biousedlimit(s,bioclass,usda_region,t)$[tmodel(t)$(not tfinito_all(t))]..
 
 *storage use cannot exceed capacity
 *this constraint does not apply to CSP+TES or hydro pump upgrades
-eq_storage_capacity(s,i,v,r,h,t)$[valgen(i,v,r,t)
-    $(storage_standalone(i)$(not evmc_storage(i))
-        or evmc_storage(i)
-            $[evmc_storage_charge_frac(i,r,h,t)$evmc_storage_discharge_frac(i,r,h,t)]
+eq_storage_capacity(s,i,v,r,h,t)
+    $[valgen(i,v,r,t)
+    $(storage_standalone(i)$(not dr_shift(i))
+        or dr_shift(i)$[dr_shift_charge_frac(i,r,h,t)$dr_shift_discharge_frac(i,r,h,t)]
         or storage_hybrid(i)$(not csp(i)))
     $tmodel(t)]..
 
@@ -3066,16 +3080,19 @@ eq_storage_capacity(s,i,v,r,h,t)$[valgen(i,v,r,t)
 
     =g=
 
-* [plus] Generation from storage, excluding hybrid+storage and adjusting evmc_storage for time-varying discharge (deferral) availability
-    GEN(s,i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i))) / (1$(not evmc_storage(i)) + evmc_storage_discharge_frac(i,r,h,t)$evmc_storage(i))
+* [plus] Generation from storage, excluding hybrid+storage 
+* scale by time-varying discharge fraction for "generation" from dr shift (CAP*discharge fraction = GEN)
+    GEN(s,i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i)))
+        / (1$(not dr_shift(i)) + dr_shift_discharge_frac(i,r,h,t)$dr_shift(i))
 
 * [plus] Generation from battery of hybrid+storage
     + GEN_STORAGE(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$Sw_HybridPlant]
 
 * [plus] Storage charging
-* excludes hybrid plant+storage and adjusting evmc_storage for time-varying charge (add back deferred EV load) availability
-    + STORAGE_IN(s,i,v,r,h,t)$[not storage_hybrid(i)$(not csp(i))] / (1$(not evmc_storage(i)) + evmc_storage_charge_frac(i,r,h,t)$evmc_storage(i)) 
-   
+* excludes hybrid plant+storage 
+* scale by time-varying charge fraction for "payback" from dr shift (CAP*charge fraction = STORAGE_IN)
+    + STORAGE_IN(s,i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i)))
+        / (1$(not dr_shift(i)) + dr_shift_charge_frac(i,r,h,t)$dr_shift(i))
 * hybrid+storage plant: plant generation
     + STORAGE_IN_PLANT(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$dayhours(h)$Sw_HybridPlant]
 * hybrid+storage plant: Grid generation
@@ -3084,6 +3101,43 @@ eq_storage_capacity(s,i,v,r,h,t)$[valgen(i,v,r,t)
 * [plus] Operating reserves
     + sum{ortype$[Sw_OpRes$opres_model(ortype)$opres_h(h)],
           reserve_frac(i,ortype) * OPRES(s,ortype,i,v,r,h,t) }
+;
+* ---------------------------------------------------------------------------
+* demand shifting specific storage constraints to handle 0 availalbility fractions of charge/discharge.
+* constrain generation from demand shifting storage to be less than or equal 
+* to capacity adjusted for availability fraction
+
+* DR shift resource can only generate when discharge fraction is non-zero
+eq_dr_shift_gen_capacity(s,i,v,r,h,t)
+    $[Sw_DRShift
+    $dr_shift(i)
+    $valgen(i,v,r,t)
+    $tmodel(t)]..
+
+* capacity of demand shifting storage technologies modified by availability fraction
+    CAP(i,v,r,t)* dr_shift_discharge_frac(i,r,h,t)
+
+    =g=
+
+* demand shifting deferment
+    GEN(s,i,v,r,h,t)
+;
+
+
+* DR shift resource can only charge when charge fraction is non-zero
+eq_dr_shift_storage_in_capacity(s,i,v,r,h,t)
+    $[Sw_DRShift
+    $dr_shift(i)
+    $valgen(i,v,r,t)
+    $tmodel(t)]..
+
+* capacity of demand shifting storage technologies modified by availability fraction
+    CAP(i,v,r,t)* dr_shift_charge_frac(i,r,h,t)
+
+    =g=
+
+* demand shifting payback/charging
+    STORAGE_IN(s,i,v,r,h,t)
 ;
 
 * ---------------------------------------------------------------------------
@@ -3202,8 +3256,8 @@ eq_storage_duration(s,i,v,r,h,t)$[valgen(i,v,r,t)$valcap(i,v,r,t)
 * [plus] storage duration times storage capacity for fixed-duration techs
     storage_duration_m(i,v,r) * CAP(i,v,r,t) * (1$CSP_Storage(i) + 1$psh(i) + bcr(i)$pvb(i))
 
-* [plus] EVMC storage has time-varying energy capacity
-    + evmc_storage_energy_hours(i,r,h,t) * CAP(i,v,r,t) * (bcr(i)$evmc_storage(i))
+* [plus] DR Shift has time-varying energy capacity
+    + dr_shift_energy_hours(i,r,h,t) * CAP(i,v,r,t) * (bcr(i)$dr_shift(i))
 
 * [plus] battery storage capacity
     + CAP_ENERGY(i,v,r,t)$battery(i)
@@ -3222,11 +3276,9 @@ eq_storage_in_cap(s,i,v,r,h,t)$[(storage_standalone(i) or hyd_add_pump(i))$valge
                               $tmodel(t)$(storinmaxfrac(i,v,r) < 1)]..
 
 *[plus] maximum storage input capacity as a fraction of output capacity and accounting for availability
-* for evmc_storage this adjust for time-varying availability of charging (add back deferred EV load)
     avail(i,r,h) * storinmaxfrac(i,v,r)
     * CAP(i,v,r,t)
     * (1 + sum{szn, h_szn(h,szn) * seas_cap_frac_delta(i,v,r,szn,t)})
-    * (1$(not evmc_storage(i)) + evmc_storage_charge_frac(i,r,h,t)$evmc_storage(i))
 
     =g=
 

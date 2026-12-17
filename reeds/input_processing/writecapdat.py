@@ -153,8 +153,6 @@ TECH = {
     ],
 }
 
-quartershorten = {'spring':'spri', 'summer':'summ', 'fall':'fall', 'winter':'wint'}
-
 hotcold_months = {
     'NOV':'cold', 'DEC':'cold', 'JAN':'cold', 'FEB':'cold',
     'JUN':'hot',  'JUL':'hot',  'AUG':'hot'
@@ -1036,15 +1034,14 @@ def main(inputs_case):
         index_col='month',
     ).squeeze(1)
 
-    quarterhours = timestamps.index.month.map(month2quarter).value_counts()
-    quarterhours.index = quarterhours.index.map(lambda x: quartershorten.get(x,x)).rename('szn')
+    quarterhours = timestamps.index.month.map(month2quarter).value_counts().rename_axis('szn')
 
     can_imports_quarter_frac = pd.read_csv(os.path.join(inputs_case,'can_imports_quarter_frac.csv'),
                                     header=0, names=['szn','frac'], index_col='szn'
                                     ).squeeze(1)
     can_imports_capacity = (
         ## Start with annual imports in MWh
-        pd.concat({szn: can_imports_year_mwh for szn in quartershorten.values()}, axis=0, names=['szn','r'])
+        pd.concat({szn: can_imports_year_mwh for szn in quarterhours.index}, axis=0, names=['szn','r'])
         ## Multiply by season frac to get MWh per season
         .multiply(can_imports_quarter_frac, axis=0, level='szn')
         ## Divide by hours per season to get average MW by season

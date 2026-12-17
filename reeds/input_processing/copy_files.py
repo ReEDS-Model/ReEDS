@@ -794,7 +794,7 @@ def write_disagg_data_files(runfiles, inputs_case):
             # Read the raw data file for the disagg variable (e.g., 
             # county population data for disagg_population.csv)
             filepath = filename_filepath_map[filename]
-            df = pd.read_csv(filepath)
+            df = pd.read_csv(filepath).rename(columns={'state_fraction':'value'})
     
         # Calculate state/region/BA-to-county fractions for the
         # disagg variable and write to inputs_case
