@@ -1,0 +1,13 @@
+# Disable every policy in defaults.yaml (state CO2 caps and RGGI have their own switches)
+rps_ces:
+  enabled: false
+tech_bans:
+  enabled: false
+storage_mandates:
+  enabled: false
+offshore_wind_mandates:
+  enabled: false
+forced_retirements:
+  enabled: false
+nuclear_subsidies:
+  enabled: false

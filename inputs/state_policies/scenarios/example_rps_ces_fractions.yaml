@@ -1,0 +1,11 @@
+# Example of replacing states' RPS and CES fractions (illustrative values, not a policy scenario)
+rps_ces:
+  rps_fraction:
+    # Interpolated linearly between listed years (the default for rps_fraction)
+    NY:
+      rps_all: {2030: 0.7, 2040: 0.9}
+  ces_fraction:
+    # Each value is held until the next listed year, instead of interpolated
+    fill_missing_values: step_fill
+    # A file name relative to inputs/state_policies also works, e.g. VA: trajectories/va_ces.csv
+    VA: {2030: 0.5, 2045: 1}
