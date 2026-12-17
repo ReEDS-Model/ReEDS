@@ -855,7 +855,7 @@ def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw, tech_
         crf_table.stack().rename('value')
         .rename_axis(['t', '*t']).reset_index()
     )
-    
+
     # Attach state labels by merging on the forced retirement year
     ng_crf_penalty_st = (
         ng_st_forced[['*t', 'st']].merge(crf_long, on='*t', how='left')
