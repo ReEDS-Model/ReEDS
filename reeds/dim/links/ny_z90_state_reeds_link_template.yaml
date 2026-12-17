@@ -1,4 +1,4 @@
-system: ../../../../DIM-Make/inputs/NY/ny_years_z90_v3
+system: ../../../../DIM-Make/inputs/NY/ny_years_z90_v4
 model_year: 2030
 credit_hours: rep_stress
 dispatch: lp
@@ -29,3 +29,5 @@ settings:
 scope:
   level: zone
   neighbour_stress_departure_usd_per_mwh: 10000
+dc_terminals: scheduled
+dc_schedule_energy: historical

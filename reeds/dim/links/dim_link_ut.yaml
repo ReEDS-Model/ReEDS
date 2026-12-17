@@ -6,7 +6,7 @@ config_template: ut_reeds_link_template.yaml
 run_folder_glob: runs/UT/{year}/county_steps_tx_on/*
 trade_script: input_processing/reeds_neighbour_trade.py
 trade_script_args:
-  system: ../../../../DIM-Make/inputs/UT/ut_years_v6
+  system: ../../../../DIM-Make/inputs/UT/ut_years_v8
   county-shapes: ../../../../DIM-Make/raw/UT/cb_2023_us_county_500k.zip
   county-zones: ../../../inputs/zones/z54/county2zone.csv
   stress-flows: reeds

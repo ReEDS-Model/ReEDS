@@ -6,7 +6,7 @@ config_template: ny_z90_state_reeds_link_template.yaml
 run_folder_glob: runs/NY/{year}/ranked_then_county_steps_tx_on/*
 trade_script: input_processing/reeds_neighbour_trade.py
 trade_script_args:
-  system: ../../../../DIM-Make/inputs/NY/ny_years_z90_v3
+  system: ../../../../DIM-Make/inputs/NY/ny_years_z90_v4
   county-shapes: ../../../../DIM-Make/raw/NY/cb_2023_us_county_500k.zip
   county-zones: ../../../inputs/zones/z90/county2zone.csv
   stress-flows: reeds
