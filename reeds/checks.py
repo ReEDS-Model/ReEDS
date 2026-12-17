@@ -197,22 +197,18 @@ def check_compatibility(sw):
         )
 
     if sw['timetype'] == 'int':
-        if int(sw['GSw_PRM_CapCredit']):
-            raise NotImplementedError(
-                "timetype=int does not yet support GSw_PRM_CapCredit=1 "
-                "(the capacity credit handoff is not implemented); set GSw_PRM_CapCredit=0"
-            )
-        if int(sw['GSw_DRShed']):
-            raise NotImplementedError(
-                "timetype=int does not yet support GSw_DRShed=1 "
-                "(DR shed profiles are year-specific but stress periods are shared); "
-                "set GSw_DRShed=0"
-            )
+        incompatible = ['GSw_PRM_CapCredit', 'GSw_DRShed']
+        for key in incompatible:
+            if int(sw[key]):
+                err = f'timetype=int is not compatible with {key}={sw[key]}; set {key} to 0'
+                raise NotImplementedError(err)
+        # The emissions-based trigger needs emissions from a previous solve
         if not int(sw['GSw_TCPhaseout_forceyear']):
             raise NotImplementedError(
-                "timetype=int does not yet support GSw_TCPhaseout_forceyear=0 "
-                "(the emissions-based trigger needs emissions from a previous solve); "
-                "set GSw_TCPhaseout_forceyear to a year"
+                'timetype=int is not compatible with GSw_TCPhaseout_forceyear=0; '
+                'set GSw_TCPhaseout_forceyear to a year'
+            )
+
     dr_switches = [s for s in ['GSw_DRShed', 'GSw_DRShape', 'GSw_DRShift'] if int(sw[s])]
     if dr_switches:
         if int(sw['GSw_PRM_CapCredit']) == 1:

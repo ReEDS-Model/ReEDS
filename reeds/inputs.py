@@ -16,6 +16,36 @@ sys.path.append(str(Path(__file__).parent.parent))
 import reeds
 from reeds.input_processing import mcs_sampler
 
+### Constants
+SOLVE_SWITCHES = [
+    'GSw_Canada',
+    'GSw_ClimateHydro',
+    'GSw_ClimateWater',
+    'GSw_gopt',
+    'GSw_gopt_mga',
+    'GSw_HourlyChunkLengthRep',
+    'GSw_HourlyChunkLengthStress',
+    'GSw_HourlyType',
+    'GSw_HourlyWrapLevel',
+    'GSw_MGA_CostDelta',
+    'GSw_MGA_Direction',
+    'GSw_MGA_RV_runs',
+    'GSw_PVB_Dur',
+    'GSw_SkipRAyear',
+    'GSw_StateCO2ImportLevel',
+    'GSw_StartMarkets',
+    'GSw_ValStr',
+    'GSw_FINITO_Link',
+    'FINITO_first_year',
+    'FINITO_dollaryear',
+    'solver',
+    'debug',
+    'startyear',
+    'diagnose',
+    'diagnose_year'
+]
+
+
 ### Functions
 def parse_regions(case:str|Path|None=None, **kwargs) -> list:
     """
@@ -326,35 +356,6 @@ def parse_cases(
     )
 
     return dfcases_out
-
-
-SOLVE_SWITCHES = [
-    'GSw_Canada',
-    'GSw_ClimateHydro',
-    'GSw_ClimateWater',
-    'GSw_gopt',
-    'GSw_gopt_mga',
-    'GSw_HourlyChunkLengthRep',
-    'GSw_HourlyChunkLengthStress',
-    'GSw_HourlyType',
-    'GSw_HourlyWrapLevel',
-    'GSw_MGA_CostDelta',
-    'GSw_MGA_Direction',
-    'GSw_MGA_RV_runs',
-    'GSw_PVB_Dur',
-    'GSw_SkipRAyear',
-    'GSw_StateCO2ImportLevel',
-    'GSw_StartMarkets',
-    'GSw_ValStr',
-    'GSw_FINITO_Link',
-    'FINITO_first_year',
-    'FINITO_dollaryear',
-    'solver',
-    'debug',
-    'startyear',
-    'diagnose',
-    'diagnose_year'
-]
 
 
 def solvestring_sequential(

@@ -309,7 +309,7 @@ def setup_sequential(
 
 
 def setup_intertemporal(
-        caseSwitches, startiter, ccworkers, hpc,
+        caseSwitches, startiter, hpc,
         solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
     ):
     ### first save file from e_solveprep is just the case name
@@ -372,7 +372,7 @@ def setup_intertemporal(
 
 
 def setup_window(
-        caseSwitches, startiter, ccworkers, reeds_path,
+        caseSwitches, startiter, reeds_path,
         batch_case, toLogGamsString, modeledyears, OPATH,
     ):
     niter = int(caseSwitches['GSw_Int_MaxIter'])+1
@@ -616,7 +616,6 @@ def setupEnvironment(
 
     reschoice = 0
     startiter = 0
-    ccworkers = 5
     #%% Set number of workers, with user input if necessary
     if len(caseList)==1:
         print("Only one case is to be run, therefore only one thread is needed")
@@ -631,8 +630,6 @@ def setupEnvironment(
             raise ValueError(f'Provided {WORKERS} but must be a positive integer')
 
     if 'int' in df_cases.loc['timetype'].tolist() or 'win' in df_cases.loc['timetype'].tolist():
-        ccworkers = int(input('Number of simultaneous CC/Curt runs [integer]: '))
-
         if reschoice==1:
             startiter = int(input('Iteration to start from (recall it starts at zero): '))
 
@@ -663,7 +660,6 @@ def setupEnvironment(
 
     envVar = {
         'WORKERS': WORKERS,
-        'ccworkers': ccworkers,
         'casenames': casenames,
         'BatchName': BatchName,
         'caseList': caseList,
@@ -693,7 +689,6 @@ def createmodelthreads(envVar):
                 options=ThreadInit['scen'],
                 caseSwitches=ThreadInit['caseSwitches'],
                 reeds_path=ThreadInit['reeds_path'],
-                ccworkers=ThreadInit['ccworkers'],
                 startiter=ThreadInit['startiter'],
                 BatchName=ThreadInit['BatchName'],
                 case=ThreadInit['casename'],
@@ -718,7 +713,6 @@ def createmodelthreads(envVar):
             'caseSwitches': envVar['caseSwitches'][i],
             'batch_case':envVar['BatchName']+'_'+envVar['casenames'][i],
             'reeds_path':envVar['reeds_path'],
-            'ccworkers':envVar['ccworkers'],
             'startiter':envVar['startiter'],
             'BatchName':envVar['BatchName'],
             'casename':envVar['casenames'][i],
@@ -745,7 +739,6 @@ def write_batch_script(
     cases_filename,
     hpc,
     startiter,
-    ccworkers,
     BatchName,
     case,
 ):
@@ -989,12 +982,12 @@ def write_batch_script(
             )
         elif caseSwitches['timetype'] == 'int':
             setup_intertemporal(
-                caseSwitches, startiter, ccworkers, hpc,
+                caseSwitches, startiter, hpc,
                 solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
             )
         elif caseSwitches['timetype'] == 'win':
             setup_window(
-                caseSwitches, startiter, ccworkers, reeds_path,
+                caseSwitches, startiter, reeds_path,
                 batch_case, toLogGamsString, modeledyears, OPATH,
             )
 
@@ -1107,17 +1100,25 @@ def write_batch_script(
             f"gams {Path('reeds','core','terminus','dump_alldata.gms')}"
             + ' o='+os.path.join('lstfiles','dump_alldata_{}_{}.lst'.format(BatchName,case))
         )
-        command_write = (
-            command
-            + ' r='+os.path.join('g00files','{}_{}_{}i0'.format(BatchName,case,solveyears[-1]))
-        )
-        with open(os.path.join(casedir,'dump_alldata' + ext), 'w+') as datadumper:
-            datadumper.writelines('cd ' + os.path.join(reeds_path,'runs','{}_{}'.format(BatchName,case)) + '\n')
-            for line in [
+        ## Intertemporal save files are named by iteration only, not by year
+        if caseSwitches['timetype'] == 'int':
+            maxiter = int(caseSwitches['GSw_Int_MaxIter'])
+            dumpfile = f'{batch_case}_{maxiter}'
+            dump_comments = [
+                f"By default, this script dumps data for the last iteration ({maxiter}).",
+                "To dump an earlier iteration, change the number at the end of the next line.",
+            ]
+        else:
+            dumpfile = f'{batch_case}_{solveyears[-1]}i0'
+            dump_comments = [
                 f"By default, this script dumps data for the first iteration of {solveyears[-1]}.",
                 "If more iterations were needed, increase the number at the end of the",
                 f"next line after 'i' (e.g. {solveyears[-1]}i0 -> {solveyears[-1]}i1)",
-            ]:
+            ]
+        command_write = command + ' r=' + os.path.join('g00files', dumpfile)
+        with open(os.path.join(casedir,'dump_alldata' + ext), 'w+') as datadumper:
+            datadumper.writelines('cd ' + os.path.join(reeds_path,'runs','{}_{}'.format(BatchName,case)) + '\n')
+            for line in dump_comments:
                 comment(line, datadumper)
             datadumper.writelines(command_write)
         if int(caseSwitches['dump_alldata']) or int(caseSwitches['debug']):
@@ -1338,7 +1339,6 @@ def generate_parallel_cases_batch_scripts(envVar):
             envVar['cases_filename'],
             envVar['hpc'],
             envVar['startiter'],
-            envVar['ccworkers'],
             envVar['BatchName'],
             casename,
         )
@@ -1352,7 +1352,7 @@ def generate_parallel_cases_batch_scripts(envVar):
 
 
 def launch_single_case_run(
-    options, caseSwitches, reeds_path, ccworkers, startiter,
+    options, caseSwitches, reeds_path, startiter,
     BatchName, case, cases_filename, hpc=False, debugnode=False
 ):
 
@@ -1372,7 +1372,6 @@ def launch_single_case_run(
         cases_filename,
         hpc,
         startiter,
-        ccworkers,
         BatchName,
         case,
     )
