@@ -210,7 +210,8 @@ def get_yearly_demand(sw, hmap_myr, hmap_allyrs, inputs_case, periodtype='rep'):
 
     load_out = load_in.copy()
     ### For full year, keep all periods in the modeled years
-    keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
+    # keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
+    keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears]
     if (sw.GSw_HourlyType == 'year') and (periodtype == 'rep'):
         load_out = load_out.loc[
             load_out.index.map(hmap_allyrs.set_index('actual_h').year)
@@ -285,7 +286,8 @@ def get_daily_gasprice_multipliers(
     )
 
     ### For full year, keep all periods in the modeled years
-    keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
+    # keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
+    keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears]
     if (sw.GSw_HourlyType == 'year') and (periodtype == 'rep'):
         dfout = dfin.loc[
             dfin.index.map(hmap_allyrs.set_index('actual_h').year)
@@ -582,7 +584,8 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
 
     # %%### Create the temporal sets used by ReEDS
     ### Calculate number of hours represented by each timeslice
-    numyears = len(sw['GSw_HourlyWeatherYears'].split('_'))
+    # numyears = len(sw['GSw_HourlyWeatherYears'].split('_'))
+    numyears = len(sw['GSw_HourlyWeatherYears'])
     hours = (
         hmap_myr.groupby('h').season.count().rename('numhours')
         / (numyears if not periodtype.startswith('stress') else 1))
@@ -1606,7 +1609,8 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             ## Capacity factor and load
             hourly_plots.plot_maps(sw, inputs_case, reeds_path, figpath)
             ## Representative days
-            for year in sw.GSw_HourlyWeatherYears.split('_'):
+            # for year in sw.GSw_HourlyWeatherYears.split('_'):
+            for year in sw.GSw_HourlyWeatherYears:
                 f, ax, _ = reeds.reedsplots.plot_repdays(
                     case=os.path.dirname(os.path.abspath(inputs_case)),
                     year=int(year),
