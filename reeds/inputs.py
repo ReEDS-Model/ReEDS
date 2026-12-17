@@ -1087,6 +1087,20 @@ def get_capped_pollutants(case:str|Path) -> pd.Series:
     return emit_capped
 
 
+def read_ng_input(param:str, sw:pd.Series) -> pd.DataFrame:
+    """
+    Read inputs/fuelprices/{param}_{ngscen}.csv, using the baseline values
+    through GSw_HarmonizeHistorical for HOG/LOG inputs
+    """
+    fuelpath = Path(reeds.io.reeds_path, 'inputs', 'fuelprices')
+    df = pd.read_csv(Path(fuelpath, f'{param}_{sw.ngscen}.csv'), index_col=0)
+    ngscen_ref = sw.ngscen.replace('HOG','baseline').replace('LOG','baseline')
+    if int(sw.GSw_HarmonizeHistorical) and (ngscen_ref != sw.ngscen):
+        dfref = pd.read_csv(Path(fuelpath, f'{param}_{ngscen_ref}.csv'), index_col=0)
+        df.update(dfref.loc[:int(sw.GSw_HarmonizeHistorical)])
+    return df
+
+
 def get_ngprice_cendiv(case:str|Path) -> pd.DataFrame:
     """Get census division natural gas prices [$/MMBtu]."""
     sw_scen = reeds.stochastic.get_switches(case)
@@ -1108,13 +1122,7 @@ def get_ngprice_cendiv(case:str|Path) -> pd.DataFrame:
 
     ngprice_cendivs = {}
     for scen, sw in sw_scen.items():
-        fpath = Path(
-            reeds.io.reeds_path,
-            'inputs',
-            'fuelprices',
-            f"ng_{sw['ngscen']}.csv"
-        )
-        df = pd.read_csv(fpath)
+        df = read_ng_input('ng', sw).reset_index()
         df = (
             df.melt(id_vars=['year'])
             .rename(columns={'variable': 'cendiv'})
@@ -1156,13 +1164,7 @@ def get_ngdemand_cendiv_parameter(
 
     df_dict = {}
     for scen, sw in sw_scen.items():
-        fpath = Path(
-            reeds.io.reeds_path,
-            'inputs',
-            'fuelprices',
-            f"{param}_{sw['ngscen']}.csv"
-        )
-        df = pd.read_csv(fpath, index_col=0)
+        df = read_ng_input(param, sw)
         df = df[df.columns[df.columns.isin(val_cendiv)]]
         if param in ['ng_demand', 'ng_tot_demand']:
             df = df.transpose()
