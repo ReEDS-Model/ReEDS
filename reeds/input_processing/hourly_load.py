@@ -543,8 +543,6 @@ def reaggregate_to_model_regions(
     GSw_LoadAllocationMethod: str,
     dr_data: bool = False,
     dr_agg_type: str = None,
-    dr_data: bool = False,
-    dr_agg_type: str = None,
 ) -> pd.DataFrame:
     """
     Allocate hourly state load to model regions according to the provided
