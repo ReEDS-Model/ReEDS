@@ -11,6 +11,7 @@ $include finito%ds%model%ds%finito_vars_eqs.gms
 $endif.finito_link
 
 $include reeds%ds%core%ds%setup%ds%c_model.gms
+$include reeds%ds%core%ds%setup%ds%c_mip.gms
 
 $ifthene.finito_link %GSw_FINITO_Link% == 1
 $include finito%ds%model%ds%finito_model.gms

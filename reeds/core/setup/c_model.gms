@@ -25,7 +25,7 @@ positive variables
 * capacity and investment variables
   CAP_SDBIN(i,v,r,ccseason,sdbin,t)        "--MW-- generation power capacity by storage duration bin for relevant technologies"
   CAP_SDBIN_ENERGY(i,v,r,ccseason,sdbin,t) "--MWh-- generation energy capacity by storage duration bin for relevant technologies"
-  CAP(i,v,r,t)                             "--MW-- total generation capacity in MWac (MWdc for PV); PV capacity of hybrid PV+battery; max native, flexible EV load for EVMC"
+  CAP(i,v,r,t)                             "--MW-- total generation capacity in MWac (MWdc for PV); PV capacity of hybrid PV+battery"
   CAP_ENERGY(i,v,r,t)                      "--MWh-- battery capacity in terms of energy"
   CAP_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is deployed above the interconnection queue limits"
   CAP_RSC(i,v,r,rscbin,t)                  "--MW-- total generation capacity in MWac (MWdc for PV) for wind-ons and upv"
@@ -76,8 +76,8 @@ positive variables
   BIOUSED(s,bioclass,r,t)                 "--MMBtu-- total biomass used by biomass class"
 
 * RECS variables
-  RECS(s,RPSCat,i,st,ast,t)               "--MWh-- renewable energy credits from state st to state ast",
-  ACP_PURCHASES(s,RPSCat,st,t)            "--MWh-- purchases of ACP credits to meet the RPS constraints",
+  RECS(s,RPSCat,i,st,ast,htype,t)         "--MWh-- renewable energy credits from state st to state ast",
+  ACP_PURCHASES(s,RPSCat,st,htype,t)      "--MWh-- purchases of ACP credits to meet the RPS constraints",
 
 * transmission variables
   CAPTRAN_ENERGY(r,rr,trtype,t)                  "--MW-- capacity of transmission for energy trading. Defined for both directions (r < rr and r > rr)"
@@ -111,6 +111,7 @@ positive variables
   H2_STOR_LEVEL(s,h2_stor,r,actualszn,allh,t) "--metric tons-- total storage level of H2 in a timeslice by storage type"
   H2_STOR_LEVEL_SZN(s,h2_stor,r,actualszn,t)  "--metric tons-- total storage level of H2 in a period by storage type"
   CREDIT_H2PTC(s,i,v,r,allh,t)              "--MW-- generation by resources which qualify for the hydrogen production tax credit, in hour h"
+
 
 * water climate variables
   WATCAP(i,v,r,t)                        "--million gallons/year; Mgal/yr-- total water access capacity available in terms of withdraw/consumption per year"
@@ -220,13 +221,13 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
  eq_caa_rate_standard(s,st,t)               "--metric tons CO2-- maximum coal emissions per state under Clean Air Act Section 111 (rate-based emissions standard)"
  
 * RPS Policy equations
- eq_REC_Generation(s,RPSCat,i,st,t)         "--RECs-- Generation of RECs by state"
- eq_REC_Requirement(s,RPSCat,st,t)          "--RECs-- RECs generated plus trade must meet the state's requirement"
- eq_REC_ooslim(s,RPSCat,st,t)               "--RECs-- RECs imported cannot exceed a fraction of total requirement for certain states",
- eq_REC_launder(s,RPSCat,st,t)              "--RECs-- RECs laundering constraint"
- eq_REC_BundleLimit(s,RPSCat,st,ast,t)      "--RECS-- trade in bundle recs must be less than interstate electricity transmission"
- eq_REC_unbundledLimit(s,RPScat,st,t)       "--RECS-- unbundled RECS cannot exceed some percentage of total REC requirements"
- eq_RPS_OFSWind(st,t)                     "--MW-- MW of offshore wind capacity must be greater than or equal to RPS amount"
+ eq_REC_Generation(s,RPSCat,i,st,htype,t)    "--RECs-- Generation of RECs by state"
+ eq_REC_Requirement(s,RPSCat,st,htype,t)     "--RECs-- RECs generated plus trade must meet the state's requirement"
+ eq_REC_ooslim(s,RPSCat,st,htype,t)          "--RECs-- RECs imported cannot exceed a fraction of total requirement for certain states",
+ eq_REC_launder(s,RPSCat,st,htype,t)         "--RECs-- RECs laundering constraint"
+ eq_REC_BundleLimit(s,RPSCat,st,ast,htype,t) "--RECS-- trade in bundle recs must be less than interstate electricity transmission"
+ eq_REC_unbundledLimit(s,RPScat,st,htype,t)  "--RECS-- unbundled RECS cannot exceed some percentage of total REC requirements"
+ eq_RPS_OFSWind(st,t)                      "--MW-- MW of offshore wind capacity must be greater than or equal to RPS amount"
  eq_national_gen(s,t)                       "--MWh-- e.g. a national RPS or CES. require a certain amount of total generation to be from specified sources."
 
 * fuel supply curve equations
@@ -313,6 +314,8 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
  eq_storage_opres(s,i,v,r,allh,t)                   "--MWh-- there must be sufficient energy in the storage to be able to provide operating reserves"
  eq_storage_thermalres(s,i,v,r,allh,t)              "--MW-- thermal storage contribution to operating reserves is store_in only"
  eq_battery_minduration(i,v,r,t)                  "--MWh-- when power capacity is built, energy capacity should have a minimum capacity"
+ eq_dr_shift_gen_capacity(s,i,v,r,allh,t)           "--MW-- storage generation capacity (deferment) for DR shifting resources is limited to a fraction of total capacity"
+ eq_dr_shift_storage_in_capacity(s,i,v,r,allh,t)    "--MW-- storage load capacity (payback) for DR shifting resources is limited to a fraction of total capacity"
 
 * hybrid plant equations
  eq_plant_total_gen(s,i,v,r,allh,t)           "--MW-- generation post curtailment = generation from pv (post curtailment) + generation from battery - charging from PV"
@@ -362,11 +365,10 @@ eq_loadcon(s,r,h,t)$tmodel(t)..
 * while net_trade can be negative and cause infeasibilities
     + can_exports_h(r,h,t)$[Sw_Canada=1]
 
-*[plus] load from EV charging (baseline/unmanaged)
-    + evmc_baseline_load(r,h,t)$Sw_EVMC
+*[plus] shifted load from adopted DR shape resources
+    + sum{(i,v)$[dr_shape(i)$valcap(i,v,r,t)], dr_shape_load(i,r,h,t) * CAP(i,v,r,t)}
+    - sum{(i,v)$[dr_shape(i)$valcap(i,v,r,t)], dr_shape_gen(i,r,h,t) * CAP(i,v,r,t)}
 
-*[plus] shifted load from adopted EVMC shape resources
-    + sum{(i,v)$[evmc_shape(i)$valcap(i,v,r,t)], evmc_shape_load(i,r,h) * CAP(i,v,r,t)}
 
 *[plus] load shifted from other timeslices
     + sum{flex_type, FLEX(s,flex_type,r,h,t) }$Sw_EFS_flex
@@ -1197,8 +1199,8 @@ eq_capacity_limit(s,i,v,r,h,t)
     $(not spur_techs(i))
     $(not storage_standalone(i))$(not storage_hybrid(i)$(not csp(i)))$(not nondispatch(i))]..
     
-*total amount of dispatchable, non-hydro capacity
-    avail(i,r,h)$[dispatchtech(i)$(not hydro_d(i))]
+*total amount of dispatchable, non-hydro, non DR shape and shift capacity
+    avail(i,r,h)$[dispatchtech(i)$(not hydro_d(i))$(not dr_shape(i))$(not dr_shift(i))]
     * derate_geo_vintage(i,v)
     * (1 + sum{szn, h_szn(h,szn) * seas_cap_frac_delta(i,v,r,szn,t)})
     * CAP(i,v,r,t)
@@ -1221,8 +1223,6 @@ eq_capacity_limit(s,i,v,r,h,t)
 *subtract energy that would be embedded in a capacity-only upsizing
                 - degrade_new(i,tt,t) * INV_CAP_UP(i,v,r,rscbin,tt)$allow_cap_up(i,v,r,rscbin,tt) })
       )$[not dispatchtech(i)]
-*add EVMC shape generation
-    + (evmc_shape_gen(i,r,h) * CAP(i,v,r,t))
 
     =g=
 
@@ -2600,8 +2600,9 @@ eq_caa_rate_standard(s,st,t)$[tmodel(t)
 
 * ---------------------------------------------------------------------------
 
-eq_REC_Generation(s,RPSCat,i,st,t)$[stfeas(st)$(not tfirst(t))$tmodel(t)
+eq_REC_Generation(s,RPSCat,i,st,htype,t)$[stfeas(st)$(not tfirst(t))$tmodel(t)
                                  $Sw_StateRPS$(yeart(t)>=firstyear_RPS)
+                                 $[sameas(htype,"rep") or Sw_StateRPS_Stress]
                                  $(not sameas(RPSCat,"RPS_Bundled"))
                                  $(not sameas(RPSCat,"CES_Bundled"))
                                  $RecTech(RPSCat,i,st,t)
@@ -2611,9 +2612,9 @@ eq_REC_Generation(s,RPSCat,i,st,t)$[stfeas(st)$(not tfirst(t))$tmodel(t)
 *hydro is the only technology adjusted by RPSTechMult
 *because GEN can only generate a H2 PTC credit or a REC, not both, subtract out the generation which produces a hydrogen PTC credit
 *because GEN from pvb(i) includes grid charging, subtract out its grid charging
-    + sum{(v,r,h)$[valgen(i,v,r,t)$r_st(r,st)$h_rep(h)],
-          RPSTechMult(RPSCat,i,st) * hours(h)
-          * (GEN(s,i,v,r,h,t) 
+    + sum{(v,r,h)$[valgen(i,v,r,t)$r_st(r,st)$h_htype(h,htype)],
+          RPSTechMult(RPSCat,i,st) * rps_hours(h,st,htype)
+          * (GEN(s,i,v,r,h,t)
           - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)]
           - (STORAGE_IN_GRID(s,i,v,r,h,t) * storage_eff_pvb_g(i,t))$[storage_hybrid(i)$(not csp(i))$Sw_HybridPlant] )
          }
@@ -2621,16 +2622,16 @@ eq_REC_Generation(s,RPSCat,i,st,t)$[stfeas(st)$(not tfirst(t))$tmodel(t)
      =g=
 
 * Generation must be greater than RECS sent to all states that can trade
-    + sum{ast$[RecMap(i,RPSCat,st,ast,t)$(stfeas(ast) or sameas(ast,"voluntary"))],
-          RECS(s,RPSCat,i,st,ast,t) }
+    + sum{ast$[RecMap(i,RPSCat,st,ast,htype,t)$(stfeas(ast) or sameas(ast,"voluntary"))],
+          RECS(s,RPSCat,i,st,ast,htype,t) }
 * RPS_Bundled RECS and RPS_All RECS can meet the same requirement
 * therefore lumping them together to avoid double-counting
-    + sum{ast$[RecMap(i,"RPS_Bundled",st,ast,t)$stfeas(ast)$(not sameas(st,ast))],
-          RECS(s,"RPS_Bundled",i,st,ast,t) }$[sameas(RPSCat,"RPS_All")]
+    + sum{ast$[RecMap(i,"RPS_Bundled",st,ast,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+          RECS(s,"RPS_Bundled",i,st,ast,htype,t) }$[sameas(RPSCat,"RPS_All")]
 
 *same logic as bundled RPS RECS is applied to the bundled CES RECS
-    + sum{ast$[RecMap(i,"CES_Bundled",st,ast,t)$stfeas(ast)$(not sameas(st,ast))],
-          RECS(s,"CES_Bundled",i,st,ast,t) }$[sameas(RPSCat,"CES")]
+    + sum{ast$[RecMap(i,"CES_Bundled",st,ast,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+          RECS(s,"CES_Bundled",i,st,ast,htype,t) }$[sameas(RPSCat,"CES")]
 ;
 
 * ---------------------------------------------------------------------------
@@ -2638,42 +2639,43 @@ eq_REC_Generation(s,RPSCat,i,st,t)$[stfeas(st)$(not tfirst(t))$tmodel(t)
 * note that the bundled rpscat can be included
 * to comply with the RPS_All categeory
 * but it is not in itself explicit requirement
-eq_REC_Requirement(s,RPSCat,st,t)$[RecPerc(RPSCat,st,t)$(not tfirst(t))
+eq_REC_Requirement(s,RPSCat,st,htype,t)$[RecPerc(RPSCat,st,htype,t)$(not tfirst(t))
                                 $tmodel(t)$Sw_StateRPS$(yeart(t)>=firstyear_RPS)
+                                $[sameas(htype,"rep") or Sw_StateRPS_Stress]
                                 $(stfeas(st) or sameas(st,"voluntary"))
                                 $(not sameas(RPSCat,"RPS_Bundled"))
                                 $(not sameas(RPSCat,"CES_Bundled"))]..
 
 * RECs owned (i.e. imported and generated/used in state minus exports)
-    + sum{(i,ast)$[RecMap(i,RPSCat,ast,st,t)$stfeas(ast)],
-         RECS(s,RPSCat,i,ast,st,t) }
-    - sum{(i,ast)$[RecMap(i,RPSCat,st,ast,t)$stfeas(ast)$(not sameas(st,ast))],
-         RECS(s,RPSCat,i,st,ast,t) }
+    + sum{(i,ast)$[RecMap(i,RPSCat,ast,st,htype,t)$stfeas(ast)],
+         RECS(s,RPSCat,i,ast,st,htype,t) }
+    - sum{(i,ast)$[RecMap(i,RPSCat,st,ast,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+         RECS(s,RPSCat,i,st,ast,htype,t) }
 
 * bundled RECS can also be used to meet the RPS_All requirements (imports minus exports)
-    + sum{(i,ast)$[RecMap(i,"RPS_Bundled",ast,st,t)$stfeas(ast)$(not sameas(ast,st))],
-         RECS(s,"RPS_Bundled",i,ast,st,t) }$[sameas(RPSCat,"RPS_All")]
-    - sum{(i,ast)$[RecMap(i,"RPS_Bundled",st,ast,t)$stfeas(ast)$(not sameas(st,ast))],
-         RECS(s,"RPS_Bundled",i,st,ast,t) }$[sameas(RPSCat,"RPS_All")]
+    + sum{(i,ast)$[RecMap(i,"RPS_Bundled",ast,st,htype,t)$stfeas(ast)$(not sameas(ast,st))],
+         RECS(s,"RPS_Bundled",i,ast,st,htype,t) }$[sameas(RPSCat,"RPS_All")]
+    - sum{(i,ast)$[RecMap(i,"RPS_Bundled",st,ast,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+         RECS(s,"RPS_Bundled",i,st,ast,htype,t) }$[sameas(RPSCat,"RPS_All")]
 
 * bundled CES credits can also be used to meet the CES requirements (imports minus exports)
-    + sum{(i,ast)$[RecMap(i,"CES_Bundled",ast,st,t)$stfeas(ast)$(not sameas(ast,st))],
-         RECS(s,"CES_Bundled",i,ast,st,t) }$[sameas(RPSCat,"CES")]
-    - sum{(i,ast)$[RecMap(i,"CES_Bundled",st,ast,t)$stfeas(ast)$(not sameas(st,ast))],
-         RECS(s,"CES_Bundled",i,st,ast,t) }$[sameas(RPSCat,"CES")]
+    + sum{(i,ast)$[RecMap(i,"CES_Bundled",ast,st,htype,t)$stfeas(ast)$(not sameas(ast,st))],
+         RECS(s,"CES_Bundled",i,ast,st,htype,t) }$[sameas(RPSCat,"CES")]
+    - sum{(i,ast)$[RecMap(i,"CES_Bundled",st,ast,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+         RECS(s,"CES_Bundled",i,st,ast,htype,t) }$[sameas(RPSCat,"CES")]
 
 * ACP credits can also be purchased
-    + ACP_PURCHASES(s,rpscat,st,t)$(not acp_disallowed(st,RPSCat))
+    + ACP_PURCHASES(s,rpscat,st,htype,t)$(not acp_disallowed(st,RPSCat))
 
 * Exports to Canada are assumed to be clean, and therefore consume CES credits
-    - sum{(r,h)$[r_st(r,st)$h_rep(h)],
-          can_exports_h(r,h,t) * hours(h) }$[(Sw_Canada=1)$sameas(RPSCat,"CES")]
+    - sum{(r,h)$[r_st(r,st)$h_htype(h,htype)],
+          can_exports_h(r,h,t) * rps_hours(h,st,htype) }$[(Sw_Canada=1)$sameas(RPSCat,"CES")]
 
     =g=
 
 * note here we do not pre-define the rec requirement since load_exog(r,h,t)
 * changes when sent to/from the demand side
-    RecPerc(RPSCat,st,t) * sum{(r,h)$[r_st_rps(r,st)$h_rep(h)], hours(h) * (
+    RecPerc(RPSCat,st,htype,t) * sum{(r,h)$[r_st_rps(r,st)$h_htype(h,htype)], rps_hours(h,st,htype) * (
 * RecStyle(st,RPSCat)=0 means end-use sales.
         ( (LOAD(s,r,h,t) - can_exports_h(r,h,t)$[Sw_Canada=1]
         - sum{v$valgen("distpv",v,r,t), GEN(s,"distpv",v,r,h,t) }) * (1.0 - distloss)
@@ -2697,106 +2699,112 @@ eq_REC_Requirement(s,RPSCat,st,t)$[RecPerc(RPSCat,st,t)$(not tfirst(t))
 
 * ---------------------------------------------------------------------------
 
-eq_REC_BundleLimit(s,RPSCat,st,ast,t)$[stfeas(st)$stfeas(ast)$tmodel(t)
+eq_REC_BundleLimit(s,RPSCat,st,ast,htype,t)$[stfeas(st)$stfeas(ast)$tmodel(t)
                               $(not sameas(st,ast))$Sw_StateRPS
-                              $(sum{i,RecMap(i,RPSCat,st,ast,t) })
+                              $[sameas(htype,"rep") or Sw_StateRPS_Stress]
+                              $(sum{i,RecMap(i,RPSCat,st,ast,htype,t) })
                               $(sameas(RPSCat,"RPS_Bundled") or sameas(RPSCat,"CES_Bundled"))
                               $(yeart(t)>=firstyear_RPS)]..
 
 *amount of net transmission flows from state st to state ast
-    sum{(h,r,rr,trtype)$[r_st(r,st)$r_st(rr,ast)$routes(r,rr,trtype,t)$h_rep(h)],
-          hours(h) * FLOW(s,r,rr,h,t,trtype)
+*the min() requires the hour to be eligible for both the exporting and importing state
+*and only has an impact when htype = stress
+    sum{(h,r,rr,trtype)$[r_st(r,st)$r_st(rr,ast)$routes(r,rr,trtype,t)$h_htype(h,htype)],
+          min(rps_hours(h,st,htype), rps_hours(h,ast,htype)) * FLOW(s,r,rr,h,t,trtype)
       }
 
     =g=
 * must be greater than bundled RECS
-    sum{i$RecMap(i,RPSCat,st,ast,t),
-        RECS(s,RPSCat,i,st,ast,t) }
+    sum{i$RecMap(i,RPSCat,st,ast,htype,t),
+        RECS(s,RPSCat,i,st,ast,htype,t) }
 ;
 
 * ---------------------------------------------------------------------------
 
-eq_REC_unbundledLimit(s,RPSCat,st,t)$[st_unbundled_limit(RPScat,st)$tmodel(t)$stfeas(st)
+eq_REC_unbundledLimit(s,RPSCat,st,htype,t)$[st_unbundled_limit(RPScat,st)$tmodel(t)$stfeas(st)
                             $(yeart(t)>=firstyear_RPS)$Sw_StateRPS
+                            $[sameas(htype,"rep") or Sw_StateRPS_Stress]
                             $(sameas(RPSCat,"RPS_All") or sameas(RPSCat,"CES"))]..
 *the limit on unbundled RECS times the REC requirement (based on end-use sales)
-      REC_unbundled_limit(RPSCat,st,t) * RecPerc(RPSCat,st,t) *
-        sum{(r,h)$[r_st(r,st)$h_rep(h)],
-            hours(h) *
+      REC_unbundled_limit(RPSCat,st,t) * RecPerc(RPSCat,st,htype,t) *
+        sum{(r,h)$[r_st(r,st)$h_htype(h,htype)],
+            rps_hours(h,st,htype) *
             (LOAD(s,r,h,t) - can_exports_h(r,h,t)$[Sw_Canada=1] - sum{v$valgen("distpv",v,r,t), GEN(s,"distpv",v,r,h,t) }) * (1.0 - distloss)
            }
       =g=
 
 *needs to be greater than the unbundled recs
 *NB unbundled RECS are computed as all imported RECS minus bundled RECS
-    sum{(i,ast)$[RecMap(i,RPSCat,ast,st,t)$stfeas(ast)$(not sameas(st,ast))],
-        RECS(s,RPSCat,i,ast,st,t) }
+    sum{(i,ast)$[RecMap(i,RPSCat,ast,st,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+        RECS(s,RPSCat,i,ast,st,htype,t) }
 
-    - sum{(i,ast)$[RecMap(i,"RPS_Bundled",ast,st,t)$stfeas(ast)$(not sameas(st,ast))],
-        RECS(s,"RPS_Bundled",i,ast,st,t) }$sameas(RPSCat,"RPS_All")
+    - sum{(i,ast)$[RecMap(i,"RPS_Bundled",ast,st,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+        RECS(s,"RPS_Bundled",i,ast,st,htype,t) }$sameas(RPSCat,"RPS_All")
 
-    - sum{(i,ast)$[RecMap(i,"CES_Bundled",ast,st,t)$stfeas(ast)$(not sameas(st,ast))],
-        RECS(s,"CES_Bundled",i,ast,st,t) }$sameas(RPSCat,"CES")
+    - sum{(i,ast)$[RecMap(i,"CES_Bundled",ast,st,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+        RECS(s,"CES_Bundled",i,ast,st,htype,t) }$sameas(RPSCat,"CES")
 ;
 
 * ---------------------------------------------------------------------------
 
-eq_REC_ooslim(s,RPSCat,st,t)$[RecPerc(RPSCat,st,t)$(yeart(t)>=firstyear_RPS)
+eq_REC_ooslim(s,RPSCat,st,htype,t)$[RecPerc(RPSCat,st,htype,t)$(yeart(t)>=firstyear_RPS)
                            $RPS_oosfrac(st)$stfeas(st)$tmodel(t)$Sw_StateRPS
+                           $[sameas(htype,"rep") or Sw_StateRPS_Stress]
                            $(not sameas(RPSCat,"RPS_Bundled"))
                            $(not sameas(RPSCat,"CES_Bundled"))]..
 
 *the fraction of imported recs times the requirement (based on end-use sales)
-    RPS_oosfrac(st) * RecPerc(RPSCat,st,t) *
-        sum{(r,h)$[r_st(r,st)$h_rep(h)],
-            hours(h) *
+    RPS_oosfrac(st) * RecPerc(RPSCat,st,htype,t) *
+        sum{(r,h)$[r_st(r,st)$h_htype(h,htype)],
+            rps_hours(h,st,htype) *
             (LOAD(s,r,h,t) - can_exports_h(r,h,t)$[Sw_Canada=1] - sum{v$valgen("distpv",v,r,t), GEN(s,"distpv",v,r,h,t) }) * (1.0 - distloss)
            }
     =g=
 
 *imported RECs - note that the not sameas(st,ast) indicates they are not generated in-state
-    sum{(i,ast)$[RecMap(i,RPSCat,ast,st,t)$stfeas(ast)$(not sameas(st,ast))],
-        RECS(s,RPSCat,i,ast,st,t)
+    sum{(i,ast)$[RecMap(i,RPSCat,ast,st,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+        RECS(s,RPSCat,i,ast,st,htype,t)
        }
 
-    + sum{(i,ast)$[RecMap(i,"RPS_Bundled",ast,st,t)$stfeas(ast)$(not sameas(st,ast))],
-        RECS(s,"RPS_Bundled",i,ast,st,t)
+    + sum{(i,ast)$[RecMap(i,"RPS_Bundled",ast,st,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+        RECS(s,"RPS_Bundled",i,ast,st,htype,t)
        }$sameas(RPSCat,"RPS_All")
 
-    + sum{(i,ast)$[RecMap(i,"CES_Bundled",ast,st,t)$stfeas(ast)$(not sameas(st,ast))],
-        RECS(s,"CES_Bundled",i,ast,st,t)
+    + sum{(i,ast)$[RecMap(i,"CES_Bundled",ast,st,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+        RECS(s,"CES_Bundled",i,ast,st,htype,t)
        }$sameas(RPSCat,"CES")
 ;
 
 * ---------------------------------------------------------------------------
 
 *exports must be less than RECS generated
-eq_REC_launder(s,RPSCat,st,t)$[RecStates(RPSCat,st,t)$(not tfirst(t))$(yeart(t)>=firstyear_RPS)
+eq_REC_launder(s,RPSCat,st,htype,t)$[RecStates(RPSCat,st,t)$(not tfirst(t))$(yeart(t)>=firstyear_RPS)
                                $tmodel(t)$stfeas(st)$Sw_StateRPS
+                               $[sameas(htype,"rep") or Sw_StateRPS_Stress]
                                $(not sameas(RPSCat,"RPS_Bundled"))
                                $(not sameas(RPSCat,"CES_Bundled"))]..
 
 *in-state REC generation
-    + sum{(i,v,r,h)$[valgen(i,v,r,t)$RecTech(RPSCat,i,st,t)$r_st(r,st)$h_rep(h)],
-          hours(h) * (GEN(s,i,v,r,h,t) - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)])
+    + sum{(i,v,r,h)$[valgen(i,v,r,t)$RecTech(RPSCat,i,st,t)$r_st(r,st)$h_htype(h,htype)],
+          rps_hours(h,st,htype) * (GEN(s,i,v,r,h,t) - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)])
          }
 
 *minus ACP_PURCHASES with a 10x multiplier (the multiplier discourages the model from
 *exporting RECs when it is buying ACP credits)
-    - ACP_PURCHASES(s,RPSCat,st,t)$(not acp_disallowed(st,RPSCat)) * 10
+    - ACP_PURCHASES(s,RPSCat,st,htype,t)$(not acp_disallowed(st,RPSCat)) * 10
 
     =g=
 
 *exported RECS - NB the conditional that st!=ast
-    + sum{(i,ast)$[RecMap(i,RPSCat,st,ast,t)$(stfeas(ast) or sameas(ast,"voluntary"))$(not sameas(st,ast))],
-          RECS(s,RPSCat,i,st,ast,t) }
+    + sum{(i,ast)$[RecMap(i,RPSCat,st,ast,htype,t)$(stfeas(ast) or sameas(ast,"voluntary"))$(not sameas(st,ast))],
+          RECS(s,RPSCat,i,st,ast,htype,t) }
 
-    + sum{(i,ast)$[RecMap(i,"RPS_Bundled",st,ast,t)$stfeas(ast)$(not sameas(st,ast))],
-          RECS(s,"RPS_Bundled",i,st,ast,t)
+    + sum{(i,ast)$[RecMap(i,"RPS_Bundled",st,ast,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+          RECS(s,"RPS_Bundled",i,st,ast,htype,t)
        }$sameas(RPSCat,"RPS_All")
 
-    + sum{(i,ast)$[RecMap(i,"CES_Bundled",st,ast,t)$stfeas(ast)$(not sameas(st,ast))],
-          RECS(s,"CES_Bundled",i,st,ast,t)
+    + sum{(i,ast)$[RecMap(i,"CES_Bundled",st,ast,htype,t)$stfeas(ast)$(not sameas(st,ast))],
+          RECS(s,"CES_Bundled",i,st,ast,htype,t)
        }$sameas(RPSCat,"CES")
 
 ;
@@ -3009,10 +3017,10 @@ eq_biousedlimit(s,bioclass,usda_region,t)$[tmodel(t)$(not tfinito_all(t))]..
 
 *storage use cannot exceed capacity
 *this constraint does not apply to CSP+TES or hydro pump upgrades
-eq_storage_capacity(s,i,v,r,h,t)$[valgen(i,v,r,t)
-    $(storage_standalone(i)$(not evmc_storage(i))
-        or evmc_storage(i)
-            $[evmc_storage_charge_frac(i,r,h,t)$evmc_storage_discharge_frac(i,r,h,t)]
+eq_storage_capacity(s,i,v,r,h,t)
+    $[valgen(i,v,r,t)
+    $(storage_standalone(i)$(not dr_shift(i))
+        or dr_shift(i)$[dr_shift_charge_frac(i,r,h,t)$dr_shift_discharge_frac(i,r,h,t)]
         or storage_hybrid(i)$(not csp(i)))
     $tmodel(t)]..
 
@@ -3023,16 +3031,19 @@ eq_storage_capacity(s,i,v,r,h,t)$[valgen(i,v,r,t)
 
     =g=
 
-* [plus] Generation from storage, excluding hybrid+storage and adjusting evmc_storage for time-varying discharge (deferral) availability
-    GEN(s,i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i))) / (1$(not evmc_storage(i)) + evmc_storage_discharge_frac(i,r,h,t)$evmc_storage(i))
+* [plus] Generation from storage, excluding hybrid+storage 
+* scale by time-varying discharge fraction for "generation" from dr shift (CAP*discharge fraction = GEN)
+    GEN(s,i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i)))
+        / (1$(not dr_shift(i)) + dr_shift_discharge_frac(i,r,h,t)$dr_shift(i))
 
 * [plus] Generation from battery of hybrid+storage
     + GEN_STORAGE(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$Sw_HybridPlant]
 
 * [plus] Storage charging
-* excludes hybrid plant+storage and adjusting evmc_storage for time-varying charge (add back deferred EV load) availability
-    + STORAGE_IN(s,i,v,r,h,t)$[not storage_hybrid(i)$(not csp(i))] / (1$(not evmc_storage(i)) + evmc_storage_charge_frac(i,r,h,t)$evmc_storage(i)) 
-   
+* excludes hybrid plant+storage 
+* scale by time-varying charge fraction for "payback" from dr shift (CAP*charge fraction = STORAGE_IN)
+    + STORAGE_IN(s,i,v,r,h,t)$(not storage_hybrid(i)$(not csp(i)))
+        / (1$(not dr_shift(i)) + dr_shift_charge_frac(i,r,h,t)$dr_shift(i))
 * hybrid+storage plant: plant generation
     + STORAGE_IN_PLANT(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$dayhours(h)$Sw_HybridPlant]
 * hybrid+storage plant: Grid generation
@@ -3041,6 +3052,43 @@ eq_storage_capacity(s,i,v,r,h,t)$[valgen(i,v,r,t)
 * [plus] Operating reserves
     + sum{ortype$[Sw_OpRes$opres_model(ortype)$opres_h(h)],
           reserve_frac(i,ortype) * OPRES(s,ortype,i,v,r,h,t) }
+;
+* ---------------------------------------------------------------------------
+* demand shifting specific storage constraints to handle 0 availalbility fractions of charge/discharge.
+* constrain generation from demand shifting storage to be less than or equal 
+* to capacity adjusted for availability fraction
+
+* DR shift resource can only generate when discharge fraction is non-zero
+eq_dr_shift_gen_capacity(s,i,v,r,h,t)
+    $[Sw_DRShift
+    $dr_shift(i)
+    $valgen(i,v,r,t)
+    $tmodel(t)]..
+
+* capacity of demand shifting storage technologies modified by availability fraction
+    CAP(i,v,r,t)* dr_shift_discharge_frac(i,r,h,t)
+
+    =g=
+
+* demand shifting deferment
+    GEN(s,i,v,r,h,t)
+;
+
+
+* DR shift resource can only charge when charge fraction is non-zero
+eq_dr_shift_storage_in_capacity(s,i,v,r,h,t)
+    $[Sw_DRShift
+    $dr_shift(i)
+    $valgen(i,v,r,t)
+    $tmodel(t)]..
+
+* capacity of demand shifting storage technologies modified by availability fraction
+    CAP(i,v,r,t)* dr_shift_charge_frac(i,r,h,t)
+
+    =g=
+
+* demand shifting payback/charging
+    STORAGE_IN(s,i,v,r,h,t)
 ;
 
 * ---------------------------------------------------------------------------
@@ -3159,8 +3207,8 @@ eq_storage_duration(s,i,v,r,h,t)$[valgen(i,v,r,t)$valcap(i,v,r,t)
 * [plus] storage duration times storage capacity for fixed-duration techs
     storage_duration_m(i,v,r) * CAP(i,v,r,t) * (1$CSP_Storage(i) + 1$psh(i) + bcr(i)$pvb(i))
 
-* [plus] EVMC storage has time-varying energy capacity
-    + evmc_storage_energy_hours(i,r,h,t) * CAP(i,v,r,t) * (bcr(i)$evmc_storage(i))
+* [plus] DR Shift has time-varying energy capacity
+    + dr_shift_energy_hours(i,r,h,t) * CAP(i,v,r,t) * (bcr(i)$dr_shift(i))
 
 * [plus] battery storage capacity
     + CAP_ENERGY(i,v,r,t)$battery(i)
@@ -3179,11 +3227,9 @@ eq_storage_in_cap(s,i,v,r,h,t)$[(storage_standalone(i) or hyd_add_pump(i))$valge
                               $tmodel(t)$(storinmaxfrac(i,v,r) < 1)]..
 
 *[plus] maximum storage input capacity as a fraction of output capacity and accounting for availability
-* for evmc_storage this adjust for time-varying availability of charging (add back deferred EV load)
     avail(i,r,h) * storinmaxfrac(i,v,r)
     * CAP(i,v,r,t)
     * (1 + sum{szn, h_szn(h,szn) * seas_cap_frac_delta(i,v,r,szn,t)})
-    * (1$(not evmc_storage(i)) + evmc_storage_charge_frac(i,r,h,t)$evmc_storage(i))
 
     =g=
 

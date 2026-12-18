@@ -85,7 +85,7 @@ Here is partial list of remotely hosted files used by ReEDS:
       affinity='euclidean', linkage='ward')
   ```
 
-  - If set to 'optimized', then a two-step custom optimization is performed using the `hourly_repperiods.optimize_period_weights()` and `hourly_repperiods.match_act2rep_milp()` functions to minimize the deviation in regional load and PV/wind CF between the weighted representative periods and the full year.
+  - If set to 'optimized', then a two-step custom optimization is performed using the `reeds.timeseries.optimize_period_weights()` and `reeds.timeseries.match_act2rep_assignment()` functions to minimize the deviation in regional load and PV/wind CF between the weighted representative periods and the full year.
   - If set to a string containing the substring 'user', then instead of optimizing the choice of representative periods for this run, the model reads a user-supplied file at `inputs/temporal/period_szn_{GSw_HourlyClusterAlgorithm}.csv`.
     - So if you want to use the example period:szn map, set `GSw_HourlyClusterAlgorithm=user` and provide `inputs/temporal/period_szn_user.csv`.
     - If you want to specify a different period:szn map, then create a file with your label in the filename and set `GSw_HourlyClusterAlgorithm` to that same label (which must contain the substring 'user'). For example, for `GSw_HourlyClusterAlgorithm=user_myname_20230130`, provide `inputs/temporal/period_szn_user_myname_20230130.csv`.
@@ -146,9 +146,13 @@ For EER’s load profiles, “weather” includes everything considered by NLR's
 
 Demand response is turned off by default. To enable it the following switches are needed:
 
-- `GSw_DRShed`: turns on/off the demand response resource
+- `GSw_DRShed`: turns on/off the demand response shed resource
 - `GSw_MaxDailyCF` : turns on/off daily maximum capacity factor constraint
-- `dr_shedscen`: scenario to define which scalars will be used for the supply curve cost and capacity
+- `dr_shedscen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profile
+- `GSw_DRShape`: turns on/off the demand response shape resource
+- `dr_shapescen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles
+- `GSw_DRShift`: turns on/off the demand response shift resource
+- `dr_shiftscen`: scenario to define which scalars will be used for the supply curve cost and capacity, VOM, FOM, and hourly profiles
 
 ## Hydrogen inputs
 
@@ -458,6 +462,17 @@ However, for zones with relatively low load and low interzonal transmission capa
 using larger unit sizes (particularly unit sizes greater than the reserve margin) can increase the level of unserved energy;
 if a single unit is larger than the planning reserve margin, unserved energy is likely whenever that unit experiences on outage.
 This approach should therefore be used with caution.
+
+
+## State RPS/CES stress-period requirement
+
+By default, state RPS/CES compliance (`GSw_StateRPS`) is calculated over representative periods only. `GSw_StateRPS_Stress` adds a parallel requirement over stress periods, reusing the same compliance target. Settings `1` and `2` require `GSw_StateRPS=1`, and `GSw_PRM_CapCredit=0` since stress periods are modeled only with the stress-period PRM formulation:
+
+- `0` (default): off.
+- `1`: weight all modeled stress hours equally.
+- `2`: weight only each state's own peak-load stress period(s) — the seeded peak-load period(s) that the state's regions belong to (a state spanning multiple `GSw_PRM_StressSeedLoadLevel` groups gets the union of all of them). Also requires `GSw_PRM_StressSeedLoadLevel` to be enabled and is not supported with user-defined stress periods (`GSw_PRM_StressModel=user...`).
+
+The voluntary REC market and the wind and solar carve-outs (`GSw_StateRPS_Carveouts`) are enforced over representative periods only; they have no stress-period requirement under either setting.
 
 
 ## Monte Carlo Sampling (MCS)
@@ -783,65 +798,71 @@ MCS Example: Total transmission capacity by interface.
 
 For additional information on using Hourlize, you can watch the training video: [Hourlize wind/solar resource preprocessing tutorial](https://nrel-my.sharepoint.com/:v:/r/personal/bsergi_nrel_gov/Documents/Misc/Recordings/Hourlize%20wind_solar%20resource%20preprocessing%20tutorial-20240212_150245-Meeting%20Recording.mp4?csf=1&web=1&e=vIds6r&nav=eyJyZWZlcnJhbEluZm8iOnsicmVmZXJyYWxBcHAiOiJTdHJlYW1XZWJBcHAiLCJyZWZlcnJhbFZpZXciOiJTaGFyZURpYWxvZy1MaW5rIiwicmVmZXJyYWxBcHBQbGF0Zm9ybSI6IldlYiIsInJlZmVycmFsTW9kZSI6InZpZXcifX0%3D)
 
-## ReEDS-FINITO 
+## ReEDS-FINITO
 
-The Fuels and Industry Integrated Optimization Model (FINITO) provides a representation of the U.S. energy system with a bottom-up, technology-rich representation of certain energy-intensive industrial subsectors. 
+The Fuels and Industry Integrated Optimization Model (FINITO) provides a representation of the U.S. energy system with a bottom-up, technology-rich representation of certain energy-intensive industrial subsectors.
 ReEDS and FINITO can be linked to provide integrated modeling of the power sector with economy-wide energy supply and demand dynamics.
 When linked, ReEDS and FINITO are formulated as a single optimization problem.
 
 ### Setup
 
-FINITO can be cloned from https://github.com/NatLabRockies/FINITO (Note: this repository is currently private and only available within NLR).
+FINITO can be cloned from <https://github.com/NatLabRockies/FINITO> (Note: this repository is currently private and only available within NLR).
 By default ReEDS will look for a copy of the FINITO in the parent directory, but this can be configured by setting a value for `FINITO_dir` in your cases file.
 
 ReEdS switches controlling ReEDS-FINITO linkage:
-- `FINITO` (default 0): Turn off/on the linked model. 
+
+- `FINITO` (default 0): Turn off/on the linked model.
 Passes its value to `GSw_FINITO_Link` which is used to activate the linkage in the model.
 - `FINITO_cases_file` (default 'linked'): Filename suffix of the FINITO cases file to use.
 - `FINITO_case` (default 'same'): Name of the case in `FINITO_cases_file` to use for the ReEDS run; used to determine FINITO switch settings.
 When set to 'same' it will assume the same case name as used in ReEDS.
 
-A linked model run is launched using the same call to `runreeds.py` as a normal ReEDS run. 
+A linked model run is launched using the same call to `runreeds.py` as a normal ReEDS run.
 
-All ReEDS and FINITO switches are combined into a single group of switches. 
+All ReEDS and FINITO switches are combined into a single group of switches.
 As FINITO can also be run as a standalone model, some switches in the FINITO cases files have the same name as switches in ReEDS.
 For any switches with conflicting values, a linked run will always use the value specified from ReEDS, using the default in the ReEDS `cases.csv` file as a fallback for any unspecfied switches.
 
 ### Linkage points
 
-**Load balance**
+#### Load balance
+
 - Electricity demand from FINITO's industrial focus sectors (set by the FINITO `focus_sectors` switch) and from converted fuel processing is added to the ReEDS load balancing equation via `USE_ELE_FINITO`.
-- The load projection input data in ReEDS accounts for demand from sectors represented endogenously in FINITO. 
+- The load projection input data in ReEDS accounts for demand from sectors represented endogenously in FINITO.
 To avoid double-counting, in a linked run the estimated 'reference' electricity demand for covered sectors is substracted from the load data processed for ReEDS in `hourly_load.py` (see the `finito.remove_finito_load` function)
-- Due to lack of granular sector electricity demand data, the current approach takes annual demand estimates and allocates to hourly profiles assuming constant demand, and the broadcasts those across all weather years. This approach is a coarse assumption that enables running the linked model with detailed hourly sectoral, and future work aims to improve the temporal and interannual characterization of industrial loads. 
+- Due to lack of granular sector electricity demand data, the current approach takes annual demand estimates and allocates to hourly profiles assuming constant demand, and the broadcasts those across all weather years. This approach is a coarse assumption that enables running the linked model with detailed hourly sectoral, and future work aims to improve the temporal and interannual characterization of industrial loads.
 - When itereating with PRAS, the demand represented by `USE_ELE_FINITO` is added back to the original load file. Values from each representative timeslice are mapped back to their corresponding 'actual' hour for the modeled year, with the data being repeated for other weather years. Currently all load is assumed to be inflexible; future work aims to explore characterizing the flexibility of this load in PRAS.
 - The FINITO switch `GSw_ConstantProduction` can be used to enforce flat hourly production (and therefore electricity demand) across all hours represented by the model.
 
-**Fuel supply curves**
+#### Fuel supply curves
+
 - When linked, ReEDS defers to FINITO for representation of hydrocarbon and biomass supply curves for solve years with FINITO activated. This representation supersedes any settings specified by fuel price switches in ReEDS (e.g., `ngscen`, `GSw_GasCurve`).
 - Consumption of fuel equivalents in ReEDS is accounted for in FINITO by the `USE_FE_REEDS` variable.
 - The activation of the FINITO supply curves is controlled by the `tfinito_all` set, which is populated for any years running with FINITO. In a standalone ReEDS run `tfinito_all` will not include any solve years; in a linked run it will include all t >= `FINITO_first_year`. Any years not in `tfinito_all` use the ReEDS supply curve representation.
 - When linked, the output reporting in `report.gms` utilizes the FINITO marginals for calculating prices on the relevant quantities.
 - The fuel supply curves can be adjusted by scenario by the `GSw_supply_scen` in FINITO, which includes scenarios from the AEO (e.g., Reference, HOG, LOG).
-- Setting `GSw_DetailedNG=1` in FINITO enables explicit representation of natural gas production and interstate pipeline transport. 
+- Including 'gasp' (short for gas processing) when setting the `cf_select` switch in FINITO enables explicit representation of natural gas production and interstate pipeline transport.
 - Projections for transportation and buildings sector demand are scenario based and can be toggled using `GSw_demand_scen`. Scenarios derived from both AEO and EER data are supported.
 
-**Hydrogen**
-- When linked, FINITO defers to ReEDS for the representation of the production and transport of hydrogen. 
-- FINITO focus sector hydrogen demand from future conversion to hydrogen processes is tracked in ReEDS by `USE_H2_FINITO`. 
+#### Hydrogen
+
+- When linked, FINITO defers to ReEDS for the representation of the production and transport of hydrogen.
+- FINITO focus sector hydrogen demand from future conversion to hydrogen processes is tracked in ReEDS by `USE_H2_FINITO`.
 - Note that when linked, FINITO does not represent existing industrial hydrogen demand; to account for this demand, when linked `GSw_H2_Demand_Case` should be set to `FINITO`.
 
-**CO2 representation**
-- The linked model relies on ReEDS for the representation of CO2 transport and storage. 
-- Total CO2 captured from FINITO is represented by `CAPTURE_CO2EM`.
-- In the absence of explicit CO2 transport and storage modeling (i.e., `GSw_CO2_Detail=0`), the FINITO switches `GSw_CO2Cost_opt` and `GSw_CO2Cost_value` should be used to provide a cost for transport and sequestration. 
+#### CO2 representation
 
-**Other linkages**
+- The linked model relies on ReEDS for the representation of CO2 transport and storage.
+- Total CO2 captured from FINITO is represented by `CAPTURE_CO2EM`.
+- In the absence of explicit CO2 transport and storage modeling (i.e., `GSw_CO2_Detail=0`), the FINITO switches `GSw_CO2Cost_opt` and `GSw_CO2Cost_value` should be used to provide a cost for transport and sequestration.
+
+#### Other linkages
+
 - Functions for processing related the linked model are located in the `reeds/finito.py` module.
-- Costs represented by FINITO are captured by `Z_finito`, which is rescaled and converted from `FINITO_dollaryear` before being added to costs from ReEDS in `eq_ObjFn`. 
+- Costs represented by FINITO are captured by `Z_finito`, which is rescaled and converted from `FINITO_dollaryear` before being added to costs from ReEDS in `eq_ObjFn`.
 - Select outputs are saved by FINITO to a `finito_reeds_outputs_%case%.gdx` file, which is processed by `report_dump.py` to save csv/h5 outputs alongside other ReEDS results.
 
-**Summary of linkage**
+#### Summary of linkage
 
 The following ReEDS sets, parameters, and variables are referenced in FINITO. If you plan to update any of these in a breaking way (e.g., changing the name or indices) please let one of the FINITO developers know.
 
@@ -849,7 +870,7 @@ Sets: `allh`, `allt`, `bio(i)`, `ccsflex(i)`, `ccsflex_byp(i)`, `ccsflex_sto(i)`
 
 Parameters: `allow_cap_up(i,v,r,rscbin,t)`, `allow_ener_up(i,v,r,rscbin,t)`, `bio_cofire_perc`, `capture_rate`, `ccsflex_co2eff(i,allt)`, `co2_captured_incentive(i,v,r,allt)`, `co2_detail_startyr`, `co2_injection_limit(cs)`, `co2_storage_limit(cs)`, `co2_tax(allt)`, `consume_char0(i,allt,*)`, `cost_co2_pipeline_cap(r,rr,allt)`, `cost_co2_pipeline_fom(r,rr,allt)`, `cost_co2_spurline_cap(r,cs,allt)`, `cost_co2_spurline_fom(r,cs,allt)`, `cost_co2_stor_bec(cs)`, `cost_fom`, `cost_prod`, `cost_scale`, `cost_upgrade`, `cost_vom`, `crf(t)`, `crf_co2_incentive(t)`, `dac_gas_cons_rate(i,v,t)`, `deflator(allt)`, `emit_rate`, `fuel_price(i,r,t)`, `h2_combustion_intensity`, `h2_demand_start`, `h2_exogenous_demand_regional(r,p,allh,allt)`, `heat_rate(i,v,r,t)`, `hours(allh)`, `load_exog_static(r,allh,t)`, `m_capacity_exog`, `prod_conversion_rate(i,v,r,t)`, `prod_emit_rate(etype,e,i,allt)`, `pvf_capital(t)`, `pvf_onm(t)`, `scenario_probability(s)`, `Sw_Prod`, `upgrade_derate`, `yeart(t)`, `yearweight(t)`
 
-Variables: `CCSFLEX_POW(s,i,v,r,h,t)`, `CCSFLEX_POWREQ(s,i,v,r,allh,t) `, `CO2_STORED(s,r,cs,h,t)`, `GEN(s,i,v,r,h,t)`, `PRODUCE(s,p,i,v,r,h,t)`, `STORAGE_IN(s,i,v,r,h,t)`
+Variables: `CCSFLEX_POW(s,i,v,r,h,t)`, `CCSFLEX_POWREQ(s,i,v,r,allh,t)`, `CO2_STORED(s,r,cs,h,t)`, `GEN(s,i,v,r,h,t)`, `PRODUCE(s,p,i,v,r,h,t)`, `STORAGE_IN(s,i,v,r,h,t)`
 
 Switches: `endyear`, `FINITO_dollaryear`, `GSw_CarbTax`, `GSw_CarbTaxOption`, `GSw_CCSFLEX_BYP`, `GSw_CCSFLEX_DAC`, `GSw_CCSFLEX_STO`, `GSw_CO2_Detail`, `GSw_DAC`, `GSw_DAC_Gas`, `GSw_FINITO_Link` (set by `FINITO` switch in ReEDS `cases.csv`), `GSw_H2`, `GSw_Region`, `GSw_RemoveSmallNumbers`, `GSw_RetailAdder`, `GSw_ZoneSet`, `ignore`, `keep_run_terminal`, `solver`, `yearset`
 

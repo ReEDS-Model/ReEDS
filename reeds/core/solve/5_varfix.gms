@@ -81,8 +81,8 @@ VGASBINQ_REGIONAL.fx(s,fuelbin,cendiv,tfix)$[Sw_GasCurve=1] = VGASBINQ_REGIONAL.
 BIOUSED.fx(s,bioclass,r,tfix)$[sum{(i,v)$(bio(i) or cofire(i)), valgen(i,v,r,tfix) }] = BIOUSED.l(s,bioclass,r,tfix) ;
 
 * RECS variables
-RECS.fx(s,RPSCat,i,st,ast,tfix)$[stfeas(st)$RecMap(i,RPSCat,st,ast,tfix)$(stfeas(ast) or sameas(ast,"voluntary"))$Sw_StateRPS] = RECS.l(s,RPSCat,i,st,ast,tfix) ;
-ACP_PURCHASES.fx(s,RPSCat,st,tfix)$[(stfeas(st) or sameas(st,"voluntary"))$Sw_StateRPS] = ACP_PURCHASES.l(s,RPSCat,st,tfix) ;
+RECS.fx(s,RPSCat,i,st,ast,htype,tfix)$[stfeas(st)$RecMap(i,RPSCat,st,ast,htype,tfix)$(stfeas(ast) or sameas(ast,"voluntary"))$Sw_StateRPS] = RECS.l(s,RPSCat,i,st,ast,htype,tfix) ;
+ACP_PURCHASES.fx(s,RPSCat,st,htype,tfix)$[(stfeas(st) or sameas(st,"voluntary"))$Sw_StateRPS] = ACP_PURCHASES.l(s,RPSCat,st,htype,tfix) ;
 EMIT.fx(s,etype,e,r,tfix)$emit_modeled(s,e,r,tfix) = EMIT.l(s,etype,e,r,tfix) ;
 
 * transmission variables
