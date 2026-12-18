@@ -270,23 +270,15 @@ execute_unload 'handoff%ds%reeds_data%ds%reeds_data_%cur_year%.gdx'
     ctt_i_ii_filt
     ctt_i_ii_psh
     degrade_annual
-    dr_shape
-    dr_shape_gen
-    dr_shape_load
-    dr_shape_load_mod
-    dr_shift_load_mod
-    dr_shift_charge_frac
-    dr_shift_discharge_frac
-    dr_shift_energy_hours
-    dr_shape
-    dr_shape_gen
-    dr_shape_load
-    dr_shape_load_mod
-    dr_shift_load_mod
-    dr_shift_charge_frac
-    dr_shift_discharge_frac
-    dr_shift_energy_hours
     der_ftm_shape_load_mod
+    dr_shape
+    dr_shape_gen
+    dr_shape_load
+    dr_shape_load_mod
+    dr_shift_load_mod
+    dr_shift_charge_frac
+    dr_shift_discharge_frac
+    dr_shift_energy_hours
     emit_rate_filt
     fuel2tech
     gen_h_stress_filt
