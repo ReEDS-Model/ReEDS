@@ -427,6 +427,12 @@ def subset_to_valid_regions(
             index=False
         )
     ## Filetype conditions
+    elif filename == 'distpvcap.csv':
+        df = reeds.io.harmonize_distpv_capacities(
+            pd.read_csv(full_path, index_col=0),
+            sw.distpvscen,
+            int(sw.GSw_HarmonizeHistorical),
+        ).reset_index()
     elif filetype_in == 'h5':
         df = reeds.io.read_file(full_path)
     elif filetype_in == 'csv':

@@ -260,7 +260,10 @@ def calculate_regional_distpv_cf(inputs_case, cap_min=0.0001):
     # Read county- and model region-level distpv capacities to use
     # in capacity-weighted averages
     sw = reeds.io.get_switches(inputs_case)
-    county_distpv_cap = reeds.io.get_distpv_capacities(distpvscen=sw.distpvscen)
+    county_distpv_cap = reeds.io.get_distpv_capacities(
+        distpvscen=sw.distpvscen,
+        GSw_HarmonizeHistorical=sw.GSw_HarmonizeHistorical,
+    )
     regional_distpv_cap = reeds.io.get_distpv_capacities(inputs_case)
     # Increment hourly cluster year if there is no data for the provided year
     GSw_HourlyClusterYear = sw.GSw_HourlyClusterYear

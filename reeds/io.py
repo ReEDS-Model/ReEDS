@@ -1333,6 +1333,10 @@ def get_distpv_capacities(case=None, **kwargs):
     If {case} is None and "distpvscen" is not provided,
     the capacities corresponding to the default distpv
     scenario specified in cases.csv are retrieved.
+
+    When reading from inputs/dgen_model_inputs, capacities through
+    GSw_HarmonizeHistorical are taken from the reference (midcase)
+    scenario; see harmonize_distpv_capacities().
     """
     if case is None:
         inputs_case = case
@@ -1357,8 +1361,66 @@ def get_distpv_capacities(case=None, **kwargs):
         )
 
     distpv_cap = pd.read_csv(fpath, index_col=0)
+    if not use_cache:
+        distpv_cap = harmonize_distpv_capacities(
+            distpv_cap, sw.distpvscen, int(sw.GSw_HarmonizeHistorical))
 
     return distpv_cap
+
+def get_distpv_reference_scenario(distpvscen):
+    """
+    Get the reference (midcase) distpv scenario from the same vintage as {distpvscen}
+    (e.g. stscen2026_advre -> stscen2026_midcase). Returns None if not found.
+    """
+    vintage = distpvscen.split('_')[0]
+    for ref in [f'{vintage}_midcase', f'{vintage}_mid_case']:
+        if os.path.isdir(os.path.join(reeds_path, 'inputs', 'dgen_model_inputs', ref)):
+            return ref
+    return None
+
+def harmonize_distpv_capacities(distpv_cap, distpvscen, harmonize_year):
+    """
+    Replace distpv capacities [r x year] through {harmonize_year} (inclusive) with
+    values from the reference scenario of the same vintage. Missing years through
+    {harmonize_year} are linearly interpolated in both scenarios first so that
+    intermediate years (e.g. odd years filled in later) are also harmonized.
+    """
+    if not harmonize_year:
+        return distpv_cap
+    ref = get_distpv_reference_scenario(distpvscen)
+    if ref is None:
+        print(
+            f'WARNING: No reference distpv scenario found for {distpvscen}; '
+            'distpv capacities are not harmonized'
+        )
+        return distpv_cap
+    if ref == distpvscen:
+        return distpv_cap
+
+    def fill_years(df):
+        years = df.columns.astype(int)
+        fill = range(years.min(), min(harmonize_year, years.max()) + 1)
+        out = df.copy()
+        out.columns = years
+        out = out.reindex(columns=sorted(set(years) | set(fill))).interpolate(
+            axis=1, method='index')
+        out.columns = out.columns.astype(str)
+        return out
+
+    ref_cap = pd.read_csv(
+        os.path.join(
+            reeds_path, 'inputs', 'dgen_model_inputs', ref, f'distpvcap_{ref}.csv'),
+        index_col=0,
+    )
+    out = fill_years(distpv_cap)
+    ref_cap = fill_years(ref_cap)
+    harmonize_cols = [c for c in out.columns if int(c) <= harmonize_year]
+    missing = out.index.difference(ref_cap.index)
+    if len(missing):
+        raise KeyError(f'{ref} is missing regions in {distpvscen}: {missing.tolist()}')
+    out[harmonize_cols] = ref_cap.loc[out.index, harmonize_cols]
+    print(f'Harmonized {distpvscen} distpv capacities with {ref} through {harmonize_year}')
+    return out
 
 def get_distpv_cf_hourly():
     """
