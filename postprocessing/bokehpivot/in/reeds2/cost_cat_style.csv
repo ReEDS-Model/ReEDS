@@ -10,7 +10,8 @@ Gen & Stor O&M,#ff7f0e
 Fuel,#d62728
 Transmission Capex,#636363
 Transmission O&M,#969696
-Interconnection Capex,#bdbdbd
+Generation Interconnection Capex,#bdbdbd
+Load Interconnection Capex,#8c6bb1
 Interconnection O&M,#d9d9d9
 CO2 T&S Capex,#8c564b
 CO2 T&S O&M,#c49c94

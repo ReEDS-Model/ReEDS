@@ -61,6 +61,9 @@ This script restarts failed runs on the HPC whose case name starts with the prov
 This script creates a powerpoint file comparing the results of the cases provided via the `caselist` argument.
 The list of cases to compare can be provided in one of two ways: as a space-delimited list of filepaths, or as a single filepath to a .csv file in the format of postprocessing/example.csv.
 The first case in the list is treated as the base case, and other cases are all compared to that same case.
+System-cost categories distinguish load interconnection capital from generation interconnection capital.
+The latter includes intra-zone reinforcement for converter capacity as well as generation and spur lines.
+
 `compare_cases.py` accepts command line arguments to modify the figures:
 - `--casenames` or `-n`: comma-delimited list of shorter case names to use in plots
 - `--titleshorten` or `-s`: characters to cut from start of case name (only used if no casenames)
