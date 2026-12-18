@@ -196,6 +196,19 @@ def check_compatibility(sw):
             "\n3: dynamic update but only after all new stress periods have been added"
         )
 
+    if sw['timetype'] == 'int':
+        incompatible = ['GSw_PRM_CapCredit', 'GSw_DRShed']
+        for key in incompatible:
+            if int(sw[key]):
+                err = f'timetype=int is not compatible with {key}={sw[key]}; set {key} to 0'
+                raise NotImplementedError(err)
+        # The emissions-based trigger needs emissions from a previous solve
+        if not int(sw['GSw_TCPhaseout_forceyear']):
+            raise NotImplementedError(
+                'timetype=int is not compatible with GSw_TCPhaseout_forceyear=0; '
+                'set GSw_TCPhaseout_forceyear to a year'
+            )
+
     dr_switches = [s for s in ['GSw_DRShed', 'GSw_DRShape', 'GSw_DRShift'] if int(sw[s])]
     if dr_switches:
         if int(sw['GSw_PRM_CapCredit']) == 1:
@@ -621,6 +634,43 @@ def check_cases_format(dfcases:pd.DataFrame):
         raise ValueError(err)
 
 
+def warn_experimental(sw, force=0):
+    """Warn the user when experimental feature are turned on"""
+    experimental_features = {
+        'GSw_UnitInvTechs': '\n'.join([
+            ('  - Investments for specified technologies are discretized to the unit capacities '
+             'in the file specified by `pras_unitsize_source`, but retirements and upgrades '
+             'are not. Consider using a reduced `yearset` or setting `GSw_Retire = 0` to avoid '
+             'partial retirement of endogenously added units.'),
+            ('  - The default CPLEX solver options have not been optimized for MILP problems. '
+             'If solve times are slow, consider creating a new reeds/solver/cplex.op* file with '
+             'different settings.'),
+        ]),
+        'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.',
+        'timetype': '\n'.join([
+            ('  - Intertemporal mode does not run resource adequacy.'),
+            ('  - State CO2 caps count imported power as zero emissions in the initial solve; '
+             'set GSw_Int_MaxIter >= 1 to update import emission rates between iterations.'),
+        ]),
+    }
+    off_if = {
+        'GSw_UnitInvTechs': 'none',
+        'GSw_LoadSiteCF': '0',
+        'timetype': 'seq',
+    }
+    assert set(off_if.keys()) == set(experimental_features.keys())
+    for key, off_val in off_if.items():
+        if sw[key] != off_val:
+            msg = f'\n{key} is an experimental feature:\n' + experimental_features[key]
+            print(msg)
+            if force:
+                warn(msg)
+            else:
+                proceed = str(input(f'Do you want to proceed with {key} = {sw[key]} ? y/[n] '))
+                if proceed.lower() not in ['y','yes']:
+                    quit()
+
+
 def check_switches(dfcases:pd.DataFrame, force=0):
     """Run all the checks"""
     for case in dfcases:
@@ -628,6 +678,7 @@ def check_switches(dfcases:pd.DataFrame, force=0):
         if force < 1:
             check_numperiods(sw)
             check_islands(sw)
+            warn_experimental(sw)
         if force < 2:
             check_compatibility(sw)
             check_dr_data(sw)

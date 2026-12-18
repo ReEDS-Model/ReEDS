@@ -1,3 +1,6 @@
+* Set shrinking and upgrade incentive updates assume a single solve year
+$ifthen.seqonly not "%timetype%" == "int"
+
 *** Shrink sets based on technologies used (optional)
 if(Sw_NewValCapShrink = 1,
 
@@ -65,6 +68,8 @@ if(Sw_Upgrades = 1,
             sum{ii$upgrade_from(ii,i),cost_fom(ii,v,r,t) }
            ) ;
 ) ;
+
+$endif.seqonly
 
 
 *** Regional emissions for tax credit phaseout

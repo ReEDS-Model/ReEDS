@@ -309,8 +309,8 @@ def setup_sequential(
 
 
 def setup_intertemporal(
-        caseSwitches, startiter, niter, ccworkers,
-        solveyears, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
+        caseSwitches, startiter, hpc,
+        solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
     ):
     ### first save file from e_solveprep is just the case name
     savefile = batch_case
@@ -318,14 +318,24 @@ def setup_intertemporal(
     if startiter == 0:
         ## restart file becomes the previous calls save file
         restartfile = savefile
-        ## if this is not the first iteration...
-    if startiter > 0:
-        ## restart file is now the case name plus the iteration number
-        restartfile = batch_case + "_" + startiter
+    elif startiter > 0:
+        ## resume from the previous save, not the current iteration number
+        restartfile = f"{batch_case}_{startiter - 1}"
 
-    ### per the instructions, iterations are
-    ### the number of iterations after the first solve
-    niter = niter+1
+    ### 6_data_dump.gms uses compile-time years, so include it once per solve year,
+    ### in order since some parameters accumulate
+    Path(casedir, 'reeds', 'core', 'solve', '6_data_dump_allyears.gms').write_text(''.join(
+        f'$set cur_year {t}\n$set next_year {tnext}\n'
+        '$include reeds%ds%core%ds%solve%ds%6_data_dump.gms\n'
+        for t, tnext in zip(solveyears, solveyears[1:] + solveyears[-1:])
+    ))
+
+    ## Validate the initial restart file before the first solved iteration in either
+    ## a fresh or resumed intertemporal run.
+    OPATH.writelines(writeerrorcheck(os.path.join("g00files", restartfile + ".g*")))
+
+    ### GSw_Int_MaxIter counts iterations after the initial solve
+    niter = int(caseSwitches['GSw_Int_MaxIter']) + 1
 
     ### for the number of iterations we have...
     for i in range(startiter,niter):
@@ -333,25 +343,21 @@ def setup_intertemporal(
         big_comment(f'Iteration: {i}', OPATH)
         ## call the intertemporal solve
         savefile = batch_case + "_" + str(i)
-
-        if i==0:
-            ## check to see if the restart file exists
-            ## only need to do this with the zeroth iteration
-            ## as the other checks will all be after the solves
-            OPATH.writelines(writeerrorcheck(os.path.join("g00files", restartfile + ".g*")))
-
+        ## create tcphaseout multiplier files for all solve years
+        OPATH.writelines(f"python {Path('reeds','core','solve','1_tc_phaseout.py')} all {casedir}\n")
+        OPATH.writelines(writescripterrorcheck("1_tc_phaseout.py_all"))
         OPATH.writelines(
-            f"gams {Path('reeds','core','3_solve_allyears.gms')} o="
-            +os.path.join("lstfiles",batch_case + "_" + str(i) + ".lst")
-            +" r="+os.path.join("g00files", restartfile)
-            + " gdxcompress=1 xs="+os.path.join("g00files", savefile) + toLogGamsString
-            + " --niter=" + str(i) + " --case=" + batch_case  + ' \n')
+            reeds.inputs.solvestring_intertemporal(
+                batch_case, caseSwitches, i, restartfile, toLogGamsString, hpc,
+            )
+        )
 
         ## check to see if the save file exists
         OPATH.writelines(writeerrorcheck(os.path.join("g00files",savefile + ".g*")))
 
-        ## Run resource adequacy calculations (no need to run for final iteration)
-        if i < niter-1:
+        ## Run resource adequacy calculations (no need to run for final iteration);
+        ## the ccdata handoff only exists for the capacity credit formulation
+        if (i < niter-1) and int(caseSwitches['GSw_PRM_CapCredit']):
             ## TODO: Run the RA calculations via ra_calcs.py for each solve year
             ## (needs to be reimplemented)
 
@@ -374,9 +380,10 @@ def setup_intertemporal(
 
 
 def setup_window(
-        caseSwitches, startiter, niter, ccworkers, reeds_path,
+        caseSwitches, startiter, reeds_path,
         batch_case, toLogGamsString, modeledyears, OPATH,
     ):
+    niter = int(caseSwitches['GSw_Int_MaxIter'])+1
     ### load the windows
     win_in = list(csv.reader(open(
         os.path.join(
@@ -398,7 +405,7 @@ def setup_window(
             OPATH.writelines(writeerrorcheck(os.path.join("g00files", restartfile + ".g*")))
             ## solve via the window solve file
             OPATH.writelines(
-                f"gams {Path('reeds','core','3_solvewindow.gms')} o="
+                f"gams {Path('reeds','core','solve','3_solve_window.gms')} o="
                 + os.path.join("lstfiles", batch_case + "_" + str(i) + ".lst")
                 +" r=" + os.path.join("g00files", restartfile)
                 + " gdxcompress=1 xs=g00files\\"+savefile + toLogGamsString + " --niter=" + str(i)
@@ -617,8 +624,6 @@ def setupEnvironment(
 
     reschoice = 0
     startiter = 0
-    ccworkers = 5
-    niter = 5
     #%% Set number of workers, with user input if necessary
     if len(caseList)==1:
         print("Only one case is to be run, therefore only one thread is needed")
@@ -633,14 +638,6 @@ def setupEnvironment(
             raise ValueError(f'Provided {WORKERS} but must be a positive integer')
 
     if 'int' in df_cases.loc['timetype'].tolist() or 'win' in df_cases.loc['timetype'].tolist():
-        ccworkers = int(input('Number of simultaneous CC/Curt runs [integer]: '))
-        print("")
-        print("The number of iterations defines the number of combinations of")
-        print(" solving the model and computing capacity credit and curtailment")
-        print(" Note this does not include the initial solve")
-        print("")
-        niter = int(input('How many iterations between the model and CC/Curt scripts: '))
-
         if reschoice==1:
             startiter = int(input('Iteration to start from (recall it starts at zero): '))
 
@@ -671,13 +668,11 @@ def setupEnvironment(
 
     envVar = {
         'WORKERS': WORKERS,
-        'ccworkers': ccworkers,
         'casenames': casenames,
         'BatchName': BatchName,
         'caseList': caseList,
         'caseSwitches': caseSwitches,
         'reeds_path' : reeds_path,
-        'niter' : niter,
         'startiter' : startiter,
         'cases_filename': cases_filename,
         'hpc': hpc,
@@ -701,9 +696,7 @@ def createmodelthreads(envVar):
             launch_single_case_run(
                 options=ThreadInit['scen'],
                 caseSwitches=ThreadInit['caseSwitches'],
-                niter=ThreadInit['niter'],
                 reeds_path=ThreadInit['reeds_path'],
-                ccworkers=ThreadInit['ccworkers'],
                 startiter=ThreadInit['startiter'],
                 BatchName=ThreadInit['BatchName'],
                 case=ThreadInit['casename'],
@@ -727,9 +720,7 @@ def createmodelthreads(envVar):
             'scen': envVar['caseList'][i],
             'caseSwitches': envVar['caseSwitches'][i],
             'batch_case':envVar['BatchName']+'_'+envVar['casenames'][i],
-            'niter':envVar['niter'],
             'reeds_path':envVar['reeds_path'],
-            'ccworkers':envVar['ccworkers'],
             'startiter':envVar['startiter'],
             'BatchName':envVar['BatchName'],
             'casename':envVar['casenames'][i],
@@ -756,8 +747,6 @@ def write_batch_script(
     cases_filename,
     hpc,
     startiter,
-    niter,
-    ccworkers,
     BatchName,
     case,
 ):
@@ -1001,12 +990,12 @@ def write_batch_script(
             )
         elif caseSwitches['timetype'] == 'int':
             setup_intertemporal(
-                caseSwitches, startiter, niter, ccworkers,
-                solveyears, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
+                caseSwitches, startiter, hpc,
+                solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
             )
         elif caseSwitches['timetype'] == 'win':
             setup_window(
-                caseSwitches, startiter, niter, ccworkers, reeds_path,
+                caseSwitches, startiter, reeds_path,
                 batch_case, toLogGamsString, modeledyears, OPATH,
             )
 
@@ -1017,8 +1006,15 @@ def write_batch_script(
         big_comment('Output processing', OPATH)
         if not LINUXORMAC:
             OPATH.writelines("setlocal enabledelayedexpansion\n")
+        ### Intertemporal solves save all years together, so use the last iteration
+        if caseSwitches['timetype'] == 'int':
+            restartfile = os.path.join(
+                'g00files', f"{batch_case}_{int(caseSwitches['GSw_Int_MaxIter'])}")
+            OPATH.writelines(
+                f'r={restartfile}\n' if LINUXORMAC else f'set "r={restartfile}"\n'
+            )
         ### If not iterating, run for iteration 0
-        if not int(caseSwitches['GSw_PRM_StressIterateMax']):
+        elif not int(caseSwitches['GSw_PRM_StressIterateMax']):
             OPATH.writelines(
                 f"r={os.path.join('g00files', f'{batch_case}_{max(solveyears)}i0')}\n"
                 if LINUXORMAC else
@@ -1112,17 +1108,25 @@ def write_batch_script(
             f"gams {Path('reeds','core','terminus','dump_alldata.gms')}"
             + ' o='+os.path.join('lstfiles','dump_alldata_{}_{}.lst'.format(BatchName,case))
         )
-        command_write = (
-            command
-            + ' r='+os.path.join('g00files','{}_{}_{}i0'.format(BatchName,case,solveyears[-1]))
-        )
-        with open(os.path.join(casedir,'dump_alldata' + ext), 'w+') as datadumper:
-            datadumper.writelines('cd ' + os.path.join(reeds_path,'runs','{}_{}'.format(BatchName,case)) + '\n')
-            for line in [
+        ## Intertemporal save files are named by iteration only, not by year
+        if caseSwitches['timetype'] == 'int':
+            maxiter = int(caseSwitches['GSw_Int_MaxIter'])
+            dumpfile = f'{batch_case}_{maxiter}'
+            dump_comments = [
+                f"By default, this script dumps data for the last iteration ({maxiter}).",
+                "To dump an earlier iteration, change the number at the end of the next line.",
+            ]
+        else:
+            dumpfile = f'{batch_case}_{solveyears[-1]}i0'
+            dump_comments = [
                 f"By default, this script dumps data for the first iteration of {solveyears[-1]}.",
                 "If more iterations were needed, increase the number at the end of the",
                 f"next line after 'i' (e.g. {solveyears[-1]}i0 -> {solveyears[-1]}i1)",
-            ]:
+            ]
+        command_write = command + ' r=' + os.path.join('g00files', dumpfile)
+        with open(os.path.join(casedir,'dump_alldata' + ext), 'w+') as datadumper:
+            datadumper.writelines('cd ' + os.path.join(reeds_path,'runs','{}_{}'.format(BatchName,case)) + '\n')
+            for line in dump_comments:
                 comment(line, datadumper)
             datadumper.writelines(command_write)
         if int(caseSwitches['dump_alldata']) or int(caseSwitches['debug']):
@@ -1343,8 +1347,6 @@ def generate_parallel_cases_batch_scripts(envVar):
             envVar['cases_filename'],
             envVar['hpc'],
             envVar['startiter'],
-            envVar['niter'],
-            envVar['ccworkers'],
             envVar['BatchName'],
             casename,
         )
@@ -1358,7 +1360,7 @@ def generate_parallel_cases_batch_scripts(envVar):
 
 
 def launch_single_case_run(
-    options, caseSwitches, niter, reeds_path, ccworkers, startiter,
+    options, caseSwitches, reeds_path, startiter,
     BatchName, case, cases_filename, hpc=False, debugnode=False
 ):
 
@@ -1378,8 +1380,6 @@ def launch_single_case_run(
         cases_filename,
         hpc,
         startiter,
-        niter,
-        ccworkers,
         BatchName,
         case,
     )
