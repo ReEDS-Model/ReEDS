@@ -31,14 +31,12 @@ def get_historical_units(inputs_case):
 
     # Rename techs for consistency with capital cost data from inputs.gdx
     tech_name_map = {
-        'csp-ns': 'csp1_1',
-        'dupv': 'upv_1',
-        'geohydro_allkm': 'geohydro_allkm_1',
+        'csp-ns': 'csp1',
+        'dupv': 'upv',
         'hyded': 'hydnd',
         'hydend': 'hydnd',
-        'pvb': 'upv_1',
-        'upv': 'upv_1',
-        'wind-ons': 'wind-ons_1'
+        'pvb': 'upv',
+        'wind-ofs': 'wind-ofs-fixed',
     }
     init_cap['i'] = init_cap['i'].str.lower().replace(tech_name_map)
 

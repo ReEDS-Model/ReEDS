@@ -55,21 +55,22 @@ def get_exog_outputs(inputs_case, tech, dfsc):
     dfexog = (
         pd.read_csv(os.path.join(inputs_case, f'exog_cap_{tech}.csv'))
         .merge(
-            dfsc.explode('sc_point_gid').reset_index()[['sc_point_gid','bin']],
+            dfsc.explode('sc_point_gid').reset_index()[['sc_point_gid','bin','class']],
             on='sc_point_gid',
         )
+        .rename(columns={'class':'c'})
     )
 
     ## Capacity by resource bin
     dfexog['rscbin'] = dfexog['bin'].map('bin{}'.format)
     capacity = (
-        dfexog.groupby(['*tech', 'region', 'rscbin', 'year'])
+        dfexog.groupby(['*tech', 'c', 'region', 'rscbin', 'year'])
         .MW.sum()
     )
 
     ## Average build year
     dfexog['MW_onlineyear'] = dfexog.MW * dfexog.onlineyear
-    dfsums = dfexog.groupby(['*tech', 'region', 'year'])[['MW', 'MW_onlineyear']].sum()
+    dfsums = dfexog.groupby(['*tech', 'c', 'region', 'year'])[['MW', 'MW_onlineyear']].sum()
     onlineyear = (
         (dfsums.MW_onlineyear / dfsums.MW)
         .dropna()
@@ -77,7 +78,7 @@ def get_exog_outputs(inputs_case, tech, dfsc):
         .reset_index()
     )
     onlineyear['v'] = 'init-1'
-    onlineyear = onlineyear.set_index(['*tech', 'v', 'region', 'year']).onlineyear
+    onlineyear = onlineyear.set_index(['*tech', 'c', 'v', 'region', 'year']).onlineyear
     return capacity, onlineyear
 
 
@@ -233,7 +234,8 @@ def process_dr_state_level(dr_type, disagg_data, state2r, deflate):
     dr_dat['class'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', ''))
 
     dr_dat.rename(columns={'variable': 'r', 'bin': 'variable'}, inplace=True)
-    dr_dat = dr_dat[['tech', 'r', 'value','var','variable']].fillna(0)
+    dr_dat['c'] = '0'
+    dr_dat = dr_dat[['tech', 'c', 'r', 'value','var','variable']].fillna(0)
 
     # Update supply curve capacity multiplier from state-level to region-level
     dr_capacity_scalar_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv'))
@@ -304,6 +306,8 @@ def main(
     ).squeeze(1)
     deflate = dollaryear.map(deflator).rename('Deflator')
 
+    collapsed = reeds.techs.get_collapsed_techs(inputs_case)
+
     #%% Load the existing RSC capacity (PV plants, wind, and CSP)
     rsc_wsc = pd.read_csv(os.path.join(inputs_case, "rsc_wsc.csv")).rename(columns={'*r':'r'})
 
@@ -355,7 +359,7 @@ def main(
             .rename(
                 columns={
                     "region": "r",
-                    "class": "*i",
+                    "class": "c",
                     "bin": "rscbin",
                     "cost_total_trans_usd_per_mw": "cost_trans",
                     "capital_adder_per_mw": "cost_cap",
@@ -363,15 +367,15 @@ def main(
             )
         )
 
-        cost_components["*i"] = f"wind-{s}_" + cost_components[
-            "*i"
-        ].astype(str)
+        cost_components["c"] = cost_components["c"].astype(str)
+        cost_components["*i"] = reeds.techs.get_tech_class_name(
+            pd.Series(f"wind-{s}", index=cost_components.index), cost_components["c"], collapsed)
         cost_components["rscbin"] = "bin" + cost_components[
             "rscbin"
         ].astype(str)
         cost_components = pd.melt(
             cost_components,
-            id_vars=["*i", "r", "rscbin"],
+            id_vars=["*i", "c", "r", "rscbin"],
             var_name="sc_cat",
             value_name="value",
         )
@@ -380,7 +384,10 @@ def main(
         spurout_list.append(
             wind[s]
             .reset_index()
-            .assign(i=f"wind-{s}_" + wind[s].reset_index()["class"].astype(str))
+            .assign(i=reeds.techs.get_tech_class_name(
+                pd.Series(f"wind-{s}", index=wind[s].reset_index().index),
+                wind[s].reset_index()["class"], collapsed))
+            .assign(c=wind[s].reset_index()["class"].astype(str))
             .assign(rscbin="bin" + wind[s].reset_index()["bin"].astype(str))
             .rename(columns={"region": "r"})
         )
@@ -440,7 +447,7 @@ def main(
                 exog_onlineyear_list.append(exog_onlineyear)
                 windin[s].round(3).to_csv(Path(inputs_case, f'supplycurve_wind-{s}.csv'))
             else:
-                exog_wind_rsc = pd.DataFrame(columns=["*tech", "region", "rscbin", "year", "MW"])
+                exog_wind_rsc = pd.DataFrame(columns=["*tech", "c", "region", "rscbin", "year", "MW"])
                 exog_wind_rsc.to_csv(fpath, index=False)
 
     # %%###############
@@ -462,17 +469,19 @@ def main(
     cost_components_upv = cost_components_upv.rename(
         columns={
             "region": "r",
-            "class": "*i",
+            "class": "c",
             "bin": "rscbin",
             "cost_total_trans_usd_per_mw": "cost_trans",
             "capital_adder_per_mw": "cost_cap",
         }
     )
-    cost_components_upv["*i"] = "upv_" + cost_components_upv["*i"].astype(str)
+    cost_components_upv["c"] = cost_components_upv["c"].astype(str)
+    cost_components_upv["*i"] = reeds.techs.get_tech_class_name(
+        pd.Series("upv", index=cost_components_upv.index), cost_components_upv["c"], collapsed)
     cost_components_upv["rscbin"] = "bin" + cost_components_upv["rscbin"].astype(str)
     cost_components_upv = pd.melt(
         cost_components_upv,
-        id_vars=["*i", "r", "rscbin"],
+        id_vars=["*i", "c", "r", "rscbin"],
         var_name="sc_cat",
         value_name="value",
     )
@@ -492,7 +501,10 @@ def main(
     upv["bin"] = "upvsc" + upv["bin"].astype(str)
 
     spurout_list.append(
-        upv.assign(i="upv_" + upv["class"].astype(str).str.strip("class"))
+        upv.assign(i=reeds.techs.get_tech_class_name(
+            pd.Series("upv", index=upv.index),
+            upv["class"].astype(str).str.strip("class"), collapsed))
+        .assign(c=upv["class"].astype(str).str.strip("class"))
         .assign(rscbin="bin" + upv["bin"].str.strip("upvsc"))
         .rename(columns={"region": "r"})
     )
@@ -542,10 +554,14 @@ def main(
         csp["class"] = "class" + csp["class"].astype(str)
         csp["bin"] = "cspsc" + csp["bin"].astype(str)
 
-        spurout_list.append(
-            csp.assign(i="csp_" + csp["class"].astype(str).str.strip("class"))
+        ## Duplicate the CSP spur-line parameters for each CSP configuration
+        cspspur = (
+            csp.assign(c=csp["class"].astype(str).str.strip("class"))
             .assign(rscbin="bin" + csp["bin"].str.strip("cspsc"))
             .rename(columns={"region": "r"})
+        )
+        spurout_list.append(
+            pd.concat([cspspur.assign(i=f"csp{i}") for i in range(1, csp_configs + 1)])
         )
 
         ### Pivot, with bins in long format
@@ -619,7 +635,10 @@ def main(
             spurout_list.append(
                 geo[s]
                 .reset_index()
-                .assign(i=f"{s}_allkm_" + geo[s].reset_index()["class"].astype(str))
+                .assign(i=reeds.techs.get_tech_class_name(
+                    pd.Series(f"{s}_allkm", index=geo[s].reset_index().index),
+                    geo[s].reset_index()["class"], collapsed))
+                .assign(c=geo[s].reset_index()["class"].astype(str))
                 .assign(rscbin="bin" + geo[s].reset_index()["bin"].astype(str))
                 .rename(columns={"region": "r"})
             )
@@ -714,11 +733,11 @@ def main(
         onlineyear_path = os.path.join(inputs_case, "exog_onlineyear.csv")
         exog_onlineyear = pd.concat([
             pd.read_csv(onlineyear_path)
-            .set_index(['*i', 'v', 'r', 't']).onlineyear,
+            .set_index(['*i', 'c', 'v', 'r', 't']).onlineyear,
             *exog_onlineyear_list,
         ])
         exog_onlineyear.index = exog_onlineyear.index.set_names(
-            ['*i', 'v', 'r', 't']
+            ['*i', 'c', 'v', 'r', 't']
         )
         exog_onlineyear = exog_onlineyear[
             ~exog_onlineyear.index.duplicated(keep='last')
@@ -728,6 +747,7 @@ def main(
     # %% Get supply-curve data for postprocessing
     spurcols = [
         'i',
+        'c',
         'r',
         'rscbin',
         'capacity',
@@ -741,30 +761,9 @@ def main(
         spurout.to_csv(os.path.join(inputs_case, "spur_parameters.csv"), index=False)
 
     ### Get spur-line and reinforcement distances if using in annual trans investment limit
-    poi_distance = spurout.copy()
-    ## Duplicate CSP entries for each CSP system design
-    poi_distance_csp = poi_distance.loc[poi_distance.i.str.startswith("csp")].copy()
-    poi_distance_csp_broadcasted = pd.concat(
-        [
-            poi_distance_csp.assign(
-                i=poi_distance_csp.i.str.replace("csp_", f"csp{i}_")
-            )
-            for i in range(1, csp_configs + 1)
-        ],
-        axis=0,
-    )
-    poi_distance_out = (
-        pd.concat(
-            [
-                poi_distance.loc[~poi_distance.i.str.startswith("csp")],
-                poi_distance_csp_broadcasted,
-            ],
-            axis=0,
-        )
-        ## Reformat to save for GAMS
-        .rename(columns={"i": "*i"})
-        .set_index(["*i", "r", "rscbin"])
-    )
+    ## Reformat to save for GAMS
+    poi_distance_out = spurout.rename(columns={"i": "*i"})
+    poi_distance_out = poi_distance_out.set_index(["*i", "c", "r", "rscbin"])
     ## Convert to miles
     distance_spur = (poi_distance_out.dist_spur_km.rename("miles") / 1.609).round(3)
     if write:
@@ -840,8 +839,9 @@ def main(
     alloutcost["class"] = alloutcost["class"].map(lambda x: x.lstrip("class"))
 
     allout = pd.concat([outcapfin, alloutcost])
-    allout["tech"] = allout["tech"] + "_" + allout["class"].astype(str)
-    alloutm = pd.melt(allout, id_vars=["r", "tech", "var"])
+    allout["c"] = allout["class"].astype(str)
+    allout["tech"] = reeds.techs.get_tech_class_name(allout["tech"], allout["class"], collapsed)
+    alloutm = pd.melt(allout, id_vars=["r", "tech", "c", "var"])
     alloutm.rename(columns={"bin":"variable"}, inplace=True)
     alloutm = alloutm.loc[alloutm.variable != "class"].copy()
     allout_list = [alloutm]
@@ -879,7 +879,8 @@ def main(
     hyddat["class"] = hyddat["class"].map(lambda x: x.replace("hydclass", ""))
 
     hyddat.rename(columns={"variable": "r", "bin": "variable"}, inplace=True)
-    hyddat = hyddat[["tech", "r", "value", "var", "variable"]].fillna(0)
+    hyddat["c"] = "0"
+    hyddat = hyddat[["tech", "c", "r", "value", "var", "variable"]].fillna(0)
     allout_list.append(hyddat)
 
     #########################################
@@ -912,13 +913,15 @@ def main(
                     columns='bin', values=dict_capcost_col[c], index=['region']
                 ).fillna(0)
                 .assign(tech='pumped-hydro',var=c)
-                .reset_index() 
+                .reset_index()
                 for c in dict_capcost_col
             }
         )
         # Pivot with bins in long format and append to output dataframe
         psh_out = pd.melt(psh_out, id_vars=['region','tech','var'])
         psh_out.rename(columns={'region':'r','bin':'variable'}, inplace=True)
+        psh_out["c"] = "0"
+        psh_out = psh_out[hyddat.columns].copy()
         allout_list.append(psh_out)
 
         if write:
@@ -1016,12 +1019,12 @@ def main(
     alloutm = (
         pd.concat(allout_list)
         .pivot(
-            index=["r", "tech", "variable"], columns=["var"], values=["value"]
+            index=["r", "tech", "c", "variable"], columns=["var"], values=["value"]
         )
         .dropna()["value"]
         .reset_index()
-        .melt(id_vars=["r", "tech", "variable"])[
-            ["tech", "r", "var", "variable", "value"]
+        .melt(id_vars=["r", "tech", "c", "variable"])[
+            ["tech", "c", "r", "var", "variable", "value"]
         ]
         ### Rename the first column so GAMS reads the header as a comment
         .rename(columns={"tech": "*i", "var": "sc_cat", "variable": "rscbin"})
@@ -1046,6 +1049,7 @@ def main(
             geohydro_rsc.loc[geohydro_rsc.sc_cat == "cost", "value"] *= deflate[
                 "geo_rsc_{}".format(geohydrosupplycurve)
             ]
+            geohydro_rsc["c"] = geohydro_rsc["c"].astype(str)
             geohydro_rsc["rscbin"] = "bin1"
             alloutm = pd.concat([alloutm, geohydro_rsc])
 
@@ -1059,6 +1063,7 @@ def main(
             egs_rsc.loc[egs_rsc.sc_cat == "cost", "value"] *= deflate[
                 "geo_rsc_{}".format(egssupplycurve)
             ]
+            egs_rsc["c"] = egs_rsc["c"].astype(str)
             egs_rsc["rscbin"] = "bin1"
             alloutm = pd.concat([alloutm, egs_rsc])
 
@@ -1073,11 +1078,13 @@ def main(
         egsnearfield_rsc.loc[egsnearfield_rsc.sc_cat == "cost", "value"] *= deflate[
             "geo_rsc_{}".format(egsnearfieldsupplycurve)
         ]
+        egsnearfield_rsc["c"] = egsnearfield_rsc["c"].astype(str)
         egsnearfield_rsc["rscbin"] = "bin1"
         alloutm = pd.concat([alloutm, egsnearfield_rsc])
 
     ### Combine with cost components
     alloutm = pd.concat([alloutm, cost_components_upv, cost_components_wind])
+    alloutm = alloutm[["*i", "c", "r", "sc_cat", "rscbin", "value"]]
     if write:
         alloutm.to_csv(
             os.path.join(inputs_case, "rsc_combined.csv"), index=False, header=True
@@ -1117,7 +1124,9 @@ def main(
     ###### Site maps
     ### UPV
     sitemap_upv = (
-        upvin.assign(i="upv_" + upvin["class"].astype(str))
+        upvin.assign(i=reeds.techs.get_tech_class_name(
+            pd.Series("upv", index=upvin.index), upvin["class"], collapsed))
+        .assign(c=upvin["class"].astype(str))
         .assign(rscbin="bin" + upvin["bin"].astype(str))
         .assign(x="i" + upvin["sc_point_gid"].astype(str))
     )
@@ -1125,13 +1134,15 @@ def main(
         sitemap_upv
         ### Assign rb's based on the no-exclusions transmission table
         .assign(r=sitemap_upv.x.map(spursites.set_index("x").r))[
-            ["i", "r", "rscbin", "x"]
+            ["i", "c", "r", "rscbin", "x"]
         ].rename(columns={"i": "*i"})
     )
     ### wind-ons
     sitemap_windons = (
         windin["ons"]
-        .assign(i="wind-ons_" + windin["ons"]["class"].astype(str))
+        .assign(i=reeds.techs.get_tech_class_name(
+            pd.Series("wind-ons", index=windin["ons"].index), windin["ons"]["class"], collapsed))
+        .assign(c=windin["ons"]["class"].astype(str))
         .assign(rscbin="bin" + windin["ons"]["bin"].astype(str))
         .assign(x="i" + windin["ons"]["sc_point_gid"].astype(str))
     )
@@ -1139,7 +1150,7 @@ def main(
         sitemap_windons
         ### Assign r's based on the no-exclusions transmission table
         .assign(r=sitemap_windons.x.map(spursites.set_index("x").r))[
-            ["i", "r", "rscbin", "x"]
+            ["i", "c", "r", "rscbin", "x"]
         ].rename(columns={"i": "*i"})
     )
 
@@ -1149,7 +1160,10 @@ def main(
     if use_geohydro_rev_sc:
         sitemap_geohydro = (
             geoin["geohydro"]
-            .assign(i="geohydro_allkm_" + geoin["geohydro"]["class"].astype(str))
+            .assign(i=reeds.techs.get_tech_class_name(
+                pd.Series("geohydro_allkm", index=geoin["geohydro"].index),
+                geoin["geohydro"]["class"], collapsed))
+            .assign(c=geoin["geohydro"]["class"].astype(str))
             .assign(rscbin="bin" + geoin["geohydro"]["bin"].astype(str))
             .assign(x="i" + geoin["geohydro"]["sc_point_gid"].astype(str))
         )
@@ -1157,7 +1171,7 @@ def main(
             sitemap_geohydro
             ### Assign rb's based on the no-exclusions transmission table
             .assign(r=sitemap_geohydro.x.map(spursites.set_index("x").r))[
-                ["i", "r", "rscbin", "x"]
+                ["i", "c", "r", "rscbin", "x"]
             ].rename(columns={"i": "*i"})
         )
         spurline_sitemap_list.append(sitemap_geohydro)
@@ -1165,7 +1179,9 @@ def main(
     if use_egs_rev_sc:
         sitemap_egs = (
             geoin["egs"]
-            .assign(i="egs_allkm_" + geoin["egs"]["class"].astype(str))
+            .assign(i=reeds.techs.get_tech_class_name(
+                pd.Series("egs_allkm", index=geoin["egs"].index), geoin["egs"]["class"], collapsed))
+            .assign(c=geoin["egs"]["class"].astype(str))
             .assign(rscbin="bin" + geoin["egs"]["bin"].astype(str))
             .assign(x="i" + geoin["egs"]["sc_point_gid"].astype(str))
         )
@@ -1173,7 +1189,7 @@ def main(
             sitemap_egs
             ### Assign rb's based on the no-exclusions transmission table
             .assign(r=sitemap_egs.x.map(spursites.set_index("x").r))[
-                ["i", "r", "rscbin", "x"]
+                ["i", "c", "r", "rscbin", "x"]
             ].rename(columns={"i": "*i"})
         )
         spurline_sitemap_list.append(sitemap_egs)
@@ -1182,6 +1198,7 @@ def main(
     spurline_sitemap = spurline_sitemap.loc[
         spurline_sitemap.x.isin(spursites.x.values)
     ].copy()
+    spurline_sitemap = spurline_sitemap[["*i", "c", "r", "rscbin", "x"]]
     if write:
         spurline_sitemap.to_csv(
             os.path.join(inputs_case, "spurline_sitemap.csv"), index=False

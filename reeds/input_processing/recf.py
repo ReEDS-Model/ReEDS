@@ -288,14 +288,14 @@ def calculate_regional_distpv_cf(inputs_case, cap_min=0.0001):
 
 # Identify resources with missing classes and assign them to 
 # closest resources of similar classes
-def check_missing_class_resource(existing_techs, resources):
-    missing_class_resource = existing_techs.merge(
-        resources[['i','r']], on=['i','r'], how='left', indicator=True,
+def check_missing_class_resource(existing_techs, resources, keys):
+    missing_class_resource = existing_techs[keys].drop_duplicates().merge(
+        resources[keys].astype(str), on=keys, how='left', indicator=True,
     )
     missing_class_resource = missing_class_resource[
         missing_class_resource['i'].str.contains('upv|wind')].reset_index(drop=True)
     missing_class_resource = missing_class_resource[
-        missing_class_resource['_merge'] == 'left_only'][['i','r']].copy()
+        missing_class_resource['_merge'] == 'left_only'][keys].copy()
     
     if len(missing_class_resource) > 0:
             # Print out missing classes
@@ -310,7 +310,15 @@ def check_missing_class_resource(existing_techs, resources):
         raise ValueError(err)
     else:
         print('All capacities and resources are matched.')
-            
+
+
+def label_class_region(tech, columns, collapsed):
+    """Relabel {c}|{r} profile columns as {i}|{c}|{r}"""
+    return [
+        '|'.join([reeds.techs.get_tech_class_name(tech, c, collapsed), c, r])
+        for c, r in (col.split('|') for col in columns)
+    ]
+
 
 #%% ===========================================================================
 ### --- MAIN FUNCTION ---
@@ -361,6 +369,7 @@ def main(reeds_path, inputs_case):
         # Interpreting GAMS syntax in tech-subset-table.csv
         techs[tech] = reeds.techs.expand_star(techs[tech])
     vre_dist = techs['VRE_DISTRIBUTED']
+    collapsed = reeds.techs.get_collapsed_techs(inputs_case)
 
     #%% Read capacity factor profiles
 
@@ -370,11 +379,11 @@ def main(reeds_path, inputs_case):
         'wind-ons',
         weather_years
     )
-    df_windons.columns = ['wind-ons_' + col for col in df_windons]
+    df_windons.columns = label_class_region('wind-ons', df_windons.columns, collapsed)
     ### Don't do aggregation in this case, so make a 1:1 lookup table
     lookup = pd.DataFrame({'ragg':df_windons.columns.values})
     lookup['r'] = lookup.ragg.map(lambda x: x.rsplit('|',1)[1])
-    lookup['i'] = lookup.ragg.map(lambda x: x.rsplit('|',1)[0])
+    lookup['i'] = lookup.ragg.map(lambda x: x.split('|')[0])
 
     ### Offshore Wind
     # If offshore wind is turned off, create an empty dataframe with the same
@@ -387,7 +396,7 @@ def main(reeds_path, inputs_case):
             'wind-ofs',
             weather_years
         )
-        df_windofs.columns = ['wind-ofs_' + col for col in df_windofs]
+        df_windofs.columns = label_class_region('wind-ofs', df_windofs.columns, collapsed)
 
     ### UPV
     df_upv = calculate_class_region_cf_hourly(
@@ -395,7 +404,7 @@ def main(reeds_path, inputs_case):
         'upv',
         weather_years
     )
-    df_upv.columns = ['upv_' + col for col in df_upv]
+    df_upv.columns = label_class_region('upv', df_upv.columns, collapsed)
 
     # If DistPV is turned off, create an empty dataframe with the same index as df_upv to concat
     if int(sw['GSw_distpv']) == 0: 
@@ -415,8 +424,8 @@ def main(reeds_path, inputs_case):
 
     ### Format PV+battery profiles
     # Get the PVB types
-    pvb_ilr = pd.read_csv(
-        os.path.join(inputs_case, 'pvb_ilr.csv'),
+    ilr_pvb = pd.read_csv(
+        os.path.join(inputs_case, 'ilr_pvb.csv'),
         header=0, names=['pvb_type','ilr'], index_col='pvb_type').squeeze(1)
     df_pvb = {}
     # Override GSw_PVB_Types if GSw_PVB is turned off
@@ -425,14 +434,14 @@ def main(reeds_path, inputs_case):
         else []
     )
     for pvb_type in GSw_PVB_Types:
-        ilr = int(pvb_ilr['pvb{}'.format(pvb_type)] * 100)
+        ilr = int(ilr_pvb['pvb{}'.format(pvb_type)] * 100)
         # If PVB uses same ILR as UPV then use its profile
         infile = 'recf_upv' if ilr == scalars['ilr_utility'] * 100 else f'recf_upv_{ilr}AC'
         df_pvb[pvb_type] = reeds.io.read_file(
             os.path.join(inputs_case,infile+'.h5'),
         )
-        df_pvb[pvb_type].columns = [f'pvb{pvb_type}_{c}'
-                                    for c in df_pvb[pvb_type].columns]
+        df_pvb[pvb_type].columns = label_class_region(
+            f'pvb{pvb_type}', df_pvb[pvb_type].columns, collapsed)
         df_pvb[pvb_type].index = df_upv.index.copy()
 
     ### Concat RECF data
@@ -447,7 +456,7 @@ def main(reeds_path, inputs_case):
     ### Add the other recf techs to the resources lookup table
     toadd = pd.DataFrame({'ragg': [c for c in recf.columns if c not in lookup.ragg.values]})
     toadd['r'] = [c.rsplit('|', 1)[1] for c in toadd.ragg.values]
-    toadd['i'] = [c.rsplit('|', 1)[0] for c in toadd.ragg.values]
+    toadd['i'] = [c.split('|')[0] for c in toadd.ragg.values]
     resources = (
         pd.concat([lookup, toadd], axis=0, ignore_index=True)
         .rename(columns={'ragg':'resource','r':'area','i':'tech'})
@@ -458,8 +467,7 @@ def main(reeds_path, inputs_case):
     #    -- Performing Resource Modifications --    #
     #################################################
     if int(sw['GSw_OfsWind']) == 0:
-        wind_ofs_resource = ['wind-ofs_' + str(n) for n in range(1,16)]
-        resources = resources[~resources['tech'].isin(wind_ofs_resource)]
+        resources = resources[~resources['tech'].isin(techs['OFSWIND'])]
     
     # Sorting profiles of resources to match the order of the rows in resources
     resources = resources.sort_values(['resource','area'])
@@ -473,7 +481,13 @@ def main(reeds_path, inputs_case):
     # Set the column names for resources to match ReEDS
     resources['ccreg'] = resources.area.map(r2ccreg)
     resources.rename(columns={'area':'r','tech':'i'}, inplace=True)
-    resources = resources[['r','i','ccreg','resource']]
+    i2c = reeds.techs.get_class_map(inputs_case)
+    ## Read the class from {i}|{c}|{r} labels; profiles labeled {i}|{r} use the class of i from i_c
+    resources['c'] = [
+        x.split('|')[1] if x.count('|') == 2 else i2c.get(i)
+        for x, i in zip(resources['resource'], resources['i'])
+    ]
+    resources = resources[['r','i','c','ccreg','resource']]
 
 
     #%%### Concentrated solar thermal power (CSP)
@@ -491,18 +505,18 @@ def main(reeds_path, inputs_case):
 
     csp_resources = (
         csp_resources
-        .assign(i=csp_resources['tech'] + '_' + csp_resources['class'].astype(str))
+        .assign(i=csp_resources['tech'])
+        .assign(c=csp_resources['class'].astype(str))
         .assign(resource=csp_resources['tech'] + '_' + csp_resources['resource'])
         .assign(ccreg=csp_resources.r.map(r2ccreg))
-        [['i','r','resource','ccreg']]
-    )    
+    )
+    csp_resources = csp_resources[['i','r','c','resource','ccreg']]
     ###### Simulate CSP dispatch for each design
     ### Get solar multiples
     sms = {tech: scalars[f'csp_sm_{tech.strip("csp")}'] for tech in csptechs}
     ### Get storage durations
     storage_duration = reeds.io.read_input(inputs_case, 'storage_duration').set_index('i').squeeze(1)
-    ## All CSP resource classes have the same duration for a given tech, so just take the first one
-    durations = {tech: storage_duration[f'csp{tech.strip("csp")}_1'] for tech in csptechs}
+    durations = {tech: storage_duration[tech] for tech in csptechs}
     ### Run the dispatch simulation for modeled regions
 
     csp_system_cf = pd.concat({
@@ -520,21 +534,19 @@ def main(reeds_path, inputs_case):
     #%% Assign existing and prescribed generator technology classes if it is not exist in resouces. 
     ### Collect all existing and prescribed generator technology classes - region combinations
     existing_exog_techs = pd.concat([
-        pd.read_csv(Path(inputs_case,f'exog_cap_{i}.csv'))
+        pd.read_csv(Path(inputs_case,f'exog_{i}_rsc.csv'), dtype={'c': str})
         .rename(columns={'*tech':'i', 'region':'r'})
-        for i in ['upv', 'wind-ons', 'wind-ofs']
-    ])[['i','r']].drop_duplicates()
+        for i in ['upv', 'wind_ons', 'wind_ofs']
+    ])[['i','c','r']].drop_duplicates()
     prescribed_rsc = (
-        pd.read_csv(os.path.join(inputs_case, 'prescribed_rsc.csv')).rename(columns={'*i':'i'})
-        [['i', 'r']].drop_duplicates()
+        pd.read_csv(os.path.join(inputs_case, 'prescribed_rsc.csv'), dtype={'c': str})
+        .rename(columns={'*i':'i'})
+        [['i', 'c', 'r']].drop_duplicates()
     )
-    existing_techs = pd.concat(
-        [existing_exog_techs, prescribed_rsc],
-        axis=0, ignore_index=True
-    )[['i','r']].drop_duplicates()
 
     # Check missing technology-class - region combinations in resources
-    check_missing_class_resource(existing_techs, resources)
+    check_missing_class_resource(existing_exog_techs, resources, keys=['i','c','r'])
+    check_missing_class_resource(prescribed_rsc, resources, keys=['i','c','r'])
     
     #%% Check for errors
     nulls = recf.isnull().sum()
@@ -548,10 +560,18 @@ def main(reeds_path, inputs_case):
     #    -- Data Write-Out --    #
     ##############################
 
+    ### Key each profile by tech, class and region
+    rekey = dict(zip(
+        resources['resource'],
+        resources['i'] + '|' + resources['c'].astype(str) + '|' + resources['r'],
+    ))
+    recf.columns = recf.columns.map(rekey)
+    resources['resource'] = resources['resource'].map(rekey)
+
     reeds.io.write_profile_to_h5(recf.astype(np.float16), 'recf.h5', inputs_case)
     resources.to_csv(os.path.join(inputs_case,'resources.csv'), index=False)
     ### Write the CSP solar field CF (no SM or storage) for hourly_writetimeseries.py
-    cspcf = cspcf.rename(columns=dict(zip(cspcf.columns, [f'csp_{i}' for i in cspcf.columns])))
+    cspcf = cspcf.rename(columns=dict(zip(cspcf.columns, [f'csp|{i}' for i in cspcf.columns])))
     reeds.io.write_profile_to_h5(cspcf.astype(np.float32), 'csp.h5', inputs_case)
     ### Overwrite the original hierarchy.csv based on capcredit_hierarchy_level
     (

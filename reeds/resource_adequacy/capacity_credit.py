@@ -62,7 +62,7 @@ def set_marg_vre_step_size(t, sw, gdx, hierarchy):
 
     # load investment data for all techs
     techs = gdx['i_subsets'].pivot(columns='i_subtech',index='i',values='Value')
-    inv = gdx['inv_ivrt'].astype({'t':int})
+    inv = gdx['inv_icvrt'].astype({'t':int})
 
     # get investment from any previous steps under consideration
     inv_last_years = inv[inv['t'].isin(prev_year_list)]
@@ -119,7 +119,8 @@ def reeds_cc(t, tnext, casedir):
     #%% Load some inputs
     inputs_case = os.path.join(casedir, 'inputs_case')
     hierarchy = reeds.io.get_hierarchy(casedir).reset_index()
-    resources = pd.read_csv(os.path.join(inputs_case, 'resources.csv'))
+    resources = pd.read_csv(
+        os.path.join(inputs_case, 'resources.csv'), dtype={'c': str})
 
     reeds_data = os.path.join(casedir, 'handoff', 'reeds_data')
     cap = pd.read_csv(os.path.join(reeds_data, f'max_cap_{t}.csv'))
@@ -360,8 +361,11 @@ def reeds_cc(t, tnext, casedir):
         .assign(t=str(tnext))
         .merge(resources.drop('ccreg',axis=1), on='resource', how='left')
     )
-    ### Reorder to match ReEDS convention
-    cc_old = cc_old.reindex(['i','r','ccreg','ccseason','t','value'], axis=1)
+    ### Reorder to match ReEDS convention; resource classes that share a tech name are summed
+    cc_old = (
+        cc_old.groupby(['i','r','ccreg','ccseason','t'], sort=False, dropna=False, as_index=False)
+        .value.sum()
+    )
 
     sdbin_size = (
         pd.concat(dict_sdbin_size, axis=0)
@@ -380,7 +384,7 @@ def reeds_cc(t, tnext, casedir):
         .assign(t=str(tnext))
     )
     ### Reorder to match ReEDS convention
-    cc_mar = cc_mar.reindex(['i','r','ccreg','ccseason','t','value'], axis=1)
+    cc_mar = cc_mar.reindex(['i','c','r','ccreg','ccseason','t','value'], axis=1)
 
     mean_forced_outage_rate = (
         pd.concat(dict_mean_forced_outage_rate, names=('ccreg', 'ccseason'))

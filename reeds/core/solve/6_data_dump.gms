@@ -40,12 +40,12 @@ cap_exist(i,v,r)                   "--MW-- capacity that exists in the current s
 cap_exog_filt(i,v,r)               "--MW-- exogenous capacity"
 cap_hyd_szn_adj_filt(i,allszn,r)   "--fraction-- seasonal hydro capacity adjustment filtered for the previous solve year"
 cap_init(i,v,r)                    "--MW-- initial capacity"
-cap_ivrt(i,v,r,t)                  "--MW-- generation power capacity"
+cap_icvrt(i,c,v,r,t)                "--MW-- generation power capacity"
 cap_energy_ivrt(i,v,r,t)           "--MWh-- generation energy capacity"
 cap_pvb(i,v,r)                     "--MW-- Hybrid PV+battery capacity (PV)"
 cap_trans_energy(r,rr,trtype)      "--MW-- transmission capacity for energy trading"
 cap_trans_prm(r,rr,trtype)         "--MW-- transmission capacity for PRM trading"
-cf_adj_t_filt(i,v,t)               "--fraction-- capacity factor adjustment for wind"
+cf_adj_t_filt(i,c,v,t)             "--fraction-- capacity factor adjustment for wind"
 cost_cap_filt(i,t)                 "--2004$/MW-- technology capital costs"
 cost_cap_fin_mult_filt(i,r,t)      "--unitless-- capital cost financial multipliers"
 cost_vom_filt(i,v,r)               "--$/MWh-- VO&M costs filtered for the previous solve year and existing capacity"
@@ -57,15 +57,15 @@ emit_rate_filt(e,i,v,r)            "--metric tons/MWh-- emission rate for the pr
 gen_h_stress_filt(s,i,r,allh,t)      "--MW-- generation by stress timeslice with charge and production load as negative generation"
 heat_rate_filt(i,v,r)              "--MMBtu/MWh-- heat rate"
 inv_cond_filt(i,v,t)               "--set-- vintage-year mapping for investments by technology"
-inv_ivrt(i,v,r,t)                  "--MW-- investments in power generation capacity"
+inv_icvrt(i,c,v,r,t)                "--MW-- investments in power generation capacity"
 inv_energy_ivrt(i,v,r,t)           "--MWh-- investments in energy generation capacity"
 load_finito_rt(r,allh,t)           "--MW-- total load from industrial sectors and converted fuels modeled by FINITO"
-m_cf_filt(i,v,r,allh)              "--fraction-- capacity factor used in the model"
+m_cf_filt(i,c,v,r,allh)            "--fraction-- capacity factor used in the model"
 m_cf_szn_filt(i,v,r,allszn)        "--fraction-- modelled capacity factors filtered for hydro resources to set seasonal energy constraints"
 minloadfrac_filt(r,i,allszn)       "--fraction-- modelled mingen fraction filtered for hydro resources to set mingen constraints"
 prod_filt(s,i,v,r,allh)              "--MW-- power consumed for PRODUCE.l"
 ra_cap_loadsite(r,t)               "--MW-- capacity of flexibly sited load"
-ret_ivrt(i,v,r,t)                  "--MW-- retirements of generation capacity"
+ret_icvrt(i,c,v,r,t)                "--MW-- retirements of generation capacity"
 ret(i,v,r)                         "--MW-- retirements of generation capacity"
 rsc_dat_filt(i,r,sc_cat,rscbin)    "--$/MW-- capital costs filtered for pumped-hydro so arbitrage value doesn't exceed capital costs"
 storage_eff_filt(i)                "--fraction-- storage efficiency filtered for the next solve year"
@@ -114,27 +114,32 @@ cap_exist_ir(i,r)$valcap_ir_filt(i,r) = sum{v, cap_exist(i,v,r) } ;
 cap_exist_iv(i,v)$valcap_iv_filt(i,v) = sum{r, cap_exist(i,v,r) } ;
 cap_exist_i(i)$valcap_i_filt(i) = sum{(r,v), cap_exist(i,v,r) } ;
 
-cap_ivrt(i,v,r,t)$([not (upv(i) or wind(i) or distpv(i))]$valcap(i,v,r,t)$trange(t)) = CAP.l(i,v,r,t) ;
+cap_icvrt(i,c,v,r,t)$[(not (upv(i) or wind(i) or distpv(i)))$valcap_class(i,c,v,r,t)$(not class_cap(i))$trange(t)] = CAP.l(i,v,r,t) ;
+cap_icvrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$class_cap(i)$(not (upv(i) or wind(i) or distpv(i)))$trange(t)] = CAP_CLASS.l(i,c,v,r,t) ;
 cap_energy_ivrt(i,v,r,t)$[valcap(i,v,r,t)$trange(t)$battery(i)] = CAP_ENERGY.l(i,v,r,t) ;
-cap_ivrt(i,v,r,t)$([upv(i) or wind(i) or distpv(i)]$valcap(i,v,r,t)) =
-    m_capacity_exog(i,v,r,t)$trange(t)
+* distpv exogenous capacity is not tracked by rscbin
+cap_icvrt(i,c,v,r,t)$[(upv(i) or wind(i) or distpv(i))$valcap_class(i,c,v,r,t)$trange(t)] =
+    (sum{rscbin, capacity_exog_rsc(i,c,v,r,rscbin,t) }$(not distpv(i)) + m_capacity_exog(i,c,v,r,t)$distpv(i))$trange(t)
     + sum{tt$[inv_cond(i,v,r,t,tt)$trange(tt)],
-          INV.l(i,v,r,tt) + INV_REFURB.l(i,v,r,tt)$[refurbtech(i)$Sw_Refurb]} ;
-cap_init(i,v,r)$([not distpv(i)]$valcap_ivr(i,v,r)) = sum{t$tcur(t), cap_ivrt(i,v,r,t)$initv(v) } ;
-cap_init(i,v,r)$(distpv(i)$valcap_ivr(i,v,r)) = sum{t$tfirst(t), cap_ivrt(i,v,r,t) } ;
-inv_ivrt(i,v,r,t)$[valcap(i,v,r,t)$trange(t)] = [INV.l(i,v,r,t) + INV_REFURB.l(i,v,r,t)]$valinv(i,v,r,t) + UPGRADES.l(i,v,r,t)$[upgrade(i)$valcap(i,v,r,t)$Sw_Upgrades] ;
+          sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC.l(i,c,v,r,rscbin,tt) }
+          + INV_REFURB.l(i,c,v,r,tt)$[refurbtech(i)$Sw_Refurb]} ;
+cap_init(i,v,r)$([not distpv(i)]$valcap_ivr(i,v,r)) = sum{(c,t)$[i_c(i,c)$tcur(t)], cap_icvrt(i,c,v,r,t)$initv(v) } ;
+cap_init(i,v,r)$(distpv(i)$valcap_ivr(i,v,r)) = sum{(c,t)$[i_c(i,c)$tfirst(t)], cap_icvrt(i,c,v,r,t) } ;
+inv_icvrt(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$trange(t)] =
+    [INV.l(i,v,r,t)$(not rsc_i(i))
+     + sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC.l(i,c,v,r,rscbin,t) }$rsc_i(i)
+     + INV_REFURB.l(i,c,v,r,t)]$valinv(i,v,r,t)
+    + UPGRADES.l(i,v,r,t)$[upgrade(i)$valcap(i,v,r,t)$Sw_Upgrades] ;
 inv_energy_ivrt(i,v,r,t)$[valcap(i,v,r,t)$trange(t)$battery(i)] = INV_ENERGY.l(i,v,r,t);
-inv_ivrt("distpv",v,r,t)$([trange(t)$(not tfirst(t))]$valcap("distpv",v,r,t)) = cap_ivrt("distpv",v,r,t) - sum{tt$tprev(t,tt), cap_ivrt("distpv",v,r,tt) } ;
-inv_ivrt("distpv","init-1",r,"%next_year%") = inv_distpv(r,"%next_year%") ;
+inv_icvrt("distpv",c,v,r,t)$[i_c("distpv",c)$trange(t)$(not tfirst(t))$valcap("distpv",v,r,t)] = cap_icvrt("distpv",c,v,r,t) - sum{tt$tprev(t,tt), cap_icvrt("distpv",c,v,r,tt) } ;
+inv_icvrt("distpv",c,"init-1",r,"%next_year%")$i_c("distpv",c) = inv_distpv(r,"%next_year%") ;
 
-ret_ivrt(i,v,r,t)$([trange(t)$(not tfirst(t))$newv(v)]$valcap(i,v,r,t)) = sum{tt$tprev(t,tt), cap_ivrt(i,v,r,tt)} - cap_ivrt(i,v,r,t) + inv_ivrt(i,v,r,t) ;
-ret_ivrt(i,v,r,t)$([abs(ret_ivrt(i,v,r,t) < 1e-6)]$valcap(i,v,r,t)) = 0 ;
+ret_icvrt(i,c,v,r,t)$[trange(t)$(not tfirst(t))$newv(v)$valcap_class(i,c,v,r,t)] = sum{tt$tprev(t,tt), cap_icvrt(i,c,v,r,tt)} - cap_icvrt(i,c,v,r,t) + inv_icvrt(i,c,v,r,t) ;
+ret_icvrt(i,c,v,r,t)$([abs(ret_icvrt(i,c,v,r,t) < 1e-6)]$valcap(i,v,r,t)) = 0 ;
 
-ret(i,v,r)$valcap_ivr(i,v,r) = sum{t, ret_ivrt(i,v,r,t) } ;
+ret(i,v,r)$valcap_ivr(i,v,r) = sum{(c,t)$i_c(i,c), ret_icvrt(i,c,v,r,t) } ;
 
-cap_exog_filt(i,v,r)$([not canada(i)]$valcap_ivr(i,v,r)) = sum{t$tnext(t), m_capacity_exog(i,v,r,t) } ;
-
-;
+cap_exog_filt(i,v,r)$([not canada(i)]$valcap_ivr(i,v,r)) = sum{(c,t)$tnext(t), m_capacity_exog(i,c,v,r,t) } ;
 
 *============================
 * Filter necessary input data
@@ -145,7 +150,7 @@ avail_filt(i,v,r,szn)$[cap_exist_iv(i,v)$(not vre(i))] =
 
 can_exports_h_filt(r,h) = sum{t$tcur(t), can_exports_h(r,h,t)} ;
 
-can_imports_cap(i,v,r)$canada(i) = sum{t$tcur(t), m_capacity_exog(i,v,r,t) } ;
+can_imports_cap(i,v,r)$canada(i) = sum{(c,t)$tcur(t), m_capacity_exog(i,c,v,r,t) } ;
 
 can_imports_szn_filt(r,szn) = sum{t$tcur(t), can_imports_szn(r,szn,t)} ;
 
@@ -161,8 +166,8 @@ cost_cap_fin_mult_filt(i,r,t)$([storage_standalone(i)]) = cost_cap_fin_mult(i,r,
 
 cost_vom_filt(i,v,r)$cap_exist(i,v,r) = sum{t$tcur(t), cost_vom(i,v,r,t) } ;
 
-cf_adj_t_filt(i,v,t)$[cap_exist_iv(i,v)$trange(t)] = sum{c$i_c(i,c), cf_adj_t(i,c,v,t) } ;
-cf_adj_t_filt(i,v,"%next_year%") = sum{c$i_c(i,c), cf_adj_t(i,c,v,"%next_year%") }$(vre(i) or pvb(i)) ;
+cf_adj_t_filt(i,c,v,t)$[i_c(i,c)$cap_exist_iv(i,v)$trange(t)] = cf_adj_t(i,c,v,t) ;
+cf_adj_t_filt(i,c,v,"%next_year%")$i_c(i,c) = cf_adj_t(i,c,v,"%next_year%")$(vre(i) or pvb(i)) ;
 
 ctt_i_ii_filt(i,ii) = ctt_i_ii(i,ii)$cap_exist_i(i) ;
 
@@ -174,14 +179,14 @@ heat_rate_filt(i,v,r)$cap_exist(i,v,r) = sum{t$tcur(t), heat_rate(i,v,r,t) } ;
 
 inv_cond_filt(i,v,t)$[(vre(i) or pvb(i))$tnext(t)] = sum{(tt,r), inv_cond(i,v,r,tt,t) } ;
 
-m_cf_filt(i,v,r,h)$[(vre(i) or pvb(i))$cap_exist(i,v,r)] = sum{(t,c)$[tnext(t)$i_c(i,c)], m_cf(i,c,v,r,h,t) } ;
+m_cf_filt(i,c,v,r,h)$[i_c(i,c)$(vre(i) or pvb(i))$cap_exist(i,v,r)] = sum{t$tnext(t), m_cf(i,c,v,r,h,t) } ;
 
 m_cf_szn_filt(i,v,r,szn)$[hydro(i)$cap_exist(i,v,r)] = sum{t$tcur(t), m_cf_szn(i,v,r,szn,t) } ;
 
 minloadfrac_filt(r,i,szn)$[hydro(i)$cap_exist_ir(i,r)$szn_rep(szn)] =
     sum{h$h_szn(h,szn), minloadfrac(r,i,h) * hours(h) } / sum{h$h_szn(h,szn), hours(h) } ;
 
-rsc_dat_filt(i,r,"cost",rscbin)$[storage_standalone(i)$cap_exist_ir(i,r)] = rsc_dat(i,r,"cost",rscbin) ;
+rsc_dat_filt(i,r,"cost",rscbin)$[storage_standalone(i)$cap_exist_ir(i,r)] = sum{c, rsc_dat(i,c,r,"cost",rscbin) } ;
 
 
 storage_eff_filt(i)$storage(i) = sum{t$tnext(t), storage_eff(i,t) } ;
@@ -227,10 +232,7 @@ dr_shape_load_mod(s,i,v,r,h,t)$[tcur(t)$dr_shape(i)$hours(h)] =
 dr_shift_load_mod(s,i,v,r,h,t)$[tcur(t)$dr_shift(i)$hours(h)] =
                  STORAGE_IN.l(s,i,v,r,h,t)-GEN.l(s,i,v,r,h,t) ;
 
-* DR Shed load modification 
-gen_h_stress_filt(s,i,r,h,t)$[tcur(t)$valgen_irt(i,r,t)$h_stress_t(h,t)] =
-                sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,h,t)};
-
+* DR Shed load modification
 gen_h_stress_filt(s,i,r,allh,t)$[tcur(t)$valgen_irt(i,r,t)$h_stress_t(allh,t)] =
   sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,allh,t)};
 
@@ -244,7 +246,7 @@ prod_filt(s,i,v,r,h)$[sum{t$tcur(t), valcap(i,v,r,t)}$consume(i)$hours(h)] =
 execute_unload 'handoff%ds%reeds_data%ds%reeds_data_%cur_year%.gdx'
     avail_filt
     bcr
-    bir_pvb_config
+    bir_pvb
     can_exports_h_filt
     can_imports_cap
     can_imports_szn_filt
@@ -252,7 +254,7 @@ execute_unload 'handoff%ds%reeds_data%ds%reeds_data_%cur_year%.gdx'
     cap_exog_filt
     cap_hyd_szn_adj_filt
     cap_init
-    cap_ivrt
+    cap_icvrt
     cap_energy_ivrt
     cap_trans_energy
     cap_trans_prm
@@ -286,10 +288,10 @@ execute_unload 'handoff%ds%reeds_data%ds%reeds_data_%cur_year%.gdx'
     hydmin
     i
     ilr
-    ilr_pvb_config
+    ilr_pvb
     i_subsets
     inv_cond_filt
-    inv_ivrt
+    inv_icvrt
     inv_energy_ivrt
     ivt_num
     load_finito_rt
@@ -307,7 +309,7 @@ execute_unload 'handoff%ds%reeds_data%ds%reeds_data_%cur_year%.gdx'
     r_cendiv
     ra_cap_loadsite
     ret
-    ret_ivrt
+    ret_icvrt
     routes_filt
     rsc_dat_filt
     sdbin

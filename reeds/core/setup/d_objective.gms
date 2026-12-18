@@ -53,6 +53,13 @@ eq_ObjFn_inv(t)$tmodel(t)..
                        cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * INV(i,v,r,t)
                       }
 
+* --- capital cost difference of resource classes whose costs differ from cost_cap ---
+                  + sum{(i,c,v,r,rscbin)$[valinv_class(i,c,v,r,t)$classcost(i)$m_rscfeas(r,i,c,rscbin)
+                                          $cost_cap_class_frac_delta(i,c,t)],
+                       cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * cost_cap_class_frac_delta(i,c,t)
+                       * INV_RSC(i,c,v,r,rscbin,t)
+                      }
+
                   + sum{(i,v,r)$[valinv(i,v,r,t)$battery(i)],
                        cost_cap_fin_mult(i,r,t) * cost_cap_energy(i,t) * INV_ENERGY(i,v,r,t) 
                       }
@@ -74,8 +81,9 @@ eq_ObjFn_inv(t)$tmodel(t)..
 *but hydro and geo rsc_fin_mult is equal to the same value as cost_cap_fin_mult
 * Note: for OSW, export cable, inter-array and POI/substations are eligible for ITC. The rest are not. 
 * However we apply the ITC to all transmission costs to be consistent with LBW format
-                  + sum{(i,v,r,rscbin)$[m_rscfeas(r,i,rscbin)$valinv(i,v,r,t)$rsc_i(i)$(not spur_techs(i))],
-                      m_rsc_dat(r,i,rscbin,"cost") * rsc_fin_mult(i,r,t) * sum{ii$rsc_agg(i,ii), INV_RSC(ii,v,r,rscbin,t) } }
+                  + sum{(i,c,v,r,rscbin)$[valinv_class(i,c,v,r,t)$m_rscfeas(r,i,c,rscbin)$rsc_i(i)$(not spur_techs(i))],
+                      m_rsc_dat(r,i,c,rscbin,"cost") * rsc_fin_mult(i,r,t)
+                      * sum{ii$rsc_agg(i,ii), INV_RSC(ii,c,v,r,rscbin,t) } }
 
 * ---cost of spur lines modeled explicitly---
 * NOTE: no rsc_fin_mult(i,r,t) here, but it's 1 for upv and wind-ons anyway
@@ -90,10 +98,10 @@ eq_ObjFn_inv(t)$tmodel(t)..
 * --- cost of water access---
                   + [ (8760/1E6) * sum{ (i,v,w,r)$[i_w(i,w)$valinv(i,v,r,t)], sum{wst$i_wst(i,wst),
                                      m_watsc_dat(wst,"cost",r,t) } * water_rate(i,w) *
-                                        ( INV(i,v,r,t) + INV_REFURB(i,v,r,t)$[refurbtech(i)$Sw_Refurb] ) }
-                      + sum{(rscbin,i,v,r)$[m_rscfeas(r,i,rscbin)$psh(i)],
+                                        ( INV(i,v,r,t) + sum{c$valinv_class(i,c,v,r,t), INV_REFURB(i,c,v,r,t) }$[refurbtech(i)$Sw_Refurb] ) }
+                      + sum{(rscbin,i,c,v,r)$[i_c(i,c)$m_rscfeas(r,i,c,rscbin)$psh(i)],
                               sum{wst$i_wst(i,wst), m_watsc_dat(wst,"cost",r,t) } *
-                              ( INV_RSC(i,v,r,rscbin,t) * water_req_psh(r,rscbin) ) }$Sw_PSHwatercon
+                              INV_RSC(i,c,v,r,rscbin,t) * water_req_psh(r,rscbin) }$Sw_PSHwatercon
                     ]$Sw_WaterMain
 
 *slack variable to update water source type (wst) in the unit database
@@ -101,8 +109,8 @@ eq_ObjFn_inv(t)$tmodel(t)..
                   + sum{(wst,r), 1E6 * WATER_CAPACITY_LIMIT_SLACK(wst,r,t) }$[Sw_WaterMain$Sw_WaterCapacity]
 
 * --- cost of refurbishments of RSC tech---
-                  + sum{(i,v,r)$[Sw_Refurb$valinv(i,v,r,t)$refurbtech(i)],
-                      cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * INV_REFURB(i,v,r,t)
+                  + sum{(i,c,v,r)$[valinv_class(i,c,v,r,t)$Sw_Refurb$refurbtech(i)],
+                      cost_cap_fin_mult(i,r,t) * cost_cap(i,t) * INV_REFURB(i,c,v,r,t)
                       }
 
 * --- cost of interzonal AC transmission---
@@ -190,6 +198,11 @@ eq_Objfn_op(s,t)$tmodel(t)..
               + sum{(i,v,r)$[valcap(i,v,r,t)],
                    cost_fom(i,v,r,t) * CAP(i,v,r,t) }
 
+* fixed O&M difference of resource classes whose costs differ from cost_fom
+              + sum{(i,c,v,r)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)
+                               $cost_fom_class_frac_delta(i,c,v)],
+                   cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * CAP_CLASS(i,c,v,r,t) }
+
               + sum{(i,v,r)$[valcap(i,v,r,t)$battery(i)],
                    cost_fom_energy(i,v,r,t) * CAP_ENERGY(i,v,r,t) }
 
@@ -209,10 +222,11 @@ eq_Objfn_op(s,t)$tmodel(t)..
                     cost_acdc_vsc * trans_fom_frac * CAP_CONVERTER(r,t) }
 
 * spur lines modeled as part of supply curve
-              + sum{(i,v,r,rscbin)
-                    $[m_rscfeas(r,i,rscbin)$valcap(i,v,r,t)
+              + sum{(i,c,v,r,rscbin)
+                    $[m_rscfeas(r,i,c,rscbin)$valcap_class(i,c,v,r,t)
                     $rsc_i(i)$(not spur_techs(i))$(not sccapcosttech(i))],
-                    m_rsc_dat(r,i,rscbin,"cost_trans") * trans_fom_frac * CAP_RSC(i,v,r,rscbin,t) }
+                    m_rsc_dat(r,i,c,rscbin,"cost_trans") * trans_fom_frac
+                    * CAP_RSC(i,c,v,r,rscbin,t) }
 
 * spur lines modeled explicitly
               + sum{x$[Sw_SpurScen$xfeas(x)],
@@ -229,8 +243,16 @@ eq_Objfn_op(s,t)$tmodel(t)..
                    cost_fom(i,v,r,t) * retire_penalty(t) *
                    (CAP(i,v,r,t)
                     - INV(i,v,r,t)$valinv(i,v,r,t)
-                    - INV_REFURB(i,v,r,t)$[valinv(i,v,r,t)$refurbtech(i)$Sw_Refurb] 
+                    - sum{c$valinv_class(i,c,v,r,t), INV_REFURB(i,c,v,r,t) }$[refurbtech(i)$Sw_Refurb]
                     - UPGRADES(i,v,r,t)$[upgrade(i)$Sw_Upgrades] )
+                   }
+
+              - sum{(i,c,v,r)$[valcap_class(i,c,v,r,t)$newv(v)$classcost(i)$retiretech(i,v,r,t)$Sw_RetirePenalty
+                               $cost_fom_class_frac_delta(i,c,v)],
+                   cost_fom(i,v,r,t) * cost_fom_class_frac_delta(i,c,v) * retire_penalty(t) *
+                   (CAP_CLASS(i,c,v,r,t)
+                    - sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC(i,c,v,r,rscbin,t) }$valinv_class(i,c,v,r,t)
+                    - INV_REFURB(i,c,v,r,t)$[valinv_class(i,c,v,r,t)$refurbtech(i)$Sw_Refurb] )
                    }
 
 * ---operating reserve costs---

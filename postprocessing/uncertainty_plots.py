@@ -52,16 +52,14 @@ class Conventions:
     # --- Technology name mappings ---
     # tech_map1: Most simplified groupings
     tech_map1 = {
-        **{f'upv_{i}':'PV' for i in range(20)},
-        **{f'dupv_{i}':'PV' for i in range(20)},
-        **{f'wind-ons_{i}':'Wind' for i in range(20)},
-        **{f'wind-ofs_{i}':'Wind' for i in range(20)},
+        'upv': 'PV',
+        'wind-ons': 'Wind',
+        **{i: 'Wind' for i in ['wind-ofs-fixed', 'wind-ofs-floating']},
         **dict(zip(['nuclear','nuclear-smr', 'smr'], ['Nuclear']*20)),
         **dict(zip(
             ['gas-cc_re-cc','gas-ct_re-ct','re-cc','re-ct',
             'gas-cc_h2-ct','gas-ct_h2-ct','h2-cc','h2-ct',],
             ['H2 turbine']*20)),
-        **{f'battery_{i}':'Storage' for i in range(20)},
         **{'battery_li':'Storage', 'pumped-hydro':'Storage'},
         **dict(zip(
             ['coal-igcc', 'coaloldscr', 'coalolduns', 'gas-cc', 'gas-ct', 'coal-new', 'o-g-s',],
@@ -77,9 +75,10 @@ class Conventions:
             ],
             ['Fossil+CCS']*50)),
         **dict(zip(['dac','beccs_mod','beccs_max'],['CO2 removal']*20)),
-        **{f'egs_nearfield_{i}':'Geothermal' for i in range(20)},
-        **{f'geohydro_allkm_{i}':'Geothermal' for i in range(20)},
-        **{f'csp{i+1}_{j}':'CSP' for i in range(4) for j in range(20)},
+        **{'egs_allkm':'Geothermal'},
+        **{'egs_nearfield':'Geothermal'},
+        **{'geohydro_allkm':'Geothermal'},
+        **{f'csp{i+1}':'CSP' for i in range(4)},
         **{'csp-ns':'CSP'},
         **dict(zip(['hyded','hydend','hydnd','hydnpnd','hydud','hydund'], ['Hydro']*20)),
         **dict(zip(['biopower','can-imports','distpv','lfill-gas', "electrolyzer"], ['Others']*20)),
@@ -87,10 +86,9 @@ class Conventions:
 
     # tech_map2: Intermediate simplification
     tech_map2 = {
-        **{f'upv_{i}': 'PV' for i in range(20)},
-        **{f'dupv_{i}': 'PV' for i in range(20)},
-        **{f'wind-ons_{i}': 'Wind' for i in range(20)},
-        **{f'wind-ofs_{i}': 'Offshore Wind' for i in range(20)},
+        'upv': 'PV',
+        'wind-ons': 'Wind',
+        **{i: 'Offshore Wind' for i in ['wind-ofs-fixed', 'wind-ofs-floating']},
         'nuclear': 'Nuclear',
         **dict(zip(['nuclear-smr', 'smr'], ['Nuclear-SMR']*20)),
         **dict(zip(
@@ -98,7 +96,6 @@ class Conventions:
             'gas-cc_h2-ct','gas-ct_h2-ct','h2-cc','h2-ct'],
             ['H2 Turbine'] * 8
         )),
-        **{f'battery_{i}': 'Storage' for i in range(20)},
         **{'battery_li':'Storage', 'pumped-hydro':'Storage'},
         **dict(zip(
             ['coal-igcc', 'coaloldscr', 'coalolduns', 'coal-new'],
@@ -124,9 +121,10 @@ class Conventions:
         )),
         'o-g-s': 'o-g-s',
         **dict(zip(['dac','beccs_mod','beccs_max'], ['CO2 Removal'] * 3)),
-        **{f'egs_nearfield_{i}': 'Geothermal' for i in range(20)},
-        **{f'geohydro_allkm_{i}': 'Geothermal' for i in range(20)},
-        **{f'csp{i+1}_{j}': 'CSP' for i in range(4) for j in range(20)},
+        'egs_allkm': 'Geothermal',
+        'egs_nearfield': 'Geothermal',
+        'geohydro_allkm': 'Geothermal',
+        **{f'csp{i+1}': 'CSP' for i in range(4)},
         'csp-ns': 'CSP',
         **dict(zip(['hyded','hydend','hydnd','hydnpnd','hydud','hydund'], ['Hydro'] * 6)),
         **dict(zip(['biopower','can-imports','distpv','lfill-gas', "electrolyzer"], ['Others']*20)),
@@ -588,6 +586,10 @@ class DataFetcher:
             columns={'Value': 'Capacity (GW)', 't': 'year', 'i': 'tech'},
             inplace=True,
         )
+
+        # Sum over resource class
+        df = df.groupby(['tech', 'r', 'year'], as_index=False)['Capacity (GW)'].sum()
+
         return df
 
 
@@ -973,7 +975,8 @@ class DataFetcher:
                 items_map = Conventions.items_color_map[items_map_name][0]
                 if items_column == 'tech':
                     df['tech'] = df['tech'].str.lower().map(lambda x: items_map.get(x, x))
-                    df = df.groupby(['tech', 'r', 'year']).sum().reset_index()
+                    valcols = df.select_dtypes('number').columns.difference(['year'])
+                    df = df.groupby(['tech', 'r', 'year'])[valcols].sum().reset_index()
 
                     # Fill missing techs with 0
                     idx = pd.MultiIndex.from_product(

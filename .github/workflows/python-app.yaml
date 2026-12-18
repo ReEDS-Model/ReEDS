@@ -202,7 +202,7 @@ jobs:
         run: cat "$RUN_FOLDER/gamslog.txt"
 
       - name: Check ReEDS outputs
-        if: ${{ hashFiles(format('{0}/outputs/cap_ivrt.csv', env.RUN_FOLDER)) == '' }}
+        if: ${{ hashFiles(format('{0}/outputs/cap_icvrt.csv', env.RUN_FOLDER)) == '' }}
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v7
         with:
           script: |
@@ -227,7 +227,7 @@ jobs:
             ${{ env.RUN_FOLDER }}/lstfiles/1_Inputs.lst
             ${{ env.RUN_FOLDER }}/lstfiles/${{ matrix.scenario }}_*i*.lst
             ${{ env.RUN_FOLDER }}/lstfiles/report_${{ matrix.scenario }}.lst
-            ${{ env.RUN_FOLDER }}/ReEDS_Augur/PRAS/PRAS_*i*.log
+            ${{ env.RUN_FOLDER }}/handoff/PRAS/PRAS_*i*.log
 
       - name: Save ReEDS run
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

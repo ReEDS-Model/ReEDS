@@ -38,11 +38,7 @@ import reeds
 
 #%%#################
 ### FIXED INPUTS ###
-WINDOFS_CLASS_TYPE = {
-    **{i: 'fixed' for i in range(1,6)},
-    **{i: 'floating' for i in range(6,11)},
-}
-ONLINEYEAR_COLUMNS = ['i', 'r', 'StartYear', 'RetireYear', 'summer_power_capacity_MW']
+ONLINEYEAR_COLUMNS = ['i', 'c', 'r', 'StartYear', 'RetireYear', 'summer_power_capacity_MW']
 
 # Only keep neccessary columns from unitdata to work with
 # And rename column names for easier processing
@@ -68,8 +64,8 @@ COLNAMES = {
         ['t','i','v','r','coolingwatertech','ctt','wst','value']
     ),
     'prescribed_RSC': (
-        ['StartYear','tech','vin','r','summer_power_capacity_MW'],
-        ['t','i','v','r','value']
+        ['StartYear','tech','class','vin','r','summer_power_capacity_MW'],
+        ['t','i','c','v','r','value']
     ),
     'rsc': (
         ['tech','r','v','ctt','wst','summer_power_capacity_MW'],
@@ -177,20 +173,23 @@ def create_rsc_wsc(gendb,TECH,startyear):
 def get_class_cf_min(
     inputs_case,
     tech:Literal['upv','wind-ons','wind-ofs'],
-    subtech:None|Literal['fixed','floating']=None,
+    name:None|str=None,
 ) -> pd.DataFrame:
     """
     Establish class cut offs based on capacity factors.
     Because the max of one class is the min of the next class, we only need the min.
+    If name is given, only use the classes that i_c assigns to that technology name.
     """
     ## Get the supply curve for this run
     dfsc = pd.read_csv(Path(inputs_case, f'supplycurve_init_{tech}.csv'))
 
-    ## Downselect offshore wind to fixed or floating
-    if tech == 'wind-ofs':
-        dfsc['subtech'] = dfsc['class'].map(WINDOFS_CLASS_TYPE)
-        dfsc = dfsc.loc[dfsc['subtech'] == subtech]
-    
+    ## Downselect a family that spans several names (e.g. offshore wind) to one name
+    if name is not None:
+        dfsc['i'] = reeds.techs.get_tech_class_name(
+            pd.Series(tech, index=dfsc.index), dfsc['class'],
+            reeds.techs.get_collapsed_techs(inputs_case))
+        dfsc = dfsc.loc[dfsc['i'] == name]
+
     class_cf_min = dfsc.groupby('class')['cf'].min()
     return class_cf_min
 
@@ -202,7 +201,7 @@ def get_class_cf_min_alltechs(inputs_case) -> dict:
 
     Returns:
         dict:
-            keys are ['upv', 'wind-ons', 'wind-ofs', 'geohydro_allkm']
+            keys are ['upv', 'wind-ons', 'wind-ofs-fixed', 'wind-ofs-floating', 'geohydro_allkm']
             values are dataframes mapping from a resource class to a CF range
     """
     sw = reeds.io.get_switches(inputs_case)
@@ -210,9 +209,9 @@ def get_class_cf_min_alltechs(inputs_case) -> dict:
     for tech in ['upv', 'wind-ons']:
         tech_class_cutoffs[tech] = get_class_cf_min(inputs_case, tech)
 
-    ## Offshore wind is separated into fixed and floating subtechs
-    for subtech in ['fixed', 'floating']:
-        tech_class_cutoffs['wind-ofs', subtech] = get_class_cf_min(inputs_case, 'wind-ofs', subtech)
+    ## Offshore wind classes are split across technology names (fixed and floating)
+    for name in [i for i, family in reeds.techs.TECH_FAMILY.items() if family == 'wind-ofs']:
+        tech_class_cutoffs[name] = get_class_cf_min(inputs_case, 'wind-ofs', name)
 
     ## Geothermal is hardcoded, and the classes are ordered in the opposite direction
     ## from wind/solar (the lowest geo class is the highest temperature, while the
@@ -238,7 +237,7 @@ def assign_class(cf:float, tech_class_cutoff:pd.Series):
     raise ValueError(err)
 
 
-def create_exog_rsc(inputs_case, gdb_use_cap_exog, sw, startyear):
+def create_exog_rsc(inputs_case, gdb_use_cap_exog, sw, startyear, collapsed):
     tech_class_cutoffs = get_class_cf_min_alltechs(inputs_case)
     colname = {
         'geohydro_allkm':'reV_mean_resource_temp',
@@ -253,7 +252,7 @@ def create_exog_rsc(inputs_case, gdb_use_cap_exog, sw, startyear):
             case _ if tech in TECH['rsc_pv_all']:
                 usetech = 'upv'
             case 'wind-ofs':
-                usetech = ('wind-ofs', 'fixed')
+                usetech = 'wind-ofs-fixed'
             case _:
                 usetech = tech
         print(tech, usetech)
@@ -267,9 +266,14 @@ def create_exog_rsc(inputs_case, gdb_use_cap_exog, sw, startyear):
             cap_exog[tech]["class"] = cap_exog[tech][colname.get(tech,colname_default)].apply(
                 lambda x: assign_class(x, tech_class_cutoffs[usetech])
             )
-            cap_exog[tech]["tech"] = (
-                ('upv' if usetech == 'upv' else cap_exog[tech]["tech"].astype(str))
-                + "_" + cap_exog[tech]["class"].astype(str)
+            cap_exog[tech]["tech"] = reeds.techs.get_tech_class_name(
+                (
+                    pd.Series('upv', index=cap_exog[tech].index)
+                    if usetech == 'upv'
+                    else cap_exog[tech]["tech"].astype(str)
+                ),
+                cap_exog[tech]["class"],
+                collapsed,
             )
 
         cap_exog[tech] = cap_exog[tech][COLNAMES['capexog_rsc'][0]]
@@ -303,11 +307,11 @@ def get_capacity_weighted_onlineyear(df, start_year, end_year):
     The average is calculated separately for each year between ``start_year``
     and ``end_year`` over the units that have not yet retired in that year.
 
-    ``df`` must contain ``i``, ``r``, ``StartYear``, ``RetireYear``, and
+    ``df`` must contain ``i``, ``c``, ``r``, ``StartYear``, ``RetireYear``, and
     ``summer_power_capacity_MW``. Existing capacity is assigned to ``init-1``.
     GAMS later replaces binned capacity with its vintage-specific build year.
     """
-    columns = ['i', 'v', 'r', 't', 'onlineyear']
+    columns = ['i', 'c', 'v', 'r', 't', 'onlineyear']
     missing = set(ONLINEYEAR_COLUMNS).difference(df.columns)
     if missing:
         raise ValueError(
@@ -333,7 +337,7 @@ def get_capacity_weighted_onlineyear(df, start_year, end_year):
         surviving = units.loc[units.RetireYear > year]
         if surviving.empty:
             continue
-        grouped = surviving.groupby(['i', 'r'])[
+        grouped = surviving.groupby(['i', 'c', 'r'])[
             ['summer_power_capacity_MW', 'MW_onlineyear']
         ].sum()
         onlineyear = (
@@ -458,28 +462,32 @@ def main(inputs_case):
 
     # We model csp-ns (CSP No Storage) as upv throughout ReEDS, but switch it back for reporting.
     # So save the csp-ns capacity separately, then rename it.
-    csp_units = (
-        gdb_use.loc[(gdb_use['tech']=='csp-ns') & (gdb_use['RetireYear'] > startyear)]
-        .groupby(['r','StartYear','RetireYear']).summer_power_capacity_MW.sum()
-        .reset_index()
-    )
+    csp_units = gdb_use.loc[
+        (gdb_use['tech']=='csp-ns') & (gdb_use['RetireYear'] > startyear)
+    ].copy()
     if len(csp_units):
-        cap_cspns = (
-            pd.concat(
-                {i: pd.Series(
-                    [row.summer_power_capacity_MW]*(row.RetireYear - row.StartYear + 2),
-                    index=range(row.StartYear, row.RetireYear + 2)
-                ) for (i,row) in csp_units.iterrows()},
-                axis=1)
-            .rename(columns=csp_units['r']).fillna(0)
-            .T.groupby(level=0).sum().T
-            .stack().replace(0,np.nan).dropna()
-            .rename_axis(['t','r']).reorder_levels(['r','t']).rename('MWac')
-        )
+        # csp-ns is modeled as upv, so bin it into the same resource classes that the
+        # upv capacity it becomes will be binned into. Reporting takes it back out of
+        # those classes.
+        upv_class = get_class_cf_min(inputs_case, 'upv')
+        csp_units['c'] = csp_units['reV_capacity_factor_ac'].apply(
+            lambda x: assign_class(x, upv_class))
+        cap_cspns = pd.concat(
+            [
+                pd.DataFrame({
+                    'c': row.c,
+                    'r': row.r,
+                    't': list(range(row.StartYear, row.RetireYear + 2)),
+                    'MWac': row.summer_power_capacity_MW,
+                })
+                for (_, row) in csp_units.iterrows()
+            ],
+            ignore_index=True,
+        ).groupby(['c','r','t']).MWac.sum()
         cap_cspns = (
             cap_cspns.loc[cap_cspns.index.get_level_values('t') >= startyear].copy())
     else:
-        cap_cspns = pd.DataFrame(columns=['r','t','MWac']).set_index(['r','t'])
+        cap_cspns = pd.DataFrame(columns=['c','r','t','MWac']).set_index(['c','r','t'])
     # Rename csp-ns to upv
     gdb_use.loc[gdb_use['tech']=='csp-ns','coolingwatertech'] = (
         gdb_use.loc[gdb_use['tech']=='csp-ns','coolingwatertech']
@@ -528,6 +536,7 @@ def main(inputs_case):
         if GSw_WaterMain == 1
         else capnonrsc_units.tech
     )
+    capnonrsc_units['c'] = '0'
     onlineyear_units.append(capnonrsc_units[ONLINEYEAR_COLUMNS])
 
     capnonrsc = capnonrsc_units
@@ -611,6 +620,8 @@ def main(inputs_case):
     '''
     print('Gathering RSC Existing Capacity...')
 
+    collapsed = reeds.techs.get_collapsed_techs(inputs_case)
+
     # PVB and UPV values are collected at the same time here:
     caprsc = gdb_use.loc[(gdb_use['tech'].isin(TECH['rsc_upv'])) &
                         (gdb_use['StartYear'] < startyear)  &
@@ -618,9 +629,11 @@ def main(inputs_case):
                         ]
 
     caprsc['v']='init-1'
-    # Assign existing upv as upv_5 based on their average cf
-    caprsc.loc[caprsc['tech']=='upv','tech']='upv_5'
+    # Assign existing upv to class 5 based on their average cf
+    is_upv = caprsc['tech'] == 'upv'
+    caprsc.loc[is_upv,'tech'] = reeds.techs.get_tech_class_name('upv', 5, collapsed)
     caprsc['i'] = caprsc.tech
+    caprsc['c'] = np.where(is_upv, '5', '0')
     onlineyear_units.append(caprsc[ONLINEYEAR_COLUMNS])
     caprsc = caprsc[COLNAMES['rsc'][0]]
     caprsc.columns = COLNAMES['rsc'][1]
@@ -638,6 +651,7 @@ def main(inputs_case):
     csp['i'] = csp.tech
     if GSw_WaterMain == 1:
         csp['i'] = csp['i'] + '_' + csp['ctt'] + '_' + csp['wst']
+    csp['c'] = '0'
     onlineyear_units.append(csp[ONLINEYEAR_COLUMNS])
     csp = csp[COLNAMES['rsc'][0]]
     csp.columns = COLNAMES['rsc'][1]
@@ -653,6 +667,7 @@ def main(inputs_case):
         & (gdb_use.RetireYear > startyear)
     ].copy()
     hyd_units['i'] = hyd_units.tech
+    hyd_units['c'] = '0'
     onlineyear_units.append(hyd_units[ONLINEYEAR_COLUMNS])
 
     gendb = gdb_use[["tech", 'r', "summer_power_capacity_MW"]]
@@ -671,25 +686,33 @@ def main(inputs_case):
     rsc_wsc = create_rsc_wsc(gdb_use, TECH=TECH, startyear=startyear)
 
     # Create geoexist.csv and copy to inputs_case
+    # All existing geothermal is assigned to geohydro_allkm class 1
+    geoexist_i = reeds.techs.get_tech_class_name('geohydro_allkm', '1', collapsed)
     geoexist = gdb_use.loc[(gdb_use['tech'].isin(['geohydro_allkm','egs_allkm'])) &
                        (gdb_use['StartYear'] < startyear) &
                        (gdb_use['RetireYear'] > startyear)
                        ].copy()
-    geoexist['i'] = 'geohydro_allkm_1'
+    geoexist['i'] = geoexist_i
+    geoexist['c'] = '1'
     onlineyear_units.append(geoexist[ONLINEYEAR_COLUMNS])
-    geoexist = (geoexist[['tech','r','summer_power_capacity_MW']]
+    geoexist = (geoexist[['tech','c','r','summer_power_capacity_MW']]
                 .rename(columns={'tech':'i','summer_power_capacity_MW':'MW'})
                 )
-    geoexist = geoexist.groupby(['i','r']).sum().reset_index()
-    # Rename generic geothermal tech category to geohydro_allkm_1
-    geoexist['i'] = 'geohydro_allkm_1'
+    geoexist = geoexist.groupby(['i','c','r']).sum().reset_index()
+    # Rename generic geothermal tech category to its class-1 technology name
+    geoexist['i'] = geoexist_i
 
     #%%###################################
     #    -- RSC Exogenous Capacity --    #
     ######################################
 
     tech_class_cutoffs = get_class_cf_min_alltechs(inputs_case)
-    cap_exog = create_exog_rsc(inputs_case, gdb_use_cap_exog, sw, startyear)
+    cap_exog = create_exog_rsc(inputs_case, gdb_use_cap_exog, sw, startyear, collapsed)
+
+    # csp-ns is modeled as upv, so its pre-startyear capacity belongs with the exogenous
+    # upv capacity.
+    exog_cap_upv = pd.concat(
+        [cap_exog['upv'], cap_exog['csp-ns']], ignore_index=True)
 
     #%%####################################
     #    -- RSC Prescribed Capacity --    #
@@ -707,7 +730,7 @@ def main(inputs_case):
             case _ if tech in TECH['rsc_upv'] + TECH['prsc_csp']:
                 usetech = 'upv'
             case 'wind-ofs':
-                usetech = ('wind-ofs', 'fixed')
+                usetech = 'wind-ofs-fixed'
             case _:
                 usetech = tech
         print(tech, usetech)
@@ -722,16 +745,9 @@ def main(inputs_case):
             cap_pres[tech]["class"] = cap_pres[tech][colname].apply(
                 lambda x: assign_class(x, tech_class_cutoffs[usetech])
             )
-            cap_pres[tech]["tech"] = (
-                cap_pres[tech]["tech"].astype(str) + "_" + cap_pres[tech]["class"].astype(str)
+            cap_pres[tech]["tech"] = reeds.techs.get_tech_class_name(
+                cap_pres[tech]["tech"].astype(str), cap_pres[tech]["class"], collapsed
             )
-            ## CSP is the only RSC tech with water cooling
-            if (tech in TECH['prsc_csp']) and (GSw_WaterMain == 1):
-                cap_pres[tech]["tech"] = np.where(
-                    cap_pres[tech]["tech"]=='csp-ws',
-                    cap_pres[tech]["tech"]+'_'+cap_pres[tech]['ctt']+'_'+cap_pres[tech]['wst'],
-                    'csp-ws'
-                )
             # assign vintages based on start year of the unit
             ivt_df_mask = (ivt_df[mask]                                   # filter rows
                             .iloc[:, 1:]                                  # drop first technology column
@@ -740,10 +756,15 @@ def main(inputs_case):
                                 vin=lambda df: 'new' + df['vin_num'].astype(str),
                                 year=lambda df: df['year'].astype(int)    # year to intager
                             ))
+            ## A family can match several ivt rows (one per name), which must agree;
+            ## otherwise the merge below would count each unit once per row
+            ivt_df_mask = ivt_df_mask.drop_duplicates(subset=['year', 'vin'])
+            if ivt_df_mask['year'].duplicated().any():
+                raise ValueError(f'ivt rows matching {tech} assign different vintages')
             cap_pres[tech] =  pd.merge(cap_pres[tech], ivt_df_mask, how='left', left_on='StartYear', right_on='year')
             cap_pres[tech] = cap_pres[tech][COLNAMES['prescribed_RSC'][0]]
             cap_pres[tech].columns = COLNAMES['prescribed_RSC'][1]
-            cap_pres[tech] = cap_pres[tech].groupby(['i','v','r','t']).sum().reset_index()
+            cap_pres[tech] = cap_pres[tech].groupby(['i','c','v','r','t']).sum().reset_index()
     # Concat all RSC Existing Data to one dataframe:
     prescribed_rsc = pd.concat([cap_pres[tech] for tech in TECH["rsc_wsc"]
                                 if tech in cap_pres and not cap_pres[tech].empty],ignore_index=True)
@@ -1001,7 +1022,7 @@ def main(inputs_case):
 
     # Final Groupby step for capacity groupings not affected by GSw_WaterMain:
     caprsc = caprsc.groupby(['i','v','r']).value.sum().reset_index()
-    prescribed_rsc = prescribed_rsc.groupby(['i','v','r','t']).value.sum().reset_index()
+    prescribed_rsc = prescribed_rsc.groupby(['i','c','v','r','t']).value.sum().reset_index()
 
     # Average build year for existing capacity.
     # GAMS replaces these averages for binned vintages.
@@ -1009,7 +1030,7 @@ def main(inputs_case):
         pd.concat(onlineyear_units, ignore_index=True, sort=False),
         start_year=startyear,
         end_year=endyear,
-    ).sort_values(['i', 'v', 'r', 't'])
+    ).sort_values(['i', 'c', 'v', 'r', 't'])
     exog_onlineyear['onlineyear'] = exog_onlineyear.onlineyear.round(2)
 
 
@@ -1074,7 +1095,7 @@ def main(inputs_case):
                 'prescribed_nonRSC' : prescribed_nonRSC[['i','v','r','t','value']],
                 'prescribed_nonRSC_energy' : prescribed_nonRSC_energy[['i','v','r','t','value']],
                 'caprsc' :caprsc[['i','v','r','value']],
-                'prescribed_rsc' : prescribed_rsc[['i','v','r','t','value']],
+                'prescribed_rsc' : prescribed_rsc[['i','c','v','r','t','value']],
                 'wind_rets' : wind_rets,
                 'h2_existing_smr_cap' : h2_existing_smr_cap[['r','t','value']],
                 'geo_retirements' : geo_retirements,
@@ -1086,7 +1107,7 @@ def main(inputs_case):
                 'geoexist' : geoexist,
                 'exog_onlineyear': exog_onlineyear,
                 'h2_ba_share': h2_ba_share_out,
-                'exog_cap_upv':cap_exog['upv'],
+                'exog_cap_upv':exog_cap_upv,
                 'exog_cap_wind-ons':cap_exog['wind-ons'],
                 'exog_cap_wind-ofs':cap_exog['wind-ofs'],
                 'exog_cap_geohydro':cap_exog['geohydro_allkm']

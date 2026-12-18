@@ -77,7 +77,7 @@ def get_inputs(sw):
     hierarchy = reeds.io.get_hierarchy(sw.casedir)
 
     resources = pd.read_csv(
-        os.path.join(sw['casedir'],'inputs_case','resources.csv')
+        os.path.join(sw['casedir'],'inputs_case','resources.csv'), dtype={'c': str}
     ).set_index('resource')
     resources['tech'] = reeds.reedsplots.simplify_techs(resources.i, display_level = 'diagnostics')
     resources['rb'] = resources.r
@@ -1088,9 +1088,9 @@ def plot_cc_mar(sw, dfs):
         1, numcols, figsize=(len(techs)*1.2, 3.75), sharex=True, sharey=True)
     for row, tech in enumerate(techs):
         df = dfplot.loc[(dfplot.tech==tech)].copy()
-        ### Each observation in the histogram is a (i,r) pair
-        df['i_r'] = df.i + '_' + df.r
-        df = df.pivot(columns='ccseason',values='Value',index='i_r')[ccseasons]
+        ### Each observation in the histogram is a (i,c,r) triple
+        df['i_c_r'] = df.i + '_' + df.c + '_' + df.r
+        df = df.pivot(columns='ccseason',values='Value',index='i_c_r')[ccseasons]
 
         plots.plotquarthist(
             ax[row], df, histcolor=histcolor,

@@ -8,12 +8,17 @@ import reeds
 
 ### Constants
 ignore_techs = []
+## Technology names that hold a subset of a family's resource classes
+TECH_FAMILY = {
+    'wind-ofs-fixed': 'wind-ofs',
+    'wind-ofs-floating': 'wind-ofs',
+}
 
 
 ### Functions
 def expand_star(techs):
     '''
-    Expand the GAMS range convention (e.g. upv_1*upv_10 becomes upv_1, upv_2,..., upv_10)
+    Expand the GAMS range convention (e.g. evmc_shape_1*evmc_shape_10 becomes evmc_shape_1, evmc_shape_2,..., evmc_shape_10)
     in a list of technology names. We assume the numbers we would like to enumerate occur
     at the end. Entries without a '*' are passed through unchanged.
     '''
@@ -31,21 +36,83 @@ def expand_star(techs):
     return expanded
 
 
-def split_class(i):
+def get_collapsed_techs(case):
     '''
-    Split a resource-class-bearing tech name into (base, class), e.g.,
-    'upv_5' -> ('upv', 5), 'csp2_5' -> ('csp2', 5).
-    Techs with no numeric class suffix (e.g. 'distpv') return (i, None).
+    Map (family, class) to the technology name in i for every technology in i,
+    e.g. ('upv', '5') -> 'upv', ('wind-ofs', '7') -> 'wind-ofs-floating' and
+    ('distpv', '0') -> 'distpv'. The family is the name itself unless TECH_FAMILY says
+    otherwise. Classes are strings; technologies not listed in i_c have class '0'.
     '''
-    match = re.search(r'^(.+)_(\d+)$', i)
-    if match is None:
-        return i, None
-    return match.group(1), int(match.group(2))
+    i_c = reeds.io.read_input(case, 'i_c').astype({'c': str})
+    i = reeds.io.read_input(case, 'i').squeeze(1)
+    i_c = pd.concat(
+        [i_c, pd.DataFrame({'i': i.loc[~i.isin(i_c.i)], 'c': '0'})], ignore_index=True)
+    keys = list(zip(i_c.i.map(lambda i: TECH_FAMILY.get(i, i)), i_c.c))
+    if len(set(keys)) != len(keys):
+        raise ValueError('A (family, class) pair maps to more than one technology in i_c')
+    return dict(zip(keys, i_c.i))
+
+
+def get_tech_class_name(tech, c, collapsed):
+    '''
+    Return the name in the ReEDS technology set i for class c of technology
+    family tech, looked up by (family, class) in collapsed ('upv', 5 -> 'upv').
+    If (tech, c) is not in collapsed, return tech when it is itself a name in i,
+    and raise a ValueError otherwise.
+    Get collapsed from get_collapsed_techs(case).
+
+    tech and c can be scalars, or pd.Series with the same index (returns a
+    pd.Series).
+    '''
+    names = set(collapsed.values())
+
+    def lookup(tech, c):
+        c = str(c)
+        if (tech, c) in collapsed:
+            return collapsed[tech, c]
+        if tech in names:
+            return tech
+        raise ValueError(f'Class {c} of {tech} is not in i_c')
+
+    if isinstance(tech, pd.Series):
+        c = c if isinstance(c, pd.Series) else pd.Series(c, index=tech.index)
+        return pd.Series(
+            [lookup(t, cc) for t, cc in zip(tech, c)], index=tech.index, name=tech.name)
+    return lookup(tech, c)
+
+
+def get_class_map(case):
+    '''
+    Map each technology to its resource class. Water-cooled techs are assigned the
+    class of the technology they derive from, and technologies with no class are
+    assigned class '0'. Technologies with several classes map to None.
+    '''
+    i_c = (
+        reeds.io.read_input(case, 'i_c').astype({'c': str})
+        .groupby('i').c.agg(lambda x: x.iloc[0] if len(x) == 1 else None)
+    )
+    ### Broadcast class to water-cooled variants
+    if int(reeds.io.get_switches(case).GSw_WaterMain) == 1:
+        ctt_i_ii = (
+            pd.concat([
+                reeds.io.read_input(case, name).rename(columns={'*i': 'i'})[['i', 'ii']]
+                for name in [
+                    'i_coolingtech_watersource_link',
+                    'i_coolingtech_watersource_upgrades_link',
+                ]
+            ])
+            .drop_duplicates('i')
+            .set_index('i').ii
+        )
+        derived = ctt_i_ii.map(i_c).dropna()
+        i_c = pd.concat([i_c, derived.loc[~derived.index.isin(i_c.index)]])
+
+    return i_c.reindex(reeds.io.read_input(case, 'i').squeeze(1), fill_value='0')
 
 
 def expand_GAMS_tech_groups(df, col='i'):
     '''
-    GAMS has a convention for expanding rows (e.g. upv_1*upv_10 is expanded to upv_1, upv_2,..., upv_10)
+    GAMS has a convention for expanding rows (e.g. geohydro_allkm_1*geohydro_allkm_10 is expanded to geohydro_allkm_1, geohydro_allkm_2,..., geohydro_allkm_10)
     This function expands a df with the same convention, for the instances where a file is ingested
     by both python and GAMS. We assume the numbers we would like to enumerate occur at the end.
     '''

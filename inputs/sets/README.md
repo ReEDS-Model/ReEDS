@@ -84,7 +84,6 @@
 
 - `gbin.csv`: set of growth bins
 
-- `geotech.csv`: set of geothermal technology categories
 
 - `h2_st.csv`: defines investments needed to store and transport H2
 
@@ -96,9 +95,8 @@
 
 - `i.csv`: set of technologies
 
-- `i_c.csv`: map from technologies to their resource class (`c.csv`)
+- `i_c.csv`: map from technologies to their resource classes (`c.csv`); a technology listed with several classes (e.g., `wind-ons`) holds all of those classes under one name
 
-- `i_geotech.csv`: crosswalk between an individual geothermal technology and its category
 
 - `i_h2_ptc_gen.csv`: set of technologies which can produce energy for electrolyzers claiming the hydrogen production tax credit due to their low lifecycle carbon emissions
 
@@ -118,10 +116,6 @@
 
 - `notvsc.csv`: set of transmission capacity types that are not VSC
 
-- `ofstype.csv`: set of offshore types used in offshore requirement constraint (eq_RPS_OFSWind)
-
-- `ofstype_i.csv`: crosswalk between ofstype and i
-
 - `orcat.csv`: set of operating reserve categories
 
 - `ortype.csv`: set of types of operating reserve constraints
@@ -132,10 +126,6 @@
 
 - `prepost.csv`: Defines pre-2010 versus post-2010 years
 
-- `pvb_agg.csv`: crosswalk between hybrid pv+battery configurations and technology options
-
-- `pvb_config.csv`: set of hybrid pv+battery configurations
-
 - `quarter.csv`: four quarters (listed as seasons) of the year
 
 - `RPSCat.csv`: set of RPS constraint categories, including clean energy standards
@@ -144,9 +134,9 @@
 
 - `tg.csv`: set of technology groups used for growth constraints
 
-- `tg_rsc_cspagg.csv`: set of csp technologies that belong to the same class
+- `tg_rsc_cspagg.csv`: set of CSP configurations that share a resource supply curve
 
-- `tg_rsc_upvagg.csv`: set of pv and pvb technologies that belong to the same class
+- `tg_rsc_upvagg.csv`: set of PV and PVB technologies that share a resource supply curve
 
 - `trancap_fut_cat.csv`: set of categories of near-term transmission projects that describe the likelihood of being completed
 

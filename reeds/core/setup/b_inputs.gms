@@ -89,7 +89,6 @@ sets
 *bannew - will remove the ability to invest in that technology
   ban(i) "ban from existing, prescribed, and new generation -- usually indicative of missing data or operational constraints"
   /
-    upv_10
 * csp-ns is "CSP, no storage". There is ~1.3 GW existing capacity but we group it with UPV and
 * don't allow new builds of csp-ns.
     csp-ns
@@ -97,8 +96,6 @@ sets
     unknown
     geothermal
     hydro
-    csp3_1*csp3_12
-    csp4_1*csp4_12
     pumped-hydro-flex
     hydED_pumped-hydro-flex
     CoalOldUns_CoalOldScr
@@ -276,7 +273,7 @@ set
   pvb3(i)              "pvb generation technologies 3",
   re(i)                "renewable energy technologies",
   refurbtech(i)        "technologies that can be refurbished",
-  rsc_i(i)             "technologies based on Resource supply curves",
+  rsc_i(i)             "technologies based on resource supply curves",
   smr(i)               "steam methane reforming technologies",
   storage_hybrid(i)    "hybrid VRE-storage technologies",
   storage_standalone(i) "stand alone storage technologies",
@@ -297,7 +294,7 @@ hyd_add_pump('hydED_pumped-hydro-flex') = yes ;
 
 * Sets involved with resource supply curve definitions
 set rscbin "Resource supply curves bins" /bin1*bin%numbins%/,
-    rscfeas(i,r,rscbin) "feasibility set for technologies that have resource supply curves" ;
+    rscfeas(i,c,r,rscbin) "feasibility set for technologies that have resource supply curves" ;
 
 parameter yeart(t) "numeric value for year",
           year(allt) "numeric year value for allt" ;
@@ -412,10 +409,6 @@ if(Sw_CSP = 0,
   ban(i)$i_subsets(i,'csp') = yes ;
 ) ;
 
-if(Sw_CSP = 1,
-  ban(i)$i_subsets(i,'csp2') = yes ;
-) ;
-
 if(Sw_CoalIGCC = 0,
   ban('Coal-IGCC') = yes ;
 ) ;
@@ -508,12 +501,10 @@ if(Sw_OfsWind = 0,
   ban(i)$i_subsets(i,'ofswind') = yes ;
 ) ;
 
+set bannew_class(i,c) "resource classes banned from creating new capacity, except where the class has prescribed capacity" ;
+
 if(Sw_OnsWind6to10 = 0,
-  bannew('wind-ons_6') = yes ;
-  bannew('wind-ons_7') = yes ;
-  bannew('wind-ons_8') = yes ;
-  bannew('wind-ons_9') = yes ;
-  bannew('wind-ons_10') = yes ;
+  bannew_class('wind-ons',c)$[i_c('wind-ons',c)$(c.val >= 6)] = yes ;
 ) ;
 
 if(Sw_DRShed = 0,
@@ -552,17 +543,17 @@ if(Sw_HybridPlant = 0,
 ) ;
 * 1: Allow CSP, ban all other storage
 if(Sw_HybridPlant = 1,
- ban(i)$[i_subsets(i,'storage_hybrid')$(not sameas(i,'csp_storage'))] = yes ;
+ ban(i)$[i_subsets(i,'storage_hybrid')$(not i_subsets(i,'csp_storage'))] = yes ;
  ban(i)$i_subsets(i,'csp_storage') = no ;
 ) ;
 * 2: Allow hybrid plants, excluding CSP
 if(Sw_HybridPlant = 2,
- ban(i)$[i_subsets(i,'storage_hybrid')$(not sameas(i,'csp_storage'))] = no ;
+ ban(i)$[i_subsets(i,'storage_hybrid')$(not i_subsets(i,'csp_storage'))] = no ;
  ban(i)$i_subsets(i,'csp_storage') = yes ;
 ) ;
-* 3: Allow CSP and all other hybrid plants (note csp_storage bans are controlled by Sw_CSP)
+* 3: Allow CSP and all other hybrid plants (note csp_storage bans are controlled by Sw_CSP and GSw_CSP_Types)
 if(Sw_HybridPlant = 3,
- ban(i)$[i_subsets(i,'storage_hybrid')$(not sameas(i,'csp_storage'))] = no ;
+ ban(i)$[i_subsets(i,'storage_hybrid')$(not i_subsets(i,'csp_storage'))] = no ;
 ) ;
 
 *ban techs in hybrid PV+battery if the switch calls for it
@@ -572,13 +563,30 @@ if(Sw_PVB=0,
 ) ;
 
 * Ban PVB_Types that aren't included in the model
-$ifthen.pvb123 %GSw_PVB_Types% == '1_2'
+$ifthen.pvbtypes %GSw_PVB_Types% == '1_2_3'
+$elseif.pvbtypes %GSw_PVB_Types% == '1_2'
     ban(i)$i_subsets(i,'pvb3') = yes ;
-$endif.pvb123
-$ifthen.pvb12 %GSw_PVB_Types% == '1'
+$elseif.pvbtypes %GSw_PVB_Types% == '1'
     ban(i)$i_subsets(i,'pvb2') = yes ;
     ban(i)$i_subsets(i,'pvb3') = yes ;
-$endif.pvb12
+$else.pvbtypes
+$abort 'GSw_PVB_Types=%GSw_PVB_Types% is not handled by the PVB_Types bans in b_inputs.gms'
+$endif.pvbtypes
+
+* Ban CSP_Types that aren't included in the model
+$ifthen.csptypes %GSw_CSP_Types% == '1_2_3_4'
+$elseif.csptypes %GSw_CSP_Types% == '1_2_3'
+    ban(i)$i_subsets(i,'csp4') = yes ;
+$elseif.csptypes %GSw_CSP_Types% == '1_2'
+    ban(i)$i_subsets(i,'csp3') = yes ;
+    ban(i)$i_subsets(i,'csp4') = yes ;
+$elseif.csptypes %GSw_CSP_Types% == '1'
+    ban(i)$i_subsets(i,'csp2') = yes ;
+    ban(i)$i_subsets(i,'csp3') = yes ;
+    ban(i)$i_subsets(i,'csp4') = yes ;
+$else.csptypes
+$abort 'GSw_CSP_Types=%GSw_CSP_Types% is not handled by the CSP_Types bans in b_inputs.gms'
+$endif.csptypes
 
 *** Ban storage techs based on Sw_Storage switch
 * 0: Ban all storage
@@ -617,32 +625,32 @@ parameter resourceclassnum(c) "numeric value for resource class" ;
 resourceclassnum(c) = c.val ;
 
 * i_c(i,c) is loaded with only the default techs populated; it is expanded
-* here so every i maps to exactly one c
+* here so every i maps to at least one c
 * Broadcast class to  water-cooled variants
 i_c(i,c)$[(not sum{cc, i_c(i,cc)})$sum{ii$ctt_i_ii(i,ii), i_c(ii,c)}] = yes ;
 * Any technology without a class is assigned to class '0'
 i_c(i,'0')$[not sum{cc, i_c(i,cc)}] = yes ;
 
-* There are 12 CSP resource classes by default. If Sw_NumCSPclasses < 12, we ban the
-* CSP techs with resource class > Sw_NumCSPclasses
+set i_multiclass(i) "technologies that hold several resource classes under one name" ;
+i_multiclass(i)$[sum{c$i_c(i,c), 1 } > 1] = yes ;
+
+* There are 12 CSP resource classes by default. If Sw_NumCSPclasses < 12, we ban new
+* capacity in CSP resource classes > Sw_NumCSPclasses
 if(Sw_NumCSPclasses < 12,
-ban(i)$[i_subsets(i,'csp')
-      $sum{c$i_c(i,c),
-           resourceclassnum(c)>Sw_NumCSPclasses }] = yes ;
+bannew_class(i,c)$[i_subsets(i,'csp')$i_c(i,c)
+                  $(resourceclassnum(c) > Sw_NumCSPclasses)] = yes ;
 ) ;
-* If Sw_CSPRemoveLow is turned on, remove the last (worst) CSP class (which will be
-* equal to Sw_NumCSPclasses)
+* If Sw_CSPRemoveLow is turned on, ban new capacity in the lowest-quality CSP class (class 1)
 if(Sw_CSPRemoveLow = 1,
-ban(i)$[i_subsets(i,'csp')
-      $sum{c$i_c(i,c),
-           resourceclassnum(c)=Sw_NumCSPclasses }] = yes ;
+bannew_class(i,c)$[i_subsets(i,'csp')$i_c(i,c)
+                  $(resourceclassnum(c) = 1)] = yes ;
 ) ;
 
-*Ban Geothermal resources that do not remain after aggregation
+* There are 10 geothermal resource classes. If Sw_NumGeoclasses < 10, we ban new
+* capacity in geothermal resource classes > Sw_NumGeoclasses
 if(Sw_NumGeoclasses < 10,
-ban(i)$[i_subsets(i,'geo')
-      $sum{c$i_c(i,c),
-           resourceclassnum(c)>Sw_NumGeoclasses }] = yes ;
+bannew_class(i,c)$[i_subsets(i,'geo')$i_c(i,c)
+                  $(resourceclassnum(c) > Sw_NumGeoclasses)] = yes ;
 ) ;
 
 *Ingest list of new nuclear restricted BAs ('p' regions), ba list is consistent with NCSL restrictions.
@@ -761,6 +769,9 @@ wind(i)$(not ban(i))                = yes$i_subsets(i,'wind') ;
 set coal_noccs(i) "technologies that use coal and do not have CCS, aka unabated coal" ;
 coal_noccs(i)$[coal(i)$(not ccs(i))] = yes ; 
 
+set class_cap(i) "technologies whose capacity is tracked by resource class" ;
+class_cap(i)$[cf_tech(i) or (i_multiclass(i)$(not ban(i)))] = yes ;
+
 * Create mapping of technology groups to technologies
 set tg_i(tg,i) "technologies that belong in tech group tg" ;
 tg_i('wind-ons',i)$onswind(i) = yes ;
@@ -807,9 +818,9 @@ water_req_psh(r,rscbin) = round(water_req_psh(r,rscbin) / psh_fillyrs, 6) ;
 water_with_cons_rate(i,ctt,w)$i_water_cooling(i) =
   sum{(ii,wst)$i_ii_ctt_wst(i,ii,ctt,wst), water_with_cons_rate(ii,ctt,w) } ;
 
-*CSP techs have same water withdrawal and consumption rates; populating all CSP data with the data of csp1_1
+*CSP techs have same water withdrawal and consumption rates; populating all CSP data with the data of csp1
 water_with_cons_rate(i,ctt,w)$[i_water_cooling(i)$(csp1(i) or csp2(i) or csp3(i) or csp4(i))] =
-  sum{(ii,wst)$i_ii_ctt_wst(i,ii,ctt,wst), water_with_cons_rate("csp1_1",ctt,w) } ;
+  sum{(ii,wst)$i_ii_ctt_wst(i,ii,ctt,wst), water_with_cons_rate("csp1",ctt,w) } ;
 
 water_with_cons_rate(ii,ctt,w)$[sum{(wst,i)$i_ii_ctt_wst(i,ii,ctt,wst), 1 }] = no ;
 
@@ -845,7 +856,7 @@ min_retire_age(i)$[i_water_cooling(i)$Sw_WaterMain] = sum{ii$ctt_i_ii(i,ii), min
 min_retire_age(i)$[coal(i)$Sw_Clean_Air_Act] = no ;
 
 
-set rsc_agg(i,ii)   "rsc technologies that belong to the same class" ;
+set rsc_agg(i,ii)   "rsc technologies that share a resource supply curve" ;
 
 set tg_rsc_cspagg_tmp(i,ii) "expanded tg_rsc_cspagg(i,ii) to include new non-numeraire CSP techs" ;
 
@@ -869,10 +880,10 @@ tg_rsc_cspagg(i,ii)$[tg_rsc_cspagg_tmp(i,ii)$Sw_WaterMain] = yes ;
 tg_rsc_cspagg(i,ii)$[csp(ii)$i_numeraire(ii)$Sw_WaterMain] = no ;
 
 $ontext
-Replicating the construct for CSP to link Hybrid PV+battery and UPV for the resoruce supply curve constraints
-  eq_rsc_invlim(i,bin).. sum{ii$rsc_agg(i,ii), INV_RSC(i,bin) } <= bin_capacity(i,bin) ;
-  When i = "upv_1", this constraint looks like:
-  eq_rsc_invlim("upv_1",bin).. INV_RSC("pvb1_1") + INV_RSC("upv_1") <= bin_capacity("upv_1",bin)
+Replicating the construct for CSP to link Hybrid PV+battery and UPV for the resource supply curve constraints
+  eq_rsc_invlim(i,c,bin).. sum{ii$rsc_agg(i,ii), INV_RSC(ii,c,bin) } <= bin_capacity(i,c,bin) ;
+  When i = "upv", and for each resource class 'c', this constraint looks like:
+  eq_rsc_invlim("upv",c,bin).. INV_RSC("pvb1",c,bin) + INV_RSC("upv",c,bin) <= bin_capacity("upv",c,bin)
   Because the first index of rsc_agg is only a UPV technology the above constraint will never be generated when "i" is a pvb(i).
 $offtext
 
@@ -1176,7 +1187,7 @@ $offempty
 
 *Created using reeds/input_processing/writecapdat.py
 $onempty
-parameter prescribedrsc(i,v,r,allt) "--MW-- prescribed capacity data for resource supply curve (RSC) technologies"
+parameter prescribedrsc(i,c,v,r,allt) "--MW-- prescribed capacity data for resource supply curve (RSC) technologies"
 /
 $offlisting
 $ondelim
@@ -1354,7 +1365,7 @@ $endif.Canada
 *=============================
 
 * Written by writesupplycurves.py
-parameter rsc_dat(i,r,sc_cat,rscbin) "--units vary-- resource supply curve data for renewables with capacity in MW and costs in $/MW (MW-DC and $/MW-AC for UPV)"
+parameter rsc_dat(i,c,r,sc_cat,rscbin) "--units vary-- resource supply curve data for renewables with capacity in MW and costs in $/MW (MW-DC and $/MW-AC for UPV)"
 /
 $offlisting
 $ondelim
@@ -1366,7 +1377,7 @@ $onlisting
 
 * Written by writesupplycurves.py
 $onempty
-parameter geo_discovery_factor(i,r) "--fraction-- factor representing undiscovered geothermal"
+parameter geo_discovery_factor(i,c,r) "--fraction-- factor representing undiscovered geothermal"
 /
 $offlisting
 $ondelim
@@ -1388,8 +1399,9 @@ $onlisting
 / ;
 $offempty
 
-parameter geo_discovery(i,r,allt) "--fraction-- fraction of undiscovered geothermal that has been 'discovered'" ;
-geo_discovery(i,r,t)$[geo_hydro(i)$tmodel_new(t)] = (1 - geo_discovery_factor(i,r)) * geo_discovery_rate(t) + geo_discovery_factor(i,r) ;
+parameter geo_discovery(i,c,r,allt) "--fraction-- fraction of undiscovered geothermal that has been 'discovered'" ;
+geo_discovery(i,c,r,t)$[geo_hydro(i)$i_c(i,c)$tmodel_new(t)] =
+    (1 - geo_discovery_factor(i,c,r)) * geo_discovery_rate(t) + geo_discovery_factor(i,c,r) ;
 
 * read data defining increase in hydropower upgrade availability over time. should only exist for hydUD and hydUND
 $onempty
@@ -1402,7 +1414,7 @@ $onlisting
 ;
 $offempty
 
-parameter distance_spur(i,r,rscbin) "--miles-- Spur line distance"
+parameter distance_spur(i,c,r,rscbin) "--miles-- Spur line distance"
 /
 $offlisting
 $ondelim
@@ -1411,7 +1423,7 @@ $offdelim
 $onlisting
 / ;
 
-parameter distance_reinforcement(i,r,rscbin) "--miles-- Network reinforcement distance"
+parameter distance_reinforcement(i,c,r,rscbin) "--miles-- Network reinforcement distance"
 /
 $offlisting
 $ondelim
@@ -1423,47 +1435,47 @@ $onlisting
 **rsc_dat adjustments (see additional adjustments to m_rsc_dat further below)
 
 *need to adjust units for hydro costs from $ / KW to $ / MW
-rsc_dat(i,r,"cost",rscbin)$hydro(i) = rsc_dat(i,r,"cost",rscbin) * 1000 ;
+rsc_dat(i,c,r,"cost",rscbin)$hydro(i) = rsc_dat(i,c,r,"cost",rscbin) * 1000 ;
 
 *To allow pumped-hydro-flex via rscfeas and m_rscfeas, we set its supply curve capacity equal to pumped-hydro fixed.
 *Note however that they will share the same supply curve capacity (see rsc_agg).
-rsc_dat("pumped-hydro-flex",r,"cap",rscbin) = rsc_dat("pumped-hydro",r,"cap",rscbin) ;
+rsc_dat("pumped-hydro-flex",c,r,"cap",rscbin) = rsc_dat("pumped-hydro",c,r,"cap",rscbin) ;
 
 *Make pumped-hydro-flex more expensive than fixed pumped-hydro by a fixed percent
-rsc_dat("pumped-hydro-flex",r,"cost",rscbin) = rsc_dat("pumped-hydro",r,"cost",rscbin) * %GSw_HydroVarPumpCostRatio% ;
+rsc_dat("pumped-hydro-flex",c,r,"cost",rscbin) = rsc_dat("pumped-hydro",c,r,"cost",rscbin) * %GSw_HydroVarPumpCostRatio% ;
 
 $ontext
 Replicate the UPV supply curve data for hybrid PV+battery
 "rsc_data" for hybrid PV+battery is never used in the resource constraint (see note above about rsc_dat and tg_rsc_upvagg).
 This copy is necessary to ensure the conditionals for the supply curve investment variables get created for pvb.
-Example: "m_rscfeas(r,i,rscbin)" is created for "eq_rsc_inv_account"
+Example: "m_rscfeas(r,i,c,rscbin)" is created for "eq_rsc_inv_account"
 $offtext
 
-rsc_dat(i,r,sc_cat,rscbin)$pvb(i) = sum{ii$[upv(ii)$rsc_agg(ii,i)], rsc_dat(ii,r,sc_cat,rscbin) } ;
+rsc_dat(i,c,r,sc_cat,rscbin)$[i_c(i,c)$pvb(i)] = sum{ii$[upv(ii)$rsc_agg(ii,i)], rsc_dat(ii,c,r,sc_cat,rscbin) } ;
 
 *following set indicates which combinations of r and i are possible
 *this is based on whether or not the bin has capacity available
-rscfeas(i,r,rscbin)$rsc_dat(i,r,"cap",rscbin) = yes ;
+rscfeas(i,c,r,rscbin)$rsc_dat(i,c,r,"cap",rscbin) = yes ;
 
-rscfeas(i,r,rscbin)$[csp2(i)$sum{ii$[csp1(ii)$csp2(i)$tg_rsc_cspagg(ii,i)], rscfeas(ii,r,rscbin) }] = yes ;
-rscfeas(i,r,rscbin)$[csp3(i)$sum{ii$[csp1(ii)$csp3(i)$tg_rsc_cspagg(ii,i)], rscfeas(ii,r,rscbin) }] = yes ;
-rscfeas(i,r,rscbin)$[csp4(i)$sum{ii$[csp1(ii)$csp4(i)$tg_rsc_cspagg(ii,i)], rscfeas(ii,r,rscbin) }] = yes ;
+rscfeas(i,c,r,rscbin)$[i_c(i,c)$csp2(i)$sum{ii$[csp1(ii)$csp2(i)$tg_rsc_cspagg(ii,i)], rscfeas(ii,c,r,rscbin) }] = yes ;
+rscfeas(i,c,r,rscbin)$[i_c(i,c)$csp3(i)$sum{ii$[csp1(ii)$csp3(i)$tg_rsc_cspagg(ii,i)], rscfeas(ii,c,r,rscbin) }] = yes ;
+rscfeas(i,c,r,rscbin)$[i_c(i,c)$csp4(i)$sum{ii$[csp1(ii)$csp4(i)$tg_rsc_cspagg(ii,i)], rscfeas(ii,c,r,rscbin) }] = yes ;
 
 *expand feasibility and supply curve data for water-enumerated PSH techs
 *m_rsc_con will still require all PSH types to use the same resource base
-rscfeas(i,r,rscbin)$[psh(i)$Sw_WaterMain$sum{ii$ctt_i_ii(i,ii), rsc_dat(ii,r,"cap",rscbin) }] = yes ;
+rscfeas(i,c,r,rscbin)$[i_c(i,c)$psh(i)$Sw_WaterMain$sum{ii$ctt_i_ii(i,ii), rsc_dat(ii,c,r,"cap",rscbin) }] = yes ;
 
-rscfeas(i,r,rscbin)$ban(i) = no ;
+rscfeas(i,c,r,rscbin)$ban(i) = no ;
 
 
 * This flag will deactivate eq_rsc_INVLIM when the RHS is < 1e-6 and set INV_RSC
 * to zero for the r,i,rscbin combination. Because INV_RSC is a positive variable
 * and RHS < 1e-6, INV_RSC would have to be < 1e-6 (which is basically zero).
-set flag_eq_rsc_INVlim(r,i,rscbin,t) "flag for when there are small numbers in the RHS of eq_rsc_INVlim" ;
-parameter rhs_eq_rsc_INVlim(r,i,rscbin,t) "RHS value of eq_rsc_INVlim" ;
+set flag_eq_rsc_INVlim(r,i,c,rscbin,t) "flag for when there are small numbers in the RHS of eq_rsc_INVlim" ;
+parameter rhs_eq_rsc_INVlim(r,i,c,rscbin,t) "RHS value of eq_rsc_INVlim" ;
 
 *Initialize values to 'no'
-flag_eq_rsc_INVlim(r,i,rscbin,t) = no ;
+flag_eq_rsc_INVlim(r,i,c,rscbin,t) = no ;
 
 parameter binned_heatrates(i,v,r,allt) "--MMBtu / MWh-- existing capacity binned by heat rates" ;
 binned_heatrates(i,v,r,allt) = hintage_data(i,v,r,allt,"wHR") ;
@@ -1474,7 +1486,7 @@ binned_heatrates(i,v,r,allt) = hintage_data(i,v,r,allt,"wHR") ;
 * Written by writesupplycurves.py
 * Exogeneous onshore wind cap 
 $onempty
-parameter exog_wind_ons_rsc(i,r,rscbin,allt) "exogenous (pre-tfirst) wind-ons capacity binned by capacity factor and rscbin"
+parameter exog_wind_ons_rsc(i,c,r,rscbin,allt) "exogenous (pre-tfirst) wind-ons capacity binned by capacity factor and rscbin"
 /
 $offlisting
 $ondelim
@@ -1484,12 +1496,9 @@ $onlisting
 / ;
 $offempty
 
-parameter exog_wind_ons(i,r,allt) "exogenous (pre-tfirst) wind-ons capacity binned by capacity factor" ;
-exog_wind_ons(i,r,t) = sum{rscbin, exog_wind_ons_rsc(i,r,rscbin,t) } ;
-
 * Exogeneous offshore wind cap 
 $onempty
-parameter exog_wind_ofs_rsc(i,r,rscbin,allt) "exogenous (pre-tfirst) wind-ofs capacity binned by capacity factor and rscbin"
+parameter exog_wind_ofs_rsc(i,c,r,rscbin,allt) "exogenous (pre-tfirst) wind-ofs capacity binned by capacity factor and rscbin"
 /
 $offlisting
 $ondelim
@@ -1499,12 +1508,9 @@ $onlisting
 / ;
 $offempty
 
-parameter exog_wind_ofs(i,r,allt) "exogenous (pre-tfirst) wind-ofs capacity binned by capacity factor" ;
-exog_wind_ofs(i,r,t) = sum{rscbin, exog_wind_ofs_rsc(i,r,rscbin,t) } ;
-
 * Exogeneous upv cap 
 $onempty
-parameter exog_upv_rsc(i,r,rscbin,allt) "exogenous (pre-tfirst) upv capacity binned by capacity factor and rscbin"
+parameter exog_upv_rsc(i,c,r,rscbin,allt) "exogenous (pre-tfirst) upv capacity binned by capacity factor and rscbin"
 /
 $offlisting
 $ondelim
@@ -1514,13 +1520,10 @@ $onlisting
 / ;
 $offempty
 
-parameter exog_upv(i,r,allt) "exogenous (pre-tfirst) upv capacity binned by capacity factor" ;
-exog_upv(i,r,t) = sum{rscbin, exog_upv_rsc(i,r,rscbin,t) } ;
-
 * Average build year of existing capacity.
 * writecapdat.py creates the file; writesupplycurves.py adds resource classes.
 $onempty
-parameter exog_onlineyear(i,v,r,allt) "--year-- capacity-weighted online year of exogenous (pre-tfirst) capacity"
+parameter exog_onlineyear(i,c,v,r,allt) "--year-- capacity-weighted online year of exogenous (pre-tfirst) capacity"
 /
 $offlisting
 $ondelim
@@ -1530,17 +1533,17 @@ $onlisting
 / ;
 $offempty
 
-parameter avail_retire_exog_rsc(i,v,r,t) "--MW-- available retired capacity for refurbishments" ;
-avail_retire_exog_rsc(i,v,r,t) = 0 ;
+parameter avail_retire_exog_rsc(i,c,v,r,t) "--MW-- available retired capacity for refurbishments" ;
+avail_retire_exog_rsc(i,c,v,r,t) = 0 ;
 
 * declared over allt to allow for external data files that extend beyond end_year
 $onempty
-parameter capacity_exog(i,v,r,allt)             "--MW-- exogenously specified capacity",
+parameter capacity_exog(i,c,v,r,allt)           "--MW-- exogenously specified capacity",
           capacity_exog_energy(i,v,r,allt)      "--MWh-- exogenously specified energy capacity",
-          capacity_exog_rsc(i,v,r,rscbin,allt)  "--MW-- exogenous (pre-tfirst) capacity for wind-ons and upv",
-          m_capacity_exog(i,v,r,allt)           "--MW-- exogenous power capacity used in the model",
+          capacity_exog_rsc(i,c,v,r,rscbin,allt)  "--MW-- exogenous (pre-tfirst) capacity for wind-ons and upv",
+          m_capacity_exog(i,c,v,r,allt)         "--MW-- exogenous power capacity used in the model",
           m_capacity_exog_energy(i,v,r,allt)    "--MWh-- exogenous energy capacity used in the model",
-          geo_cap_exog(i,r)                     "--MW-- existing geothermal capacity"
+          geo_cap_exog(i,c,r)                   "--MW-- existing geothermal capacity"
 /
 $offlisting
 $ondelim
@@ -1558,7 +1561,7 @@ exog_rsc(i)$(upv(i)) = yes ;
 *declared over allt to allow for external data files that extend beyond end_year
 * Written by writesupplycurves.py
 $onempty
-parameter exog_geohydro_allkm_rsc(i,r,rscbin,allt) "exogenous (pre-tfirst) geohydro_allkm capacity binned by temperature and rscbin"
+parameter exog_geohydro_allkm_rsc(i,c,r,rscbin,allt) "exogenous (pre-tfirst) geohydro_allkm capacity binned by temperature and rscbin"
 /
 $offlisting
 $ondelim
@@ -1570,20 +1573,21 @@ $onlisting
 / ;
 $offempty
 
+* Capacity with class-resolved data is assigned by class; other capacity goes to
+* the class of the technology
+
 *reset all geothermal exogenous capacity levels
-capacity_exog(i,v,r,t)$geo(i) = 0 ;
+capacity_exog(i,c,v,r,t)$geo(i) = 0 ;
 
 $ifthen.geohydrorevexog %geohydrosupplycurve% == 'reV'
-parameter exog_geohydro_allkm(i,r,allt) "exogenous (pre-tfirst) geohydro_allkm capacity binned by temperature" ;
-exog_geohydro_allkm(i,r,t) = sum{rscbin, exog_geohydro_allkm_rsc(i,r,rscbin,t) } ;
 exog_rsc(i)$(geo_hydro(i)) = yes ;
-capacity_exog(i,"init-1",r,t)$geo_hydro(i) = exog_geohydro_allkm(i,r,t) ;
-capacity_exog_rsc(i,"init-1",r,rscbin,t)$geo_hydro(i) = exog_geohydro_allkm_rsc(i,r,rscbin,t) ;
+capacity_exog(i,c,"init-1",r,t)$geo_hydro(i) = sum{rscbin, exog_geohydro_allkm_rsc(i,c,r,rscbin,t) } ;
+capacity_exog_rsc(i,c,"init-1",r,rscbin,t)$geo_hydro(i) = exog_geohydro_allkm_rsc(i,c,r,rscbin,t) ;
 $else.geohydrorevexog
-capacity_exog(i,"init-1",r,t)$geo_hydro(i) = geo_cap_exog(i,r) ;
+capacity_exog(i,c,"init-1",r,t)$[i_c(i,c)$geo_hydro(i)] = geo_cap_exog(i,c,r) ;
 $endif.geohydrorevexog
 
-capacity_exog(i,"init-1",r,t)$geo_egs(i) = geo_cap_exog(i,r) ;
+capacity_exog(i,c,"init-1",r,t)$[i_c(i,c)$geo_egs(i)] = geo_cap_exog(i,c,r) ;
 
 * existing capacity equals all capacity before start year less retirements
 * here we use the max of zero or that number to avoid any errors
@@ -1591,7 +1595,7 @@ capacity_exog(i,"init-1",r,t)$geo_egs(i) = geo_cap_exog(i,r) ;
 * also have expiration of capital if t - tfirst is greater than the maximum age
 * note the first conditional limits this calculation to units that
 * do NOT have their capacity binned by heat rates (this include distpv for reasons explained below)
-capacity_exog(i,v,r,t)${[yeart(t)-sum{tt$tfirst(tt),yeart(tt) }<maxage(i)]$sameas(v,'init-1')} =
+capacity_exog(i,c,v,r,t)${i_c(i,c)$[yeart(t)-sum{tt$tfirst(tt),yeart(tt) }<maxage(i)]$sameas(v,'init-1')} =
                                  max(0,capnonrsc(i,r)
                                        - sum{(allt,alltt)$[allt.val <= t.val],
                                        prescribedretirements(i,v,r,allt,alltt,"existing") }
@@ -1607,60 +1611,61 @@ capacity_exog_energy(i,v,r,t)${[yeart(t)-sum{tt$tfirst(tt),yeart(tt) }<maxage(i)
 *reset any exogenous capacity that is also specified in binned_capacity
 *as these are computed based on bins specified by the numhintage global
 *in the data-writing files
-capacity_exog(i,v,r,t)$[initv(v)$(sum{(vv,rr)$[initv(vv)], binned_capacity(i,vv,rr,t) })] = 0 ;
+capacity_exog(i,c,v,r,t)$[initv(v)$(sum{(vv,rr)$[initv(vv)], binned_capacity(i,vv,rr,t) })] = 0 ;
 
-capacity_exog("hydED",v,r,t) = caprsc("hydED",v,r) ;
-capacity_exog("hydEND",v,r,t) = caprsc("hydEND",v,r) ;
-capacity_exog(i,v,r,t)$[sum{allt, binned_capacity(i,v,r,allt) }] =
+capacity_exog("hydED",c,v,r,t)$i_c("hydED",c) = caprsc("hydED",v,r) ;
+capacity_exog("hydEND",c,v,r,t)$i_c("hydEND",c) = caprsc("hydEND",v,r) ;
+capacity_exog(i,c,v,r,t)$[i_c(i,c)$sum{allt, binned_capacity(i,v,r,allt) }] =
                sum{allt$att(allt,t), binned_capacity(i,v,r,allt) } ;
 
 *reset all wind exogenous capacity levels
-capacity_exog(i,v,r,t)$wind(i) = 0 ;
+capacity_exog(i,c,v,r,t)$wind(i) = 0 ;
 
 *wind-ons
-capacity_exog(i,"init-1",r,t)$onswind(i) = exog_wind_ons(i,r,t) ;
-capacity_exog_rsc(i,"init-1",r,rscbin,t)$onswind(i) = exog_wind_ons_rsc(i,r,rscbin,t) ;
+capacity_exog(i,c,"init-1",r,t)$onswind(i) = sum{rscbin, exog_wind_ons_rsc(i,c,r,rscbin,t) } ;
+capacity_exog_rsc(i,c,"init-1",r,rscbin,t)$onswind(i) = exog_wind_ons_rsc(i,c,r,rscbin,t) ;
 *wind-ofs
-capacity_exog(i,"init-1",r,t)$ofswind(i) = exog_wind_ofs(i,r,t) ;
-capacity_exog_rsc(i,"init-1",r,rscbin,t)$ofswind(i) = exog_wind_ofs_rsc(i,r,rscbin,t) ;
+capacity_exog(i,c,"init-1",r,t)$ofswind(i) = sum{rscbin, exog_wind_ofs_rsc(i,c,r,rscbin,t) } ;
+capacity_exog_rsc(i,c,"init-1",r,rscbin,t)$ofswind(i) = exog_wind_ofs_rsc(i,c,r,rscbin,t) ;
 
 *reset all upv exogenous capacity levels
-capacity_exog(i,v,r,t)$upv(i) = 0 ;
+capacity_exog(i,c,v,r,t)$upv(i) = 0 ;
 
-capacity_exog(i,"init-1",r,t)$upv(i) = exog_upv(i,r,t) ;
-capacity_exog_rsc(i,"init-1",r,rscbin,t)$upv(i) = exog_upv_rsc(i,r,rscbin,t) ;
+capacity_exog(i,c,"init-1",r,t)$upv(i) = sum{rscbin, exog_upv_rsc(i,c,r,rscbin,t) } ;
+capacity_exog_rsc(i,c,"init-1",r,rscbin,t)$upv(i) = exog_upv_rsc(i,c,r,rscbin,t) ;
 
 *capacity for geothermal is determined through forcing of prescribed builds
 *geothermal is also not a valid technology and rather a placeholder
-capacity_exog("geothermal",v,r,t) = 0 ;
+capacity_exog("geothermal",c,v,r,t) = 0 ;
 
 *capacity for hydro is specified for technologies in RSC techs
 *ie hydro has specific classes (e.g. HydEd) that are specified
 *separately, therefore the general 'hydro' category is not needed
-capacity_exog("hydro",v,r,t) = 0 ;
+capacity_exog("hydro",c,v,r,t) = 0 ;
 
 * set existing capacity for smr
-capacity_exog("smr","init-1",r,t)$Sw_H2 = h2_existing_smr_cap(r,t) ;
+capacity_exog("smr",c,"init-1",r,t)$[i_c("smr",c)$Sw_H2] = h2_existing_smr_cap(r,t) ;
 
 $ifthene.Canada %GSw_Canada% == 1
 *set Canadian imports as prescribed capacity
-capacity_exog("can-imports","init-1",r,t) = can_imports_capacity(r,t) ;
+capacity_exog("can-imports",c,"init-1",r,t)$i_c("can-imports",c) = can_imports_capacity(r,t) ;
 $endif.Canada
 
 *if you've declined in value
-avail_retire_exog_rsc(i,v,r,t)$[refurbtech(i)$(capacity_exog(i,v,r,t-1) > capacity_exog(i,v,r,t))] =
-    capacity_exog(i,v,r,t-1) - capacity_exog(i,v,r,t) ;
+avail_retire_exog_rsc(i,c,v,r,t)$[refurbtech(i)$initv(v)$(capacity_exog(i,c,v,r,t-1) > capacity_exog(i,c,v,r,t))] =
+    capacity_exog(i,c,v,r,t-1) - capacity_exog(i,c,v,r,t) ;
 
-avail_retire_exog_rsc(i,v,r,t)$[not initv(v)] = 0 ;
-
-m_capacity_exog(i,v,r,t)$capacity_exog(i,v,r,t) = capacity_exog(i,v,r,t) ;
+m_capacity_exog(i,c,v,r,t)$capacity_exog(i,c,v,r,t) = capacity_exog(i,c,v,r,t) ;
 m_capacity_exog_energy(i,v,r,t)$capacity_exog_energy(i,v,r,t) = capacity_exog_energy(i,v,r,t) ;
-m_capacity_exog(i,"init-1",r,t)$geo(i) = geo_cap_exog(i,r) ;
+m_capacity_exog(i,c,"init-1",r,t)$[i_c(i,c)$geo(i)] = geo_cap_exog(i,c,r) ;
+m_capacity_exog(i,c,v,r,t)$sum{rscbin, capacity_exog_rsc(i,c,v,r,rscbin,t) } =
+    sum{rscbin, capacity_exog_rsc(i,c,v,r,rscbin,t) } ;
 
-* We assign the ~1.3 GW of exising csp-ns to upv throughout the model, but then
-* convert 1.3 GW of upv back to csp-ns in the output processing.
+* We assign the ~1.3 GW of existing csp-ns to upv throughout the model, both in the
+* exogenous and the prescribed capacity, and convert it back to csp-ns when reporting.
+* Written by writecapdat.py
 $onempty
-parameter cap_cspns(r,allt) "--MW-- csp-ns capacity"
+parameter cap_cspns(c,r,allt) "--MW-- csp-ns capacity modeled as upv, by resource class"
 /
 $offlisting
 $ondelim
@@ -1734,8 +1739,8 @@ $onlisting
 
 parameter inv_distpv(r,t) "--MW-- capacity of distpv that is build in year t (i.e., INV for distpv)" ;
 
-inv_distpv(r,t) = sum{(i,v)$distpv(i),
-                      m_capacity_exog(i,v,r,t) - sum{tt$tprev(t,tt), m_capacity_exog(i,v,r,tt) }
+inv_distpv(r,t) = sum{(i,c,v)$[distpv(i)$i_c(i,c)],
+                      m_capacity_exog(i,c,v,r,t) - sum{tt$tprev(t,tt), m_capacity_exog(i,c,v,r,tt) }
                      } ;
 
 set valcap(i,v,r,t)            "i, v, r, and t combinations that are allowed for capacity",
@@ -1746,42 +1751,44 @@ set valcap(i,v,r,t)            "i, v, r, and t combinations that are allowed for
     valcap_iv(i,v)             "i and v combinations that are allowed for capacity",
     valcap_ir(i,r)             "i and r combinations that are allowed for capacity",
     valcap_ivr(i,v,r)          "i, v, and r combinations that are allowed for capacity",
+    valcap_class(i,c,v,r,t)    "i, c, v, r, and t combinations that are allowed for capacity",
     valcap_h2ptc(i,v,r,t)      "i, v, r and t combinations that are allowed for capacity that can receive the hydrogen PTC",
     valgen_irt(i,r,t)          "i, r, and t combinations that are allowed for generation",
     valinv(i,v,r,t)            "i, v, r, and t combinations that are allowed for investments",
     valinv_init(i,v,r,t)       "Initialized i, v, r, and t combinations that are allowed for investments, while valinv can change",
+    valinv_class(i,c,v,r,t)    "i, c, v, r, and t combinations that are allowed for investments",
     valinv_irt(i,r,t)          "i, r, and t combinations that are allowed for investments",
     valinv_tg(st,tg,t)         "valid technology groups for investments"
     valgen(i,v,r,t)            "i, v, r, and t combinations that are allowed for generation",
     valgen_h2ptc(i,v,r,t)        "i, v, r and t combinations that are allowed for generation that can receive the hydrogen PTC",
     m_refurb_cond(i,v,r,t,tt)  "i v r combinations that are built in tt that can be refurbished in t",
-    m_rscfeas(r,i,rscbin)      "--qualifier-- feasibility conditional for investing in RSC techs"
+    m_rscfeas(r,i,c,rscbin)      "--qualifier-- feasibility conditional for investing in RSC techs"
 ;
 
 
 * define qualifier for renewable supply curve investment variables
-m_rscfeas(r,i,rscbin) = rscfeas(i,r,rscbin) ;
+m_rscfeas(r,i,c,rscbin) = rscfeas(i,c,r,rscbin) ;
 * CSP
-m_rscfeas(r,i,rscbin)$[csp(i)$(not ban(i))$sum{ii$[(not ban(ii))$tg_rsc_cspagg(ii, i)], m_rscfeas(r,ii,rscbin) }] = yes ;
+m_rscfeas(r,i,c,rscbin)$[i_c(i,c)$csp(i)$(not ban(i))$sum{ii$[(not ban(ii))$tg_rsc_cspagg(ii,i)], m_rscfeas(r,ii,c,rscbin) }] = yes ;
 * Hybrid PV+battery
-m_rscfeas(r,i,rscbin)$[pvb(i)$(not ban(i))$sum{ii$[(not ban(ii))$tg_rsc_upvagg(ii, i)], m_rscfeas(r,ii,rscbin) }] = yes ;
+m_rscfeas(r,i,c,rscbin)$[i_c(i,c)$pvb(i)$(not ban(i))$sum{ii$[(not ban(ii))$tg_rsc_upvagg(ii,i)], m_rscfeas(r,ii,c,rscbin) }] = yes ;
 
-parameter m_required_prescriptions(i,v,r,t)        "--MW-- required power prescriptions by year (cumulative)" ;
+parameter m_required_prescriptions(i,c,v,r,t)      "--MW-- required power prescriptions by year (cumulative)" ;
 
 parameter m_required_prescriptions_energy(i,v,r,t) "--MWh-- required energy prescriptions by year (cumulative)" ;
 
 *following does not include wind
 *conditional here is due to no prescribed retirements for RSC tech
 *distpv is an rsc tech but is handled different via binned_capacity as explained above
-m_required_prescriptions(i,v,r,t)$tmodel_new(t)
+m_required_prescriptions(i,c,v,r,t)$[tmodel_new(t)$i_c(i,c)]
           = sum{tt$[yeart(t)>=yeart(tt)], prescribednonrsc(i,v,r,tt) } ;
 
 
-m_required_prescriptions(i,v,r,t)$[tmodel_new(t)
-                                   $(sum{tt$[yeart(t)>=yeart(tt)], prescribedrsc(i,v,r,tt) }
-                                     or m_capacity_exog(i,v,r,t) )$rsc_i(i)]
-        = sum{(tt)$[(yeart(t) >= yeart(tt))], prescribedrsc(i,v,r,tt) }
-        + m_capacity_exog(i,v,r,t)
+m_required_prescriptions(i,c,v,r,t)$[tmodel_new(t)$i_c(i,c)
+                                   $(sum{tt$[yeart(t)>=yeart(tt)], prescribedrsc(i,c,v,r,tt) }
+                                     or m_capacity_exog(i,c,v,r,t) )$rsc_i(i)]
+        = sum{(tt)$[(yeart(t) >= yeart(tt))], prescribedrsc(i,c,v,r,tt) }
+        + m_capacity_exog(i,c,v,r,t)
 ;
 
 m_required_prescriptions_energy(i,v,r,t)$tmodel_new(t)
@@ -1789,7 +1796,7 @@ m_required_prescriptions_energy(i,v,r,t)$tmodel_new(t)
 
 parameter degrade_new(i,t,tt) "--fraction-- the fraction of capacity from year t that remains after degradation is applied through the year tt" ;
 
-parameter degrade_init(i,v,r,t) "--fraction-- the fraction of existing (initv) capacity that remains after degradation is applied from its online year through the year t" ;
+parameter degrade_init(i,c,v,r,t) "--fraction-- the fraction of existing (initv) capacity that remains after degradation is applied from its online year through the year t" ;
 
 parameter degrade_annual(i) "annual degredation rate"
 /
@@ -1814,28 +1821,29 @@ degrade_new(i,t,tt)$[(yeart(tt)>=yeart(t))$(not ban(i))] = (1-degrade_annual(i))
 
 * Degrade existing capacity from its average build year.
 * Use hintage_data for binned technologies and distpv.
-exog_onlineyear(i,v,r,t)$[initv(v)$hintage_data(i,v,r,t,"wOnlineYear")]
+exog_onlineyear(i,c,v,r,t)$[i_c(i,c)$initv(v)$hintage_data(i,v,r,t,"wOnlineYear")]
     = hintage_data(i,v,r,t,"wOnlineYear") ;
 
 * Capacity without an online year (or without degradation) is left undegraded.
 * Fill all years for which the unit has exogenous capacity in any year, since upgrades
 * can restore m_capacity_exog in years where it starts at zero.
-degrade_init(i,v,r,t)$[initv(v)$sum{tt, m_capacity_exog(i,v,r,tt) }] = 1 ;
-degrade_init(i,v,r,t)$[initv(v)$degrade_annual(i)$exog_onlineyear(i,v,r,t)]
-    = (1-degrade_annual(i))**max(0, yeart(t) - exog_onlineyear(i,v,r,t)) ;
+degrade_init(i,c,v,r,t)$[initv(v)$sum{tt, m_capacity_exog(i,c,v,r,tt) }] = 1 ;
+degrade_init(i,c,v,r,t)$[initv(v)$degrade_annual(i)$exog_onlineyear(i,c,v,r,t)]
+    = (1-degrade_annual(i))**max(0, yeart(t) - exog_onlineyear(i,c,v,r,t)) ;
 
 set prescription_check(i,v,r,t) "check to see if prescriptive capacity comes online in a given year" ;
 
-parameter prescribed_build(i,v,r,t) "--MW-- prescribed capacity that comes online in a given year" ;
+parameter prescribed_build(i,c,v,r,t) "--MW-- prescribed capacity that comes online in a given year" ;
 * need to fill in for unmodeled, gap years via tprev but
 * tprev is not defined with tprev(t,tfirst)
-prescribed_build(i,v,r,t)$tmodel_new(t)
+prescribed_build(i,c,v,r,t)$[tmodel_new(t)$i_c(i,c)]
                                   = sum{tt$[(yeart(tt)<=yeart(t)
 * this condition populates values of tt which exist between the
 * previous modeled year and the current year
                                           $(yeart(tt)>sum{ttt$tprev(t,ttt), yeart(ttt) }))
                                           ],
-                                        prescribednonrsc(i,v,r,tt) + prescribedrsc(i,v,r,tt)
+                                        prescribednonrsc(i,v,r,tt)
+                                        + prescribedrsc(i,c,v,r,tt)
                                       } ;
 
 parameter prescribed_build_energy(i,v,r,t) "--MWh-- prescribed energy capacity that comes online in a given year" ;
@@ -1858,13 +1866,17 @@ prescribed_retirements_energy(i,v,r,t,tt)$[tmodel_new(tt)$tmodel_new(t)]
                                   = prescribedretirements_energy(v,r,i,t,tt,"prescribed") ;
 
 
-prescription_check(i,newv,r,t)$[prescribed_build(i,newv,r,t)
+prescription_check(i,newv,r,t)$[sum{c, prescribed_build(i,c,newv,r,t) }
                                  $ivt(i,newv,t)$tmodel_new(t)$(not ban(i))] = yes ;
 
 *Extend feasibility for prescribed rsc capacity where there is no supply curve data.
 *Resource will be manualy added to supply curve in bin1 in these cases.
 *Only enable for bin1 if there is no resource in any bins to keep parameter size down.
-m_rscfeas(r,i,"bin1")$[sum{(newv,t)$[tmodel_new(t)], prescribed_build(i,newv,r,t) }$rsc_i(i)$(not bannew(i))$(sum{rscbin, rsc_dat(i,r,"cap",rscbin) }=0)] = yes ;
+m_rscfeas(r,i,c,"bin1")$[i_c(i,c)$sum{(newv,t)$[tmodel_new(t)], prescribed_build(i,c,newv,r,t) }$rsc_i(i)$(not bannew(i))$(sum{rscbin, rsc_dat(i,c,r,"cap",rscbin) }=0)] = yes ;
+
+* Remove the supply curve of banned classes in regions where the class has no prescribed capacity,
+* so banned classes do not make new vintages valid (reapplied when m_rscfeas is rebuilt below)
+m_rscfeas(r,i,c,rscbin)$[bannew_class(i,c)$(not sum{(v,t), prescribed_build(i,c,v,r,t) })] = no ;
 
 
 *=============================================
@@ -1895,7 +1907,7 @@ $onlisting
 / ;
 
 * Written by writesupplycurves.py
-set spurline_sitemap(i,r,rscbin,x) "Mapping set from generators to reV sites"
+set spurline_sitemap(i,c,r,rscbin,x) "Mapping set from generators to reV sites"
 /
 $offlisting
 $ondelim
@@ -1953,11 +1965,11 @@ tc_phaseout_mult_t(i,t)$tmodel_new(t) = 1 ;
 valcap(i,v,r,t) = no ;
 
 *existing plants are enabled if not in ban(i)
-valcap(i,v,r,t)$[m_capacity_exog(i,v,r,t)$(not ban(i))$tmodel_new(t)] = yes ;
+valcap(i,v,r,t)$[sum{c, m_capacity_exog(i,c,v,r,t) }$(not ban(i))$tmodel_new(t)] = yes ;
 
 * if a plant is still available by upgrade year
 * and it is able to be upgraded - keep that plant in the valcap set
-valcap(i,v,r,t)$[sum{tt$[tt.val = Sw_UpgradeYear], m_capacity_exog(i,v,r,tt) }
+valcap(i,v,r,t)$[sum{(c,tt)$[tt.val = Sw_UpgradeYear], m_capacity_exog(i,c,v,r,tt) }
                 $(Sw_Upgrades = 1)$(t.val >= Sw_UpgradeYear)
                 $(not ban(i))
                 $sum{ii, upgrade_from(ii,i) }$tmodel_new(t)] = yes ;
@@ -1975,7 +1987,7 @@ valcap(i,newv,r,t)$[(not rsc_i(i))$tmodel_new(t)$(not ban(i))$(not bannew(i))
 *similarly to non-rsc technologies and there is the additional
 *condition that m_rscfeas must contain values in at least one rscbin
 valcap(i,newv,r,t)$[rsc_i(i)$tmodel_new(t)$(not ban(i))$(not bannew(i))
-                    $sum{rscbin, m_rscfeas(r,i,rscbin) }$(not upgrade(i))
+                    $sum{(c,rscbin), m_rscfeas(r,i,c,rscbin) }$(not upgrade(i))
                     $sum{tt$(yeart(tt)<=yeart(t)), ivt(i,newv,tt) }
                     ]  = yes ;
 
@@ -1983,15 +1995,15 @@ valcap(i,newv,r,t)$[rsc_i(i)$tmodel_new(t)$(not ban(i))$(not bannew(i))
 *enable capacity if there is a required prescription in that region
 *first for non-rsc techs
 valcap(i,newv,r,t)$[(not rsc_i(i))
-                    $m_required_prescriptions(i,newv,r,t)
-                    $sum{tt$[m_required_prescriptions(i,newv,r,tt) 
+                    $sum{c, m_required_prescriptions(i,c,newv,r,t) }
+                    $sum{(c,tt)$[m_required_prescriptions(i,c,newv,r,tt) 
                           $(yeart(tt)<=yeart(t))], ivt(i,newv,tt) }$(not ban(i))] = yes ;
 *then for rsc techs
 valcap(i,newv,r,t)$[rsc_i(i)
-                    $m_required_prescriptions(i,newv,r,t)
-                    $sum{tt$[m_required_prescriptions(i,newv,r,tt) 
+                    $sum{c, m_required_prescriptions(i,c,newv,r,t) }
+                    $sum{(c,tt)$[m_required_prescriptions(i,c,newv,r,tt) 
                       $(yeart(tt)<=yeart(t))], ivt(i,newv,tt) }$(not ban(i))
-                    $sum{rscbin, m_rscfeas(r,i,rscbin) }] = yes ;
+                    $sum{(c,rscbin), m_rscfeas(r,i,c,rscbin) }] = yes ;
 
 * Techs where new investment are banned: Start by removing from valcap
 valcap(i,newv,r,t)$bannew(i) = no ;
@@ -1999,7 +2011,7 @@ valcap(i,newv,r,t)$bannew(i) = no ;
 valcap(i,newv,r,t)
        $[bannew(i)
        $(not ban(i))
-       $sum{tt$ivt(i,newv,tt), prescribed_build(i,newv,r,tt)}]
+       $sum{(c,tt)$ivt(i,newv,tt), prescribed_build(i,c,newv,r,tt)}]
        = yes ;
 
 *NEW capacity only valid in historical years if and only if it has required prescriptions
@@ -2010,7 +2022,7 @@ valcap(i,newv,r,t)
 *therefore remove the consideration of valcap if...
 valcap(i,newv,r,t)$[
 *if there are no required prescriptions
-                   (not m_required_prescriptions(i,newv,r,t))
+                   (not sum{c, m_required_prescriptions(i,c,newv,r,t) })
 *if the year is before the first year the technology is allowed
                    $(yeart(t)<firstyear(i))
 *if there is not a mandate for that technology in the region
@@ -2020,8 +2032,8 @@ valcap(i,newv,r,t)$[
 *remove vintages that cannot be built because they only occur before firstyear
 valcap(i,newv,r,t)$[
 *if there are no required prescriptions before the last year of that vintage
-                   (not sum{tt$[(yeart(tt)<=lastyear_v(i,newv))],
-                      m_required_prescriptions(i,newv,r,tt) } )
+                   (not sum{(c,tt)$[(yeart(tt)<=lastyear_v(i,newv))],
+                      m_required_prescriptions(i,c,newv,r,tt) } )
 *if the vintage is not allowed before the firstyear
                    $(lastyear_v(i,newv)<firstyear(i))
 *if there is not a mandate for that technology in the region
@@ -2037,7 +2049,7 @@ valcap(i,newv,r,t)$[(not sameas(i,'gas-ct'))$(yeart(t)<firstyear(i))
 
 *enable prescribed builds of technologies that are earlier listed in bannew when Sw_WaterMain is ON
 valcap(i,newv,r,t)$[Sw_WaterMain$sum{ctt$bannew_ctt(ctt),i_ctt(i,ctt) }$tmodel_new(t)
-                  $sum{tt$[yeart(tt)<=yeart(t)], m_required_prescriptions(i,newv,r,tt) }
+                  $sum{(c,tt)$[yeart(tt)<=yeart(t)], m_required_prescriptions(i,c,newv,r,tt) }
                   $sum{tt$(yeart(tt)<=yeart(t)), ivt(i,newv,tt) }] = yes ;
 
 
@@ -2085,21 +2097,21 @@ valcap(i,v,r,t)$[upgrade(i)$(not Sw_Upgrades)] = no ;
 valcap(i,v,r,t)$[forced_retire(i,r,t)] = no ;
 
 * for any technologies that are forced to retire and cannot upgrade, remove m_capacity_exog
-m_capacity_exog(i,v,r,t)$[forced_retire(i,r,t)
+m_capacity_exog(i,c,v,r,t)$[forced_retire(i,r,t)
                          $(not sum{ii$(not forced_retire(ii,r,t)), upgrade_from(ii,i) })] = 0 ;
 
 * for any technologies that are forced to retire, can upgrade, and are not unabated coal, remove m_capacity_exog
-m_capacity_exog(i,v,r,t)$[forced_retire(i,r,t)$(not coal_noccs(i))
+m_capacity_exog(i,c,v,r,t)$[forced_retire(i,r,t)$(not coal_noccs(i))
                          $(sum{ii$(not forced_retire(ii,r,t)), upgrade_from(ii,i) })] = 0 ;
 
 * if Clean Air Act requirements are enabled, coal technologies that can be upgraded are allowed to stay in m_capacity_exog
 * if Clean Air Act requirements are not enabled, coal technologies that can be upgraded are excluded from m_capacity_exog
-m_capacity_exog(i,v,r,t)$[forced_retire(i,r,t)$(not Sw_Clean_Air_Act)$coal_noccs(i)
+m_capacity_exog(i,c,v,r,t)$[forced_retire(i,r,t)$(not Sw_Clean_Air_Act)$coal_noccs(i)
                          $(sum{ii$(not forced_retire(ii,r,t)) ,upgrade_from(ii,i) })] = 0 ;
 
 * If, in the last year in which coal must either retire or upgrade, coal is upgraded, we can continue to 
 * use that m_capacity_exog beyond caa_coal_retire_year. But unabated coal plants must not have capacity after caa_coal_retire_year.
-m_capacity_exog(i,v,r,t)$[forced_retire(i,r,t)$coal_noccs(i)
+m_capacity_exog(i,c,v,r,t)$[forced_retire(i,r,t)$coal_noccs(i)
                          $(t.val > caa_coal_retire_year)
                          $(sum{ii$(not forced_retire(ii,r,t)), upgrade_from(ii,i) }) ] = 0 ;
 
@@ -2134,17 +2146,17 @@ valinv(i,v,r,t) = no ;
 valinv(i,v,r,t)$[valcap(i,v,r,t)$ivt(i,v,t)] = yes ;
 
 * Do not allow investments in regions where that technology is banned, expect for prescribed builds
-valinv(i,v,r,t)$[tech_banned(i,r)$(not prescribed_build(i,v,r,t))] = no ;
+valinv(i,v,r,t)$[tech_banned(i,r)$(not sum{c, prescribed_build(i,c,v,r,t) })] = no ;
 
 *remove non-prescribed numeraire technologies that remain in valcap
-valinv(i,newv,r,t)$[i_numeraire(i)$Sw_WaterMain$(not prescribed_build(i,newv,r,t))] = no ;
+valinv(i,newv,r,t)$[i_numeraire(i)$Sw_WaterMain$(not sum{c, prescribed_build(i,c,newv,r,t) })] = no ;
 
 *upgrades are not allowed for the INV variable as they are the sum of UPGRADES
 valinv(i,v,r,t)$upgrade(i) = no ;
 
 valinv(i,v,r,t)$[(yeart(t)<firstyear(i))
 * Allow investments before firstyear(i) in technologies with prescribed capacity
-                 $(not prescribed_build(i,v,r,t))
+                 $(not sum{c, prescribed_build(i,c,v,r,t) })
 * Allow investments before firstyear(i) in mandated technologies
                  $(not [sum{st$r_st(r,st), batterymandate(st,t) }  and battery(i)])
                  $(not [sum{st$r_st(r,st), offshore_cap_req(st,t)} and ofswind(i)])
@@ -2217,7 +2229,7 @@ inv_cond(i,newv,r,t,tt)$[(not ban(i))
                       ] = yes ;
 
 inv_cond(i,newv,r,t,tt)$[Sw_WaterMain$sum{ctt$bannew_ctt(ctt),i_ctt(i,ctt) }$tmodel_new(t)$tmodel_new(tt)
-                      $prescribed_build(i,newv,r,tt)
+                      $sum{c, prescribed_build(i,c,newv,r,tt) }
                       $(yeart(tt) <= yeart(t))
                       $valinv(i,newv,r,tt)
                       $(ord(t)-ord(tt) < maxage(i))
@@ -3015,7 +3027,8 @@ fuel2tech(f,i)$upgrade(i) = sum{ii$upgrade_to(i,ii), fuel2tech(f,ii) } ;
 *===============================
 
 * declared over allt to allow for external data files that extend beyond end_year
-parameter plant_char0(i,allt,plantcat) "--units vary-- input plant characteristics"
+* class 0 holds values shared by all classes of a technology
+parameter plant_char_class(i,c,allt,plantcat) "--units vary-- input plant characteristics by resource class"
 /
 $offlisting
 $ondelim
@@ -3023,6 +3036,14 @@ $include inputs_case%ds%plantcharout.csv
 $offdelim
 $onlisting
 / ;
+
+* where a value varies by class, the reference is the lowest-numbered class
+parameter plant_char0(i,allt,plantcat) "--units vary-- input plant characteristics" ;
+plant_char0(i,allt,plantcat) = plant_char_class(i,"0",allt,plantcat) ;
+plant_char0(i,allt,plantcat)$[not plant_char_class(i,"0",allt,plantcat)] =
+  sum{c$[plant_char_class(i,c,allt,plantcat)
+         $(c.val = smin{cc$plant_char_class(i,cc,allt,plantcat), cc.val })],
+      plant_char_class(i,c,allt,plantcat) } ;
 
 parameter
   winter_cap_ratio(i,v,r) "--scalar-- ratio of winter capacity to summer capacity"
@@ -3365,11 +3386,11 @@ plant_char(i,v,t,"rte")$[i_water_cooling(i)$newv(v)] =
 * --- PV+Battery Configurations ---
 *==================================
 
-parameter ilr_pvb_config(pvb_config) "--unitless-- inverter loading ratio for each hybrid pv+battery configuration"
+parameter ilr_pvb(i) "--unitless-- inverter loading ratio for hybrid pv+battery technologies"
 /
 $offlisting
 $ondelim
-$include inputs_case%ds%pvb_ilr.csv
+$include inputs_case%ds%ilr_pvb.csv
 $offdelim
 $onlisting
 / ;
@@ -3379,21 +3400,21 @@ parameter ilr(i) "--unitless-- inverter loading ratio - used to convert DC capac
 ilr(i)$[valcap_i(i)] = 1 ;
 ilr(i)$[upv(i)] = ilr_utility ;
 ilr(i)$distpv(i) = ilr_dist ;
-* assign an ILR to hybrid PV+battery technologies based on the ILR for the configurations
-ilr(pvb) = sum{pvb_config$pvb_agg(pvb_config,pvb), ilr_pvb_config(pvb_config) } ;
+* Assign an ILR to each hybrid PV+battery technology
+ilr(i)$pvb(i) = ilr_pvb(i) ;
 
-parameter bir_pvb_config(pvb_config) "--unitless-- ratio of the battery capacity to the inverter capacity (MW_battery / MW_inverter) for each hybrid pv+battery configuration"
+parameter bir_pvb(i) "--unitless-- ratio of the battery capacity to the inverter capacity (MW_battery / MW_inverter) for hybrid pv+battery technologies"
 /
 $offlisting
 $ondelim
-$include inputs_case%ds%pvb_bir.csv
+$include inputs_case%ds%bir_pvb.csv
 $offdelim
 $onlisting
 / ;
 
 * Assign a battery capacity ratio to each hybrid PV+battery technology
 parameter bcr(i) "--unitless-- ratio of the battery capacity to the PV DC capacity (battery capacity ratio)" ;
-bcr(pvb) = sum{pvb_config$pvb_agg(pvb_config,pvb), bir_pvb_config(pvb_config) / ilr_pvb_config(pvb_config) } ;
+bcr(i)$pvb(i) = bir_pvb(i) / ilr_pvb(i) ;
 bcr(i)$[storage_standalone(i) or csp_storage(i) or hyd_add_pump(i)] = 1 ;
 
 *=========================================
@@ -3615,6 +3636,32 @@ cost_fom(i,initv,r,t)$[upgrade(i)$Sw_Upgrades$ccs(i)$Sw_UpgradeFOM_Nems$unitspec
 cost_fom(i,newv,r,t)$[upgrade(i)$Sw_Upgrades$valcap(i,newv,r,t)] =
       sum{ii$upgrade_to(i,ii), cost_fom(ii,newv,r,t) } ;
 
+*=========================================
+* --- Plant Costs by Resource Class ---
+*=========================================
+
+* Class costs apply only to new vintages of rsc_i technologies, and not to refurbishment capital costs
+* Existing capacity is assumed to be in the reference (lowest) class
+set classcost(i) "technologies whose capital or fixed O&M costs differ across their resource classes" ;
+classcost(i)$[sum{(c,allt,plantcat)$(not sameas(c,"0")), plant_char_class(i,c,allt,plantcat) }
+             $(not ban(i))] = yes ;
+
+parameter
+  cost_cap_class_frac_delta(i,c,t) "--fraction-- fractional change in capital cost of resource class c compared to cost_cap"
+  cost_fom_class_frac_delta(i,c,v) "--fraction-- fractional change in fixed O&M cost of resource class c compared to cost_fom, new vintages only"
+;
+
+cost_cap_class_frac_delta(i,c,t)$[classcost(i)$i_c(i,c)$plant_char0(i,t,"capcost")
+                                  $plant_char_class(i,c,t,"capcost")] =
+  plant_char_class(i,c,t,"capcost") / plant_char0(i,t,"capcost") - 1 ;
+
+* averaged over each vintage's years, as cost_fom is
+cost_fom_class_frac_delta(i,c,newv)$[classcost(i)$i_c(i,c)$sum{t$ivt(i,newv,t), plant_char(i,newv,t,"fom") }
+                                     $sum{t$ivt(i,newv,t), plant_char_class(i,c,t,"fom") }] =
+  sum{t$ivt(i,newv,t), plant_char_class(i,c,t,"fom") }
+  / sum{t$ivt(i,newv,t), plant_char(i,newv,t,"fom") }
+  - 1 ;
+
 *====================
 * --- Heat Rates ---
 *====================
@@ -3740,7 +3787,7 @@ $offdelim
 $onlisting
 / ; 
 
-table wind_cf_adj_t(allt,i) "--unitless-- wind capacity factor adjustments by class, from ATB"
+table wind_cf_adj_t(allt,i) "--unitless-- wind capacity factor adjustments"
 $offlisting
 $ondelim
 $include inputs_case%ds%windcfmult.csv
@@ -4609,7 +4656,7 @@ storinmaxfrac(i,v,r)$[(storage_standalone(i) or hyd_add_pump(i))$(not storinmaxf
 
 * --- Hybrid PV+Battery ---
 
-table pvbcapmult(allt,pvb_config) "PV+Battery capital cost multipliers over time"
+table pvbcapmult(allt,i) "PV+Battery capital cost multipliers over time"
 $offlisting
 $ondelim
 $include inputs_case%ds%pvbcapcostmult.csv
@@ -4621,7 +4668,7 @@ $onlisting
 * total cost = cost(PV) * cap(PV) + cost(B) * cap(B)
 *            = cost(PV) * cap(PV) + cost(B) * bcr * cap(PV)
 *            = [cost(PV) + cost(B) * bcr ] * cap(PV)
-cost_cap(i,t)$pvb(i) = (cost_cap_pvb_p(i,t) + bcr(i) * cost_cap_pvb_b(i,t)) * sum{pvb_config$pvb_agg(pvb_config,i), pvbcapmult(t,pvb_config) } ;
+cost_cap(i,t)$pvb(i) = (cost_cap_pvb_p(i,t) + bcr(i) * cost_cap_pvb_b(i,t)) * pvbcapmult(t,i) ;
 
 scalar pvb_itc_qual_frac "--fraction-- fraction of energy that must be charged from local PV for hybrid PV+battery" ;
 pvb_itc_qual_frac = %GSw_PVB_Charge_Constraint% ;
@@ -4912,6 +4959,29 @@ valinv(i,v,r,t)$[(cofire(i) or bio(i))$(not biofeas(r))] = no ;
 valgen(i,v,r,t)$[not valcap(i,v,r,t)] = no ;
 valinv(i,v,r,t)$[not valcap(i,v,r,t)] = no ;
 
+* Valid capacity by resource class
+valcap_class(i,c,v,r,t)$[i_c(i,c)$valcap(i,v,r,t)] = yes ;
+* For technologies with several classes, a class needs existing capacity (init vintages),
+* supply curve (new vintages that can be built in or after firstyear, unless the class is banned),
+* or prescribed capacity (before firstyear, prescribed by year t)
+valcap_class(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$class_cap(i)$i_multiclass(i)
+                        $(not [m_capacity_exog(i,c,v,r,t)$initv(v)])
+                        $(not [sum{rscbin, m_rscfeas(r,i,c,rscbin) }$newv(v)$(lastyear_v(i,v) >= firstyear(i))
+                               $(not bannew_class(i,c))])
+                        $(not sum{tt$[(yeart(tt) <= yeart(t)) or (yeart(t) >= firstyear(i))],
+                                  prescribed_build(i,c,v,r,tt) })] = no ;
+
+* Valid investment by resource class
+valinv_class(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$valinv(i,v,r,t)] = yes ;
+* For technologies with several classes, investment before firstyear, in banned regions, or in
+* numeraire techs with water constraints is limited to classes with prescribed capacity in year t
+valinv_class(i,c,v,r,t)$[valinv_class(i,c,v,r,t)$class_cap(i)$i_multiclass(i)
+                        $([(yeart(t) < firstyear(i))
+                           $(not [sum{st$r_st(r,st), offshore_cap_req(st,t) } and ofswind(i)])]
+                          or tech_banned(i,r)
+                          or [i_numeraire(i)$Sw_WaterMain$newv(v)])
+                        $(not prescribed_build(i,c,v,r,t))] = no ;
+
 scalar bio_transport_cost ;
 * biomass transport cost enter in $ per ton, convert to $ per MMBtu
 bio_transport_cost = Sw_BioTransportCost / bio_energy_content ;
@@ -5032,72 +5102,72 @@ retiretech(i,v,r,t)$[(yeart(t)>=Sw_Upgradeyear)$(yeart(t)>=Sw_Retireyear)$(Sw_Up
 * BEGIN MODEL SPECIFIC PARAMETER CREATION
 *=========================================
 
-parameter m_rsc_dat(r,i,rscbin,sc_cat)     "--MW or $/MW-- resource supply curve attributes" ;
+parameter m_rsc_dat(r,i,c,rscbin,sc_cat)     "--MW or $/MW-- resource supply curve attributes" ;
 
-m_rsc_dat(r,i,rscbin,sc_cat)
+m_rsc_dat(r,i,c,rscbin,sc_cat)
     $[sum{(ii,t)$[rsc_agg(i,ii)$tmodel_new(t)], valcap_irt(ii,r,t) }]
-    = rsc_dat(i,r,sc_cat,rscbin) ;
+    = rsc_dat(i,c,r,sc_cat,rscbin) ;
 
-parameter m_rsc_dat_original(r,i,rscbin,sc_cat) "--MW or $/MW-- resource supply curve attributes before any adjustments" ;
+parameter m_rsc_dat_original(r,i,c,rscbin,sc_cat) "--MW or $/MW-- resource supply curve attributes before any adjustments" ;
 *m_rsc_dat_original is used to compare the magnitude of possible adjustments in supply curves. 
 *It is only used for model validation and debugging purposes. 
-m_rsc_dat_original(r,i,rscbin,sc_cat) = m_rsc_dat(r,i,rscbin,sc_cat) ;
+m_rsc_dat_original(r,i,c,rscbin,sc_cat) = m_rsc_dat(r,i,c,rscbin,sc_cat) ;
 
 *=========================================
 * Reduced Resource Switch
 *=========================================
 
-parameter rsc_reduct_frac(i,r)   "--unitless-- fraction of renewable resource that is reduced from the supply curve"
-          prescrip_rsc_frac(i,r) "--unitless-- fraction of prescribed builds to the resource available"
-          rsc_capacity_scalar(i,r,t)    "--unitless-- resource scalar for any technology that has a change in the supply curve capacity over time"
+parameter rsc_reduct_frac(i,c,r)   "--unitless-- fraction of renewable resource that is reduced from the supply curve"
+          prescrip_rsc_frac(i,c,r) "--unitless-- fraction of prescribed builds to the resource available"
+          rsc_capacity_scalar(i,c,r,t)    "--unitless-- resource scalar for any technology that has a change in the supply curve capacity over time"
 ;
 
 set rsc_capacity_scalar_i(i) "technologies that have a capacity resource scalar" 
 ;
 
-rsc_reduct_frac(i,r) = 0 ;
-prescrip_rsc_frac(i,r) = 0 ;
-rsc_capacity_scalar(i,r,t) = 0 ;
+rsc_reduct_frac(i,c,r) = 0 ;
+prescrip_rsc_frac(i,c,r) = 0 ;
+rsc_capacity_scalar(i,c,r,t) = 0 ;
 rsc_capacity_scalar_i(i) = no ;
 
 * if the Sw_ReducedResource is on, reduce the available resource by reduced_resource_frac
 if (Sw_ReducedResource = 1,
 *Calculate the fraction of prescribed builds to the available resource
 * 2021-05-05 the prescriptions are being applied across all years until we decide a better way to do this
-  prescrip_rsc_frac(i,r)$[sum{(rscbin), m_rsc_dat(r,i,rscbin,"cap") } > 0] =
-      smax((tt),sum{newv,m_required_prescriptions(i,newv,r,tt)}) / sum{(rscbin), m_rsc_dat(r,i,rscbin,"cap") } ;
+  prescrip_rsc_frac(i,c,r)$[sum{rscbin, m_rsc_dat(r,i,c,rscbin,"cap") } > 0] =
+      smax((tt),sum{newv,m_required_prescriptions(i,c,newv,r,tt)}) / sum{rscbin, m_rsc_dat(r,i,c,rscbin,"cap") } ;
 *Set the default resource reduction fraction
-  rsc_reduct_frac(i,r) = reduced_resource_frac ;
+  rsc_reduct_frac(i,c,r)$i_c(i,c) = reduced_resource_frac ;
 *If the resource reduction fraction will reduce the resource to the point that prescribed builds will be infeasible,
 *then replace the resource reduction fraction with the maximum that the resource can be reduced to still have a feasible solution
-  rsc_reduct_frac(i,r)$[prescrip_rsc_frac(i,r) > (1 - rsc_reduct_frac(i,r))] = 1 - prescrip_rsc_frac(i,r) ;
+  rsc_reduct_frac(i,c,r)$[prescrip_rsc_frac(i,c,r) > (1 - rsc_reduct_frac(i,c,r))] = 1 - prescrip_rsc_frac(i,c,r) ;
 
 *In order to avoid small number issues, round down at the 3rd decimal place
 *Because the floor function returns an integer, we multiply and divide by 1000 to get proper rounding
-  rsc_reduct_frac(i,r) = rsc_reduct_frac(i,r) * 1000 ;
-  rsc_reduct_frac(i,r) = floor(rsc_reduct_frac(i,r)) ;
-  rsc_reduct_frac(i,r) = rsc_reduct_frac(i,r) / 1000 ;
+  rsc_reduct_frac(i,c,r) = rsc_reduct_frac(i,c,r) * 1000 ;
+  rsc_reduct_frac(i,c,r) = floor(rsc_reduct_frac(i,c,r)) ;
+  rsc_reduct_frac(i,c,r) = rsc_reduct_frac(i,c,r) / 1000 ;
 
 *Now reduce the resource by the updated resource reduction fraction
 *(only do this for hydro, geothermal, PSH, and CSP; PV and wind have limited resource supply curves)
-  m_rsc_dat(r,i,rscbin,"cap")$[rsc_i(i)$(csp(i) or hydro(i) or psh(i) or geo(i))] =
-          m_rsc_dat(r,i,rscbin,"cap") * (1 - rsc_reduct_frac(i,r)) ;
+  m_rsc_dat(r,i,c,rscbin,"cap")$[rsc_i(i)$(csp(i) or hydro(i) or psh(i) or geo(i))] =
+          m_rsc_dat(r,i,c,rscbin,"cap") * (1 - rsc_reduct_frac(i,c,r)) ;
 ) ;
 
 *convert UPV and PVB interconnection costs from $/MW-AC to $/MW-DC using ILR
-m_rsc_dat(r,i,rscbin,"cost")$[m_rsc_dat(r,i,rscbin,"cap")$(upv(i) or pvb(i))] = m_rsc_dat(r,i,rscbin,"cost") / ilr(i) ; 
+m_rsc_dat(r,i,c,rscbin,"cost")$[m_rsc_dat(r,i,c,rscbin,"cap")$(upv(i) or pvb(i))] = m_rsc_dat(r,i,c,rscbin,"cost") / ilr(i) ; 
 
 *Fill in cost_trans for outputs.
-m_rsc_dat(r,i,rscbin,"cost_trans")$[m_rsc_dat(r,i,rscbin,"cost")$[not sccapcosttech(i)]] =
-    m_rsc_dat(r,i,rscbin,"cost") - m_rsc_dat(r,i,rscbin,"cost_cap") ;
+m_rsc_dat(r,i,c,rscbin,"cost_trans")$[m_rsc_dat(r,i,c,rscbin,"cost")$[not sccapcosttech(i)]] =
+    m_rsc_dat(r,i,c,rscbin,"cost") - m_rsc_dat(r,i,c,rscbin,"cost_cap") ;
 
-*Ensure sufficient resource is available to cover existing capacity rsc_i capacity
-m_rsc_dat(r,i,rscbin,"cap")$[rsc_i(i)
-                            $(m_rsc_dat(r,i,rscbin,"cap") * (1$[not rsc_capacity_scalar_i(i)] + sum{t$tfirst(t), rsc_capacity_scalar(i,r,t) }$rsc_capacity_scalar_i(i))
-                              < sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)], capacity_exog_rsc(ii,v,r,rscbin,tt) })] =
+*Ensure sufficient resource is available to cover existing rsc_i capacity
+*(unscaled, because the resource scalar applies only after existing capacity is subtracted)
+m_rsc_dat(r,i,c,rscbin,"cap")$[rsc_i(i)
+                            $(m_rsc_dat(r,i,c,rscbin,"cap")
+                              < sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)], capacity_exog_rsc(ii,c,v,r,rscbin,tt) })] =
 *Use ceiling function to three decimal places so that we don't run into infeasibilities due to rounding later on
-  ceil(1000 * sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)], capacity_exog_rsc(ii,v,r,rscbin,tt)
-      / (1$[not rsc_capacity_scalar_i(ii)] + rsc_capacity_scalar(ii,r,tt)$rsc_capacity_scalar_i(ii)) } ) / 1000 ;
+  ceil(1000 * sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)], capacity_exog_rsc(ii,c,v,r,rscbin,tt) } ) / 1000 ;
 
 
 *Ensure sufficient resource availability to cover prescribed builds
@@ -5105,99 +5175,109 @@ m_rsc_dat(r,i,rscbin,"cap")$[rsc_i(i)
 *and prescribed capacity (cap_prescribed).
 
 *Two types of adjustments:
-*1- If at least one element of m_rsc_dat(r,i,rscbin,"cap") is nonzero within a technology group, 
+*1- If at least one element of m_rsc_dat(r,i,c,rscbin,"cap") is nonzero within a technology group, 
 *   apply a multiplier to all associated i-classes so that the total available capacity 
 *   meets or exceeds prescribed capacity.
-*2- If m_rsc_dat(r,i,rscbin,"cap") is zero for all i-classes within the technology group, 
+*2- If m_rsc_dat(r,i,c,rscbin,"cap") is zero for all i-classes within the technology group, 
 *   but prescribed capacity exists, assign prescribed capacity to the first bin at zero cost.
 
 *Define auxiliary parameters to organize the computation
-parameter cap_existing(i,r)       "--MW-- amount of existing resource supply curve (rsc) capacity in each region"
-          cap_prescribed(i,r,t)   "--MW-- amount of prescribed (required builds) rsc capacity in each region and year"
-          cap_prescribed_ir(i,r)  "--MW-- amount of prescribed (required builds) rsc capacity in each region"
-          available_supply(i,r)   "--MW-- amount of available rsc supply in each region"
+parameter cap_existing(i,c,r)       "--MW-- amount of existing resource supply curve (rsc) capacity in each region"
+          cap_prescribed(i,c,r,t)   "--MW-- amount of prescribed (required builds) rsc capacity in each region and year"
+          cap_prescribed_ir(i,c,r)  "--MW-- amount of prescribed (required builds) rsc capacity in each region"
+          available_supply(i,c,r)   "--MW-- amount of available rsc supply in each region"
 ;
 
 *Initialize the available supply to zero
-available_supply(i,r) = 0 ;
+available_supply(i,c,r) = 0 ;
 
 *Get existing capacity
-cap_existing(i,r)$exog_rsc(i) = sum{(v,t,rscbin)$[tfirst(t)], capacity_exog_rsc(i,v,r,rscbin,t) } ;
+cap_existing(i,c,r)$exog_rsc(i) = sum{(v,t,rscbin)$[tfirst(t)], capacity_exog_rsc(i,c,v,r,rscbin,t) } ;
 
 *Get prescribed capacity
-cap_prescribed(i,r,t)$[rsc_i(i)$tmodel_new(t)] = sum{v, prescribed_build(i,v,r,t) } ;
-cap_prescribed_ir(i,r)$rsc_i(i) = sum{t$tmodel_new(t), cap_prescribed(i,r,t) } ;
+cap_prescribed(i,c,r,t)$[rsc_i(i)$tmodel_new(t)] = sum{v, prescribed_build(i,c,v,r,t) } ;
+cap_prescribed_ir(i,c,r)$rsc_i(i) = sum{t$tmodel_new(t), cap_prescribed(i,c,r,t) } ;
 
 *Get total available supply for all i .
-available_supply(i,r)$[rsc_i(i)$sum{(v,t)$newv(v), valcap(i,v,r,t) }$(not sameas("geothermal",i))] = sum{rscbin, m_rsc_dat(r,i,rscbin,"cap") } ;
+available_supply(i,c,r)$[rsc_i(i)$sum{(v,t)$newv(v), valcap(i,v,r,t) }$(not sameas("geothermal",i))] = sum{rscbin, m_rsc_dat(r,i,c,rscbin,"cap") } ;
 
 *Apply multiplier if prescribed capacity exceeds available supply
-m_rsc_dat(r,i,rscbin,"cap")$[((cap_existing(i,r) + cap_prescribed_ir(i,r)) >  available_supply(i,r))
-                              $(available_supply(i,r))] 
-                  = m_rsc_dat(r,i,rscbin,"cap") * ((cap_existing(i,r) + cap_prescribed_ir(i,r)) / available_supply(i,r)) ;
+m_rsc_dat(r,i,c,rscbin,"cap")$[((cap_existing(i,c,r) + cap_prescribed_ir(i,c,r)) >  available_supply(i,c,r))
+                              $(available_supply(i,c,r))]
+                  = m_rsc_dat(r,i,c,rscbin,"cap") * ((cap_existing(i,c,r) + cap_prescribed_ir(i,c,r)) / available_supply(i,c,r)) ;
 
 
 *Assign prescribed capacity to first bin at no cost if no supply is available
-m_rsc_dat(r,i,"bin1","cap")$[(cap_prescribed_ir(i,r) > 0)$(not available_supply(i,r))
+m_rsc_dat(r,i,c,"bin1","cap")$[i_c(i,c)$(cap_prescribed_ir(i,c,r) > 0)$(not available_supply(i,c,r))
                              $sum{(v,t)$newv(v), valcap(i,v,r,t) }$(not sameas("geothermal",i))]
-                      = cap_prescribed_ir(i,r) ;
+                      = cap_prescribed_ir(i,c,r) ;
 
 
 *Compute the difference between m_rsc_dat_original and m_rsc_dat
-parameter rsc_cap_diff(r,i,rscbin) "--MW or $/MW-- total supply added to m_rsc_dat to adjust for prescriptions" ;
-rsc_cap_diff(r,i,rscbin) = m_rsc_dat(r,i,rscbin,"cap") - m_rsc_dat_original(r,i,rscbin,"cap") ;
+parameter rsc_cap_diff(r,i,c,rscbin) "--MW or $/MW-- total supply added to m_rsc_dat to adjust for prescriptions" ;
+rsc_cap_diff(r,i,c,rscbin) = m_rsc_dat(r,i,c,rscbin,"cap") - m_rsc_dat_original(r,i,c,rscbin,"cap") ;
 
 *Round up to the nearest 3rd decimal place
-m_rsc_dat(r,i,rscbin,"cap")$m_rsc_dat(r,i,rscbin,"cap") = ceil(m_rsc_dat(r,i,rscbin,"cap") * 1000) / 1000 ;
+m_rsc_dat(r,i,c,rscbin,"cap")$m_rsc_dat(r,i,c,rscbin,"cap") = ceil(m_rsc_dat(r,i,c,rscbin,"cap") * 1000) / 1000 ;
 
 *Currently only geothermal and dr_shed have supply curve capacities that change over time
 * Assign geo_discovery_factor = 1 if geo_discovery_factor for prescribed build is missing
-geo_discovery(i,r,t)$[geo_hydro(i)$cap_prescribed_ir(i,r)$(not geo_discovery(i,r,t))$tmodel_new(t)] = 1 ;
+geo_discovery(i,c,r,t)$[geo_hydro(i)$cap_prescribed_ir(i,c,r)$(not geo_discovery(i,c,r,t))$tmodel_new(t)] = 1 ;
 
-parameter geo_bin1_add(i,r) "--MW-- additional geothermal bin1 resource needed so all prescribed years are feasible with original geo_discovery" ;
+parameter geo_bin1_add(i,c,r) "--MW-- additional geothermal bin1 resource needed so all prescribed years are feasible with original geo_discovery" ;
 
 *Find incremental bin1 capacity needed so that, for all model years t with prescriptions,
-*remaining geothermal resource scaled by geo_discovery(i,r,t) is at least cumulative prescribed builds.
-geo_bin1_add(i,r)$[geo_hydro(i)$cap_prescribed_ir(i,r)] =
-      smax{t$[geo_discovery(i,r,t)$tmodel_new(t)
-             $sum{tt$[yeart(tt)<=yeart(t)], cap_prescribed(i,r,tt) }],
-           sum{tt$[yeart(tt)<=yeart(t)], cap_prescribed(i,r,tt) }
-               / geo_discovery(i,r,t) }
-      - ( sum{rscbin, m_rsc_dat(r,i,rscbin,"cap") } - cap_existing(i,r) ) ;
+*remaining geothermal resource scaled by geo_discovery(i,c,r,t) is at least cumulative prescribed builds.
+geo_bin1_add(i,c,r)$[geo_hydro(i)$cap_prescribed_ir(i,c,r)] =
+      smax{t$[geo_discovery(i,c,r,t)$tmodel_new(t)
+             $sum{tt$[yeart(tt)<=yeart(t)], cap_prescribed(i,c,r,tt) }],
+           sum{tt$[yeart(tt)<=yeart(t)], cap_prescribed(i,c,r,tt) }
+               / geo_discovery(i,c,r,t) }
+      - ( sum{rscbin, m_rsc_dat(r,i,c,rscbin,"cap") } - cap_existing(i,c,r) ) ;
 
 * Only use positive values of geo_bin1_add, as negative values would indicate that the
 * existing resource is already sufficient to cover prescriptions
-geo_bin1_add(i,r)$[geo_hydro(i)$(geo_bin1_add(i,r) < 0)] = 0 ;
+geo_bin1_add(i,c,r)$[geo_hydro(i)$(geo_bin1_add(i,c,r) < 0)] = 0 ;
 
 * Add any additional resource needed to the first bin of the supply curve
-m_rsc_dat(r,i,"bin1","cap")$[geo_hydro(i)$geo_bin1_add(i,r)] =
-    m_rsc_dat(r,i,"bin1","cap") + geo_bin1_add(i,r) ;
+m_rsc_dat(r,i,c,"bin1","cap")$[i_c(i,c)$geo_hydro(i)$geo_bin1_add(i,c,r)] =
+    m_rsc_dat(r,i,c,"bin1","cap") + geo_bin1_add(i,c,r) ;
 
-rsc_capacity_scalar(i,r,t) =  ceil(1000 *geo_discovery(i,r,t) + 1000*dr_shed_capacity_scalar(i,r,t) + 1000*dr_shape_capacity_scalar(i,r,t) + 1000*dr_shift_capacity_scalar(i,r,t)) / 1000 ;
-rsc_capacity_scalar_i(i)$[sum{(r,t), rsc_capacity_scalar(i,r,t) }] = yes ;
+rsc_capacity_scalar(i,c,r,t)$i_c(i,c) =  ceil(1000 *geo_discovery(i,c,r,t) + 1000*dr_shed_capacity_scalar(i,r,t) + 1000*dr_shape_capacity_scalar(i,r,t) + 1000*dr_shift_capacity_scalar(i,r,t)) / 1000 ;
+rsc_capacity_scalar_i(i)$[sum{(c,r,t), rsc_capacity_scalar(i,c,r,t) }] = yes ;
 
 * * Apply spur-line cost multiplier for relevant technologies
-* m_rsc_dat(r,i,rscbin,"cost")$(pv(i) or pvb(i) or wind(i) or csp(i)) =
-*     m_rsc_dat(r,i,rscbin,"cost") * Sw_SpurCostMult ;
-set m_rsc_con(r,i) "set to detect numeraire rsc techs that have capacity value" ;
-m_rsc_con(r,i)$sum{rscbin, m_rsc_dat(r,i,rscbin,"cap") } = yes ;
+* m_rsc_dat(r,i,c,rscbin,"cost")$(pv(i) or pvb(i) or wind(i) or csp(i)) =
+*     m_rsc_dat(r,i,c,rscbin,"cost") * Sw_SpurCostMult ;
+set m_rsc_con(r,i,c) "set to detect numeraire rsc techs that have capacity value" ;
+m_rsc_con(r,i,c)$sum{rscbin, m_rsc_dat(r,i,c,rscbin,"cap") } = yes ;
 
-m_rscfeas(r,i,rscbin) = no ;
-m_rscfeas(r,i,rscbin)$m_rsc_dat(r,i,rscbin,"cap") = yes ;
-m_rscfeas(r,i,rscbin)$[sum{ii$tg_rsc_cspagg(ii, i),m_rscfeas(r,ii,rscbin) }
+m_rscfeas(r,i,c,rscbin) = no ;
+m_rscfeas(r,i,c,rscbin)$m_rsc_dat(r,i,c,rscbin,"cap") = yes ;
+* Reapply the class ban to the rebuilt m_rscfeas; bins with existing capacity are kept
+* because existing CAP_RSC will need them
+m_rscfeas(r,i,c,rscbin)$[bannew_class(i,c)
+                        $(not sum{(v,t), prescribed_build(i,c,v,r,t) })
+                        $(not sum{(v,t), capacity_exog_rsc(i,c,v,r,rscbin,t) })] = no ;
+m_rscfeas(r,i,c,rscbin)$[i_c(i,c)$sum{ii$tg_rsc_cspagg(ii,i),m_rscfeas(r,ii,c,rscbin) }
                       $sum{t$tmodel_new(t), valcap_irt(i,r,t) }] = yes ;
-m_rscfeas(r,i,rscbin)$[sum{ii$rsc_agg(ii,i),m_rscfeas(r,ii,rscbin) }$sum{t$tmodel_new(t),valcap_irt(i,r,t) }$psh(i)$Sw_WaterMain] = yes ;
-m_rsc_dat(r,i,rscbin,sc_cat)$[sum{ii$rsc_agg(ii,i), m_rsc_dat(r,ii,rscbin,sc_cat) }
+m_rscfeas(r,i,c,rscbin)$[i_c(i,c)$sum{ii$rsc_agg(ii,i),m_rscfeas(r,ii,c,rscbin) }$sum{t$tmodel_new(t),valcap_irt(i,r,t) }$psh(i)$Sw_WaterMain] = yes ;
+m_rsc_dat(r,i,c,rscbin,sc_cat)$[i_c(i,c)$sum{ii$rsc_agg(ii,i), m_rsc_dat(r,ii,c,rscbin,sc_cat) }
                              $sum{t$tmodel_new(t), valcap_irt(i,r,t) }
                              $(psh(i) or csp(i))
                              $Sw_WaterMain] =
-  sum{ii$rsc_agg(ii,i), m_rsc_dat(r,ii,rscbin,sc_cat) } ;
+  sum{ii$rsc_agg(ii,i), m_rsc_dat(r,ii,c,rscbin,sc_cat) } ;
 
 
 set force_prescribe(i,v,r,t) "conditional to indicate whether the force prescription equation should be active for technology i and vintage v in year t" ;
 
 force_prescribe(i,v,r,t)$[(yeart(t) < firstyear(i))$newv(v)] = yes ;
-force_prescribe(i,v,r,t)$[ prescribed_build(i,v,r,t)] = yes ;
+force_prescribe(i,v,r,t)$[ sum{c, prescribed_build(i,c,v,r,t) }] = yes ;
+
+set force_prescribe_class(i,c,v,r,t) "conditional to indicate whether the force prescription equation should be active for technology i and class c" ;
+
+force_prescribe_class(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$(yeart(t) < firstyear(i))$newv(v)] = yes ;
+force_prescribe_class(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$prescribed_build(i,c,v,r,t)] = yes ;
 
 *=========================================
 * Decoupled Capacity/Energy Upgrades for hydropower
@@ -5212,16 +5292,16 @@ allow_ener_up(i,v,r,rscbin,t)   "i, v, r, and t combinations that are allowed fo
 ;
 
 * Adjust available capacity and costs for hydropower upgrades using switch input.
-m_rsc_dat(r,'hydUD',rscbin,"cap") = m_rsc_dat(r,'hydUD',rscbin,"cap") * %GSw_HydroUpgradeCapMult% ;
-m_rsc_dat(r,'hydUND',rscbin,"cap") = m_rsc_dat(r,'hydUND',rscbin,"cap") * %GSw_HydroUpgradeCapMult% ;
-m_rsc_dat(r,'hydUD',rscbin,"cost") = m_rsc_dat(r,'hydUD',rscbin,"cost") * %GSw_HydroUpgradeCostMult% ;
-m_rsc_dat(r,'hydUND',rscbin,"cost") = m_rsc_dat(r,'hydUND',rscbin,"cost") * %GSw_HydroUpgradeCostMult% ;
+m_rsc_dat(r,'hydUD',c,rscbin,"cap") = m_rsc_dat(r,'hydUD',c,rscbin,"cap") * %GSw_HydroUpgradeCapMult% ;
+m_rsc_dat(r,'hydUND',c,rscbin,"cap") = m_rsc_dat(r,'hydUND',c,rscbin,"cap") * %GSw_HydroUpgradeCapMult% ;
+m_rsc_dat(r,'hydUD',c,rscbin,"cost") = m_rsc_dat(r,'hydUD',c,rscbin,"cost") * %GSw_HydroUpgradeCostMult% ;
+m_rsc_dat(r,'hydUND',c,rscbin,"cost") = m_rsc_dat(r,'hydUND',c,rscbin,"cost") * %GSw_HydroUpgradeCostMult% ;
 
 * Use hydropower upgrade supply curves and multiplier from switch input to define decoupled capacity/energy upgrade costs.
-cost_cap_up('hydED','init-1',r,rscbin,t) = m_rsc_dat(r,'hydUD',rscbin,"cost") * %GSw_HydroCostFracCapUp% ;
-cost_cap_up('hydEND','init-1',r,rscbin,t) = m_rsc_dat(r,'hydUND',rscbin,"cost") * %GSw_HydroCostFracCapUp% ;
-cost_ener_up('hydED','init-1',r,rscbin,t) = m_rsc_dat(r,'hydUD',rscbin,"cost") * %GSw_HydroCostFracEnerUp% ;
-cost_ener_up('hydEND','init-1',r,rscbin,t) = m_rsc_dat(r,'hydUND',rscbin,"cost") * %GSw_HydroCostFracEnerUp% ;
+cost_cap_up('hydED','init-1',r,rscbin,t) = sum{c, m_rsc_dat(r,'hydUD',c,rscbin,"cost") } * %GSw_HydroCostFracCapUp% ;
+cost_cap_up('hydEND','init-1',r,rscbin,t) = sum{c, m_rsc_dat(r,'hydUND',c,rscbin,"cost") } * %GSw_HydroCostFracCapUp% ;
+cost_ener_up('hydED','init-1',r,rscbin,t) = sum{c, m_rsc_dat(r,'hydUD',c,rscbin,"cost") } * %GSw_HydroCostFracEnerUp% ;
+cost_ener_up('hydEND','init-1',r,rscbin,t) = sum{c, m_rsc_dat(r,'hydUND',c,rscbin,"cost") } * %GSw_HydroCostFracEnerUp% ;
 
 * Initialize available capacity/energy upgrades to zero to avoid double counting if using coupled capacity/energy upgrades.
 cap_cap_up(i,v,r,rscbin,t) = 0 ;
@@ -5234,10 +5314,10 @@ $ifthene.hydup2 %GSw_HydroCapEnerUpgradeType% == 2
 cost_cap_up(i,v,r,rscbin,t)$cost_cap_up(i,v,r,rscbin,t) = cost_cap_up(i,v,r,rscbin,t) * 1000 ;
 cost_ener_up(i,v,r,rscbin,t)$cost_ener_up(i,v,r,rscbin,t) = cost_ener_up(i,v,r,rscbin,t) * 1000 ;
 
-cap_cap_up('hydED','init-1',r,rscbin,t) = m_rsc_dat(r,'hydUD',rscbin,"cap") + hyd_add_upg_cap(r,'hydUD',rscbin,t) ;
-cap_cap_up('hydEND','init-1',r,rscbin,t) = m_rsc_dat(r,'hydUND',rscbin,"cap") + hyd_add_upg_cap(r,'hydUND',rscbin,t) ;
-cap_ener_up('hydED','init-1',r,rscbin,t) = m_rsc_dat(r,'hydUD',rscbin,"cap")  + hyd_add_upg_cap(r,'hydUD',rscbin,t) ;
-cap_ener_up('hydEND','init-1',r,rscbin,t) = m_rsc_dat(r,'hydUND',rscbin,"cap") + hyd_add_upg_cap(r,'hydUND',rscbin,t) ;
+cap_cap_up('hydED','init-1',r,rscbin,t) = sum{c, m_rsc_dat(r,'hydUD',c,rscbin,"cap") } + hyd_add_upg_cap(r,'hydUD',rscbin,t) ;
+cap_cap_up('hydEND','init-1',r,rscbin,t) = sum{c, m_rsc_dat(r,'hydUND',c,rscbin,"cap") } + hyd_add_upg_cap(r,'hydUND',rscbin,t) ;
+cap_ener_up('hydED','init-1',r,rscbin,t) = sum{c, m_rsc_dat(r,'hydUD',c,rscbin,"cap") }  + hyd_add_upg_cap(r,'hydUD',rscbin,t) ;
+cap_ener_up('hydEND','init-1',r,rscbin,t) = sum{c, m_rsc_dat(r,'hydUND',c,rscbin,"cap") } + hyd_add_upg_cap(r,'hydUND',rscbin,t) ;
 $endif.hydup2
 
 * Use available decoupled upgrade resource to define sets for allowable decoupled capacity/energy upgrades.
@@ -5248,8 +5328,8 @@ allow_ener_up(i,v,r,rscbin,t)$[valcap(i,v,r,t)$cap_ener_up(i,v,r,rscbin,t)$(t.va
 * Track the initial amount of m_rsc_dat capacity to compare in report.gms
 * We adjust upwards by small amounts given potential for infeasibilities
 * in very tiny amounts and thus track the extent of the adjustments
-parameter m_rsc_dat_init(r,i,rscbin) "--MW-- Initial amount of resource supply curve capacity to compare with final amounts after adjustments" ;
-m_rsc_dat_init(r,i,rscbin)$m_rsc_dat(r,i,rscbin,"cap") = m_rsc_dat(r,i,rscbin,"cap") ;
+parameter m_rsc_dat_init(r,i,c,rscbin) "--MW-- Initial amount of resource supply curve capacity to compare with final amounts after adjustments" ;
+m_rsc_dat_init(r,i,c,rscbin)$m_rsc_dat(r,i,c,rscbin,"cap") = m_rsc_dat(r,i,c,rscbin,"cap") ;
 
 
 *========================================
@@ -5289,11 +5369,11 @@ cost_co2_spurline_cap(r,cs,t) =  %GSw_CO2_CostAdj% * cost_co2_spurline_cap(r,cs,
 
 * Parameter tracking for sequential solve
 parameter
-    m_capacity_exog0(i,v,r,t) "--MW-- original value of m_capacity_exog used to make sure upgraded capacity isnt forced into retirement"
-    z_rep(t)                  "--$-- objective function value by year"
-    z_rep_inv(t)              "--$-- investment component of objective function by year"
-    z_rep_op(s,t)             "--$-- operation component of objective function by year"
-    z_rep_finito(t)           "--$-- FINITO component of objective function by year"
+    m_capacity_exog0(i,c,v,r,t) "--MW-- original value of m_capacity_exog used to make sure upgraded capacity isnt forced into retirement"
+    z_rep(t)                    "--$-- objective function value by year"
+    z_rep_inv(t)                "--$-- investment component of objective function by year"
+    z_rep_op(s,t)               "--$-- operation component of objective function by year"
+    z_rep_finito(t)             "--$-- FINITO component of objective function by year"
 ;
 z_rep_inv(t) = 0 ;
 z_rep_op(s,t) = 0 ;
@@ -5468,12 +5548,11 @@ Parameter
 * Capacity credit
     sdbin_size(ccreg,ccseason,sdbin,t)     "--MW-- available power capacity by storage duration bin - used to bin the peaking power capacity contribution of storage by duration"
     cc_old(i,r,ccseason,t)                 "--MW-- capacity credit for existing capacity - used in sequential solve similar to heritage reeds"
-    cc_mar(i,r,ccseason,t)                 "--fraction--  cc_mar loading initialized to some reasonable value for the 2010 solve"
-    cc_int(i,v,r,ccseason,t)               "--fraction--  average fractional capacity credit - used in intertemporal solve"
+    cc_int(i,c,v,r,ccseason,t)             "--fraction--  average fractional capacity credit - used in intertemporal solve"
     cc_excess(i,r,ccseason,t)              "--MW-- this is the excess capacity credit when assuming marginal capacity credit in intertemporal solve"
     vre_gen_last_year(r,allh,t)            "--MW-- generation from VRE generators in the prior solve year"
     hybrid_cc_derate(i,r,ccseason,sdbin,t) "--fraction-- derate factor for hybrid PV+battery storage capacity credit"
-    m_cc_mar(i,r,ccseason,t)               "--fraction-- marginal capacity credit"
+    m_cc_mar(i,c,r,ccseason,t)             "--fraction-- marginal capacity credit"
     mean_forced_outage_rate(i,r,ccseason,t)"--fraction-- mean forced outage rate for each technology, region, and ccseason - used to derate thermal generator capacity"
 * Heuristic climate impacts
     trans_cap_delta(allh,allt)             "--fraction-- fractional adjustment to transmission capacity from climate heuristics"
@@ -5493,10 +5572,10 @@ Parameter
 
 * Initialize some parameters
 sdbin_size(ccreg,ccseason,sdbin,"%startyear%") = 1000 ;
-cc_int(i,v,r,ccseason,t) = 0 ;
+cc_int(i,c,v,r,ccseason,t) = 0 ;
 cc_excess(i,r,ccseason,t) = 0 ;
 cc_old(i,r,ccseason,t) = 0 ;
-m_cc_mar(i,r,ccseason,t) = 0 ;
+m_cc_mar(i,c,r,ccseason,t) = 0 ;
 hybrid_cc_derate(i,r,ccseason,sdbin,t)$[pvb(i)$valcap_irt(i,r,t)] = 1 ;
 mean_forced_outage_rate(i,r,ccseason,t) = 0 ;
 
@@ -5504,7 +5583,7 @@ mean_forced_outage_rate(i,r,ccseason,t) = 0 ;
 cost_vom(i,v,r,t)$[not valgen(i,v,r,t)] = 0 ;
 cost_fom(i,v,r,t)$[not valcap(i,v,r,t)] = 0 ;
 heat_rate(i,v,r,t)$[not valgen(i,v,r,t)] = 0 ;
-m_capacity_exog(i,v,r,t)$[not valcap(i,v,r,t)] = 0 ;
+m_capacity_exog(i,c,v,r,t)$[not valcap(i,v,r,t)] = 0 ;
 emit_rate(etype,e,i,v,r,t)$[not valgen(i,v,r,t)] = 0 ;
 
 *============================================================

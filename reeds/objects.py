@@ -23,11 +23,16 @@ def get_demand_rt(case):
 
 
 def get_capcost(case):
-    """Get capital cost by technology and year [$/kW]"""
+    """
+    Get capital cost by technology and year [$/kW]. For technologies whose capital cost
+    differs by resource class, use the lowest class.
+    """
+    df = reeds.io.read_input(case, 'plantcharout')
     df = (
-        reeds.io.read_input(case, 'plantcharout')
-        .set_index(['variable','*i','t'])
-        .loc['capcost'].value.unstack('*i').rename_axis('i', axis=1)
+        df.loc[df.variable == 'capcost']
+        .astype({'c': int}).sort_values('c').drop_duplicates(['*i', 't'])
+        .set_index(['*i','t'])
+        .value.unstack('*i').rename_axis('i', axis=1)
         / 1e3
     )
     df.columns = df.columns.str.lower()
@@ -132,21 +137,21 @@ class ReEDScase:
     >>> import reeds
     >>> case = reeds.ReEDScase('/path/to/ReEDS/runs/casename'/)
 
-    Capacity by technology, region, and year:
+    Capacity by technology, resource class, region, and year:
     >>> case.cap
-    i                      r     t   
-    nuclear                CA_S  2010    2240.000000
-                                 2015    2240.000000
-                                 2020    2240.000000
-                                 2025    2240.000000
-                           WA_E  2010    1151.000000
-                                            ...     
-    Gas-CC_Gas-CC-CCS_mod  OR_E  2035    1272.302612
-                           OR_W  2030     380.336029
-                                 2035     392.200012
-                           WA_W  2030    1176.600830
-                                 2035    1176.600830
-    Name: Value, Length: 881, dtype: float32
+    i                      c  r     t
+    wind-ons               2  CA_N  2010       1.000000
+                                    2015       1.000000
+                                    2020       1.000000
+                                    2025       1.000000
+                                    2030       1.000000
+                                               ...
+    Gas-CC_Gas-CC-CCS_mod  0  OR_E  2035    1258.526489
+                              OR_W  2030     380.336029
+                                    2035     392.200012
+                              WA_W  2030    1188.336182
+                                    2035    1188.336182
+    Name: Value, Length: 883, dtype: float32
 
     Switch values:
     >>> case.sw
@@ -166,18 +171,18 @@ class ReEDScase:
     Annual generation by technology and year:
     >>> (case.gen_h * case.hours).groupby(['i','t']).sum()
     i           t   
-    CoalOldScr  2010    13286415.00
+    CoalOldScr  2010    13286222.00
                 2015    12660082.00
-                2020     2350105.50
+                2020     2229765.25
                 2025     2229765.25
     CoalOldUns  2010     1521479.00
-                           ...     
-    wind-ons_9  2015     3869042.50
-                2020     3751190.75
-                2025     4271446.00
-                2030     5036149.50
-                2035     7822835.00
-    Name: Value, Length: 219, dtype: float32
+                           ...
+    wind-ons    2015    23637066.00
+                2020    26002278.00
+                2025    28386764.00
+                2030    56761912.00
+                2035    80706248.00
+    Name: Value, Length: 148, dtype: float32
 
     After a parameter is loaded for the first time, it is stored in the object
     and does not need to be read again, reducing access time.

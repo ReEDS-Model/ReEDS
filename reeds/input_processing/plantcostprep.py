@@ -57,6 +57,47 @@ def deflate_func(data,case):
         data['fom_energy'] *= deflate
     return data
 
+
+def split_class_costs(alldata):
+    """
+    Handle plant characteristics for technologies whose costs differ across resource classes.
+
+    Rows that carry a resource class `c` are reduced to one row per name and year. Where a
+    name's capcost or fom differ across its classes, those costs are also returned for every
+    class in long format.
+    It raises an error if any other characteristic differs across the classes of a technology.
+    """
+    alldata = alldata.reset_index(drop=True)
+    # Rows without a class (most techs) pass through untouched
+    has_c = alldata['c'].notna()
+    class_rows = alldata.loc[has_c].copy()
+    class_rows['c'] = class_rows['c'].astype(int)
+    costs = ['capcost', 'fom']
+    # GAMS holds only capcost and fom by class, so everything else must be shared by all classes
+    other = [col for col in class_rows if col not in ['i', 't', 'c'] + costs]
+    other_varies = class_rows.groupby(['i', 't'])[other].nunique(dropna=False).max(axis=1) > 1
+    if other_varies.any():
+        names = sorted(other_varies[other_varies].index.get_level_values('i').unique())
+        raise ValueError(
+            f'Plant characteristics other than capcost and fom differ across resource classes '
+            f'that share a technology name: {names}')
+    # Names whose capcost or fom differ across classes in any year
+    cost_varies = class_rows.groupby(['i', 't'])[costs].nunique().max(axis=1).groupby('i').max() > 1
+    classcost = cost_varies[cost_varies].index
+    # For those names keep one row (the lowest class) for the characteristics all classes share
+    is_ref = class_rows['c'] == class_rows.groupby('i')['c'].transform('min')
+    drop = class_rows.index[class_rows['i'].isin(classcost) & ~is_ref]
+    out = alldata.drop(index=drop)
+    # For the other names every class row is identical, so keep the first per name and year
+    out = out.loc[~(out['c'].notna() & out.duplicated(subset=['i', 't']))]
+    plant_char_class = (
+        class_rows.loc[class_rows['i'].isin(classcost), ['i', 'c', 't'] + costs]
+        .melt(id_vars=['i', 'c', 't'], value_vars=costs)
+        .sort_values(['i', 'c', 't', 'variable'])
+        .rename(columns={'i': '*i'})
+    )
+    return out.drop(columns='c'), plant_char_class
+
 #%% ===========================================================================
 ### --- PROCEDURE ---
 ### ===========================================================================
@@ -89,8 +130,12 @@ if '2019' not in sw.plantchar_upv:
     upv[['capcost','fom','vom']] = upv[['capcost','fom','vom']] / scalars['ilr_utility']
 
 # Broadcast costs to all UPV resource classes
+# (one entry if the classes share a technology name)
+collapsed = reeds.techs.get_collapsed_techs(inputs_case)
+upv_names = list(dict.fromkeys(
+    reeds.techs.get_tech_class_name('upv', c, collapsed).upper() for c in range(1,11)))
 upv_stack = pd.concat(
-    {'UPV_{}'.format(c): upv for c in range(1,11)},
+    {i: upv for i in upv_names},
     axis=0, names=['i','t']
 ).reset_index()
 
@@ -147,41 +192,43 @@ onswinddata = deflate_func(onswinddata, sw.plantchar_onswind)
 #############################
 
 ofswinddata = pd.read_csv(os.path.join(inputs_case,'plantchar_ofswind.csv'))
-if 'Turbine' in ofswinddata:
-    #ATB 2024 style
-    #We will have a 'Turbine' column (fixed vs floating). For each turbine, we assume 5 classes
-    #(fixed = 1-5 and floating = 6-10)
-    ofswinddata.columns= ['turbine','t','cf_mult','capcost','fom','vom','rsc_mult']
-    ofswinddata['tech'] = 'OFFSHORE'
-    class_bin_num = 5
-    turb_ls = []
-    for turb in ofswinddata['turbine'].unique():
-        turb_ls += [turb]*class_bin_num
-    df_class_turb = pd.DataFrame({'turbine':turb_ls, 'class':range(1, len(turb_ls) + 1)})
-    ofswinddata = ofswinddata.merge(df_class_turb, on='turbine', how='inner')
-    ofswind_rsc_mult = ofswinddata[['t','class','rsc_mult']].copy()
-    ofswind_rsc_mult['tech'] = 'wind-ofs_' + ofswind_rsc_mult['class'].astype(str)
-    ofswind_rsc_mult = ofswind_rsc_mult.pivot_table(index='t',columns='tech', values='rsc_mult')
-    ofswinddata = ofswinddata[['tech','class','t','cf_mult','capcost','fom','vom']]
-else:
-    #ATB 2023 style
-    #We need to reduce to 5 classes for fixed and 5 for floating. We'll leave classes 1-5 alone (for fixed), remove classes 6,7,13, and 14, and then rename classes 8-12 to 6-10 (for floating)
-    ofswinddata = ofswinddata[~ofswinddata['Wind class'].isin([6,7,13,14])]
-    float_cond = ofswinddata['Wind class'] > 7
-    ofswinddata.loc[float_cond, 'Wind class'] = ofswinddata.loc[float_cond, 'Wind class'] - 2
-    ofswind_rsc_mult = ofswinddata[['Year','Wind class','rsc_mult']].copy()
-    ofswind_rsc_mult['tech'] = 'wind-ofs_' + ofswind_rsc_mult['Wind class'].astype(str)
-    ofswind_rsc_mult = ofswind_rsc_mult.rename(columns={'Year':'t'})
-    ofswind_rsc_mult = ofswind_rsc_mult.pivot_table(index='t',columns='tech', values='rsc_mult')
-    ofswinddata = ofswinddata.drop(columns=['rsc_mult'])
-    ofswinddata.columns = ['tech','class','t','cf_mult','capcost','fom','vom']
+if 'Turbine' not in ofswinddata:
+    raise ValueError("plantchar_ofswind must have a 'Turbine' column (fixed or floating)")
+#For each turbine, we assume 5 classes (fixed = 1-5 and floating = 6-10)
+ofswinddata.columns= ['turbine','t','cf_mult','capcost','fom','vom','rsc_mult']
+ofswinddata['tech'] = 'OFFSHORE'
+class_bin_num = 5
+## Classes are numbered in turbine order, so fixed must come first (classes 1-5)
+if list(ofswinddata['turbine'].unique()) != ['fixed', 'floating']:
+    raise ValueError(
+        f"plantchar_ofswind turbines must be ['fixed', 'floating'] in that order, "
+        f"not {list(ofswinddata['turbine'].unique())}")
+turb_ls = []
+for turb in ofswinddata['turbine'].unique():
+    turb_ls += [turb]*class_bin_num
+df_class_turb = pd.DataFrame({'turbine':turb_ls, 'class':range(1, len(turb_ls) + 1)})
+ofswinddata = ofswinddata.merge(df_class_turb, on='turbine', how='inner')
+ofswind_rsc_mult = ofswinddata[['t','class','rsc_mult']].copy()
+ofswind_rsc_mult['tech'] = reeds.techs.get_tech_class_name(
+    pd.Series('wind-ofs', index=ofswind_rsc_mult.index), ofswind_rsc_mult['class'], collapsed)
+## Classes that share a technology name keep one value per year (pivot raises if they differ)
+ofswind_rsc_mult = (
+    ofswind_rsc_mult.drop_duplicates(subset=['t','tech','rsc_mult'])
+    .pivot(index='t', columns='tech', values='rsc_mult')
+)
+ofswinddata = ofswinddata[['tech','class','t','cf_mult','capcost','fom','vom']]
 ofswinddata = deflate_func(ofswinddata, sw.plantchar_ofswind)
 winddata = pd.concat([onswinddata.copy(),ofswinddata.copy()])
 
 winddata.loc[winddata['tech'].str.contains('ONSHORE'),'tech'] = 'wind-ons'
 winddata.loc[winddata['tech'].str.contains('OFFSHORE'),'tech'] = 'wind-ofs'
-winddata['i'] = winddata['tech'] + '_' + winddata['class'].astype(str)
-wind_stack = winddata[['t','i','capcost','fom','vom']].copy()
+winddata['i'] = reeds.techs.get_tech_class_name(
+    winddata['tech'], winddata['class'], reeds.techs.get_collapsed_techs(inputs_case))
+## GAMS reads cf_mult by name and year only, so every class of a name needs the same value
+## (otherwise pivot_table below would average them)
+if winddata.drop_duplicates(subset=['i','t','cf_mult']).duplicated(subset=['i','t']).any():
+    raise ValueError('cf_mult differs across resource classes that share a technology name')
+wind_stack = winddata[['t','i','class','capcost','fom','vom']].rename(columns={'class':'c'})
 
 #%%#######################
 #    -- Geothermal --    #
@@ -189,9 +236,10 @@ wind_stack = winddata[['t','i','capcost','fom','vom']].copy()
 
 geodata = pd.read_csv(os.path.join(inputs_case,'plantchar_geo.csv'))
 geodata.columns = ['tech','class','depth','t','capcost','fom','vom']
-geodata['i'] = geodata['tech'] + '_' + geodata['depth'] + '_' + geodata['class'].astype(str)
+geodata['i'] = reeds.techs.get_tech_class_name(
+    geodata['tech'] + '_' + geodata['depth'], geodata['class'], collapsed)
 geodata = deflate_func(geodata, sw.plantchar_geo)
-geo_stack = geodata[['t','i','capcost','fom','vom']].copy()
+geo_stack = geodata[['t','i','class','capcost','fom','vom']].rename(columns={'class':'c'})
 
 
 #%%################
@@ -202,15 +250,7 @@ geo_stack = geodata[['t','i','capcost','fom','vom']].copy()
 csp = pd.read_csv(os.path.join(inputs_case,'plantchar_csp.csv'))
 csp = deflate_func(csp, sw.plantchar_csp)
 
-csp_stack = pd.DataFrame(columns=csp.columns)
-
-#create categories for all upv categories
-for n in range(1,13):
-	tcsp = csp.copy()
-	tcsp['i'] = csp['type']+"_"+str(n)
-	csp_stack = pd.concat([csp_stack,tcsp],sort=False)
-
-csp_stack = csp_stack[['t','capcost','fom','vom','i']]
+csp_stack = csp.assign(i=csp['type'])[['t','capcost','fom','vom','i']]
 
 #%%####################
 #    -- Storage --    #
@@ -283,6 +323,8 @@ alldata['fom_energy'] = (alldata['fom_energy'].fillna(0)).round(0).astype(int)
 alldata['vom'] = alldata['vom'].round(4)
 alldata['heatrate'] = alldata['heatrate'].round(4)
 
+alldata, plant_char_class = split_class_costs(alldata)
+
 # Fill empty values with 0, melt to long format
 outdata = (
 	alldata.fillna(0)
@@ -295,11 +337,18 @@ outdata = outdata.loc[outdata.variable.isin(['capcost', 'capcost_energy',
                                              'fom', 'fom_energy',
                                              'vom','heatrate','upgradecost','rte'])]
 
+## Class '0' holds values shared by all classes; costs that vary by class are written by class
+by_class = outdata.set_index(['*i', 'variable']).index.isin(
+    plant_char_class.set_index(['*i', 'variable']).index)
+outdata = pd.concat(
+    [outdata.loc[~by_class].assign(c='0'), plant_char_class], ignore_index=True,
+)[['*i', 'c', 't', 'variable', 'value']]
+
 #%%##################################
 #    -- Wind Capacity Factors --    #
 #####################################
 
-windcfmult = winddata[['t','i','cf_mult']].set_index(['i','t'])['cf_mult']
+windcfmult = winddata[['t','i','cf_mult']].drop_duplicates().set_index(['i','t'])['cf_mult']
 windcfmult = windcfmult.round(6)
 outwindcfmult = windcfmult.reset_index().pivot_table(index='t',columns='i', values='cf_mult')
 
@@ -396,11 +445,11 @@ degrade = degrade.set_index('i').round(6)
 #####################################
 
 # Get PVB designs
-pvb_ilr = pd.read_csv(
-    os.path.join(inputs_case, 'pvb_ilr.csv'),
+ilr_pvb = pd.read_csv(
+    os.path.join(inputs_case, 'ilr_pvb.csv'),
     header=0, names=['pvb_type','ilr'], index_col='pvb_type').squeeze(1)
-pvb_bir = pd.read_csv(
-    os.path.join(inputs_case, 'pvb_bir.csv'),
+bir_pvb = pd.read_csv(
+    os.path.join(inputs_case, 'bir_pvb.csv'),
     header=0, names=['pvb_type','bir'], index_col='pvb_type').squeeze(1)
 # Get PV and battery $/Wac costs for PVB
 battery_USDperWac = (
@@ -482,8 +531,8 @@ for i in sw['GSw_PVB_Types'].split('_'):
     pvb['pvb{}'.format(i)] = get_pvb_cost(
         UPV_defaultILR_USDperWac=UPV_defaultILR_USDperWac,
         battery_USDperWac=battery_USDperWac,
-        ILR_user=pvb_ilr['pvb{}'.format(i)],
-        BIR_user=pvb_bir['pvb{}'.format(i)],
+        ILR_user=ilr_pvb['pvb{}'.format(i)],
+        BIR_user=bir_pvb['pvb{}'.format(i)],
         inverter_cost_ac_fraction=pvbvalues.loc['inverter_fraction','value'],
         fixed_ac_noninverter_cost_USDperWac=fixed_ac_noninverter_cost_USDperWac,
         ILR_ATB=scalars['ilr_utility'],

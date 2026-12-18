@@ -476,9 +476,10 @@ def pre_abatement_cost(dfs, **kw):
     return df
 
 def add_class(df, **kw):
-    cond = df['tech'].str.contains('_', regex=False)
-    #Assume class is at the end, after the final underscore:
-    df.loc[cond, 'class']='class_' + df.loc[cond, 'tech'].str.split('_').str[-1]
+    #Class is read from the class column; '0' marks techs with no resource class
+    cond = df['class'].astype(str) != '0'
+    df.loc[cond, 'class'] = 'class_' + df.loc[cond, 'class'].astype(str)
+    df.loc[~cond, 'class'] = None
     return df
 
 def sort_timeslices(df, **kw):
@@ -580,8 +581,8 @@ def pre_valnew(df, **kw):
 def pre_val_streams(dfs, **kw):
     index_cols = ['tech', 'vintage', 'rb', 'year']
     inv_vars = ['inv','inv_refurb','upgrades','invtran','inv_rsc']
-    cap_vars = ['cap','captran']
-    cum_vars = ['gen','cap','opres','storage_in','captran','flow','opres_flow','prmtrade','storage_in_pvb_p','storage_in_pvb_g','cap_sdbin','storage_level','recs','gen_pvb_p','gen_pvb_b','produce']
+    cap_vars = ['cap','cap_class','captran']
+    cum_vars = ['gen','cap','cap_class','opres','storage_in','captran','flow','opres_flow','prmtrade','storage_in_pvb_p','storage_in_pvb_g','cap_sdbin','storage_level','recs','gen_pvb_p','gen_pvb_b','produce']
 
     if 'remove_inv' in kw:
         dfs['vs'] = dfs['vs'][~dfs['vs']['var_name'].isin(inv_vars)].copy()
@@ -812,19 +813,19 @@ def pre_val_streams(dfs, **kw):
     return df
 
 def pre_reduced_cost(df, **kw):
-    df['irbv'] = df['tech'] + ' | ' + df['rb'] + ' | ' + df['bin'] + ' | ' + df['variable']
+    df['irbv'] = df['tech'] + ' | ' + df['class'].astype(str) + ' | ' + df['rb'] + ' | ' + df['bin'] + ' | ' + df['variable']
     return df
 
 def pre_lcoe(dfs, **kw):
     #Apply inflation
     dfs['lcoe']['$/MWh'] = inflate_series(dfs['lcoe']['$/MWh'])
     #Merge with available capacity
-    df = pd.merge(left=dfs['lcoe'], right=dfs['avail'], how='left', on=['tech', 'rb', 'year', 'bin'], sort=False)
+    df = pd.merge(left=dfs['lcoe'], right=dfs['avail'], how='left', on=['tech', 'class', 'rb', 'year', 'bin'], sort=False)
     df['available MW'] = df['available MW'].fillna(0)
     df['available'] = 'no'
     df.loc[df['available MW'] > 0.001, 'available'] = 'yes'
     #Merge with chosen capacity
-    df = pd.merge(left=df, right=dfs['inv'], how='left', on=['tech', 'vintage', 'rb', 'year', 'bin'], sort=False)
+    df = pd.merge(left=df, right=dfs['inv'], how='left', on=['tech', 'class', 'vintage', 'rb', 'year', 'bin'], sort=False)
     df['chosen MW'] = df['chosen MW'].fillna(0)
     df['chosen'] = 'no'
     df.loc[df['chosen MW'] != 0, 'chosen'] = 'yes'
@@ -843,7 +844,7 @@ def pre_curt_new(dfs, **kw):
     return df
 
 def pre_cc_new(dfs, **kw):
-    df = pd.merge(left=dfs['cap'], right=dfs['cc'], how='left',on=['tech', 'rb', 'season', 'year'], sort=False)
+    df = pd.merge(left=dfs['cap'], right=dfs['cc'], how='left',on=['tech', 'class', 'rb', 'season', 'year'], sort=False)
     df['CC Rate']=df['CC Rate'].fillna(0)
     return df
 
@@ -1238,11 +1239,11 @@ def pre_spur(dfs, **kw):
     if ('ignore_spur' in kw) and kw['ignore_spur']:
         return tran_mi_out
     ### Load the spur-line distance for each PV/wind investment category
-    spur_parameters = dfs['spur_parameters'].copy()
+    spur_parameters = dfs['spur_parameters'].astype({'c': str})
     ### Load the PV/wind investment, combine with spur-line distance
     cap_new_bin_out = (
-        dfs['cap_new_bin_out']
-        .groupby(['i','r','rscbin','year'], as_index=False).MW.sum()
+        dfs['cap_new_bin_out'].astype({'c': str})
+        .groupby(['i','c','r','rscbin','year'], as_index=False).MW.sum()
     )
     ### cap_new_bin_out is in MW_AC, but spur-line costs and distances are in MW_DC
     ### for use in ReEDS, so switch back to MW_DC
@@ -1256,7 +1257,7 @@ def pre_spur(dfs, **kw):
             | cap_new_bin_out.i.str.startswith('upv')
             | cap_new_bin_out.i.str.startswith('csp')
         ]
-        .merge(spur_parameters, on=['i','r','rscbin'], how='left')
+        .merge(spur_parameters, on=['i','c','r','rscbin'], how='left')
     )
     spur = (cap_new_bin_out[['year','MW','dist_spur_km']]
         .rename(columns={'dist_spur_km':'dist'})
@@ -1403,7 +1404,7 @@ results_meta = collections.OrderedDict((
     
     ('Capacity BA (GW)',
         {'file':'cap',
-        'columns': ['tech', 'rb', 'year', 'Capacity (GW)'],
+        'columns': ['tech', 'class', 'rb', 'year', 'Capacity (GW)'],
         'preprocess': [
             {'func': scale_column, 'args': {'scale_factor': .001, 'column':'Capacity (GW)'}},
         ],
@@ -1423,7 +1424,7 @@ results_meta = collections.OrderedDict((
 
     ('Capacity BA by class (GW)',
         {'file':'cap',
-        'columns': ['tech', 'rb', 'year', 'Capacity (GW)'],
+        'columns': ['tech', 'class', 'rb', 'year', 'Capacity (GW)'],
         'preprocess': [
             {'func': add_class, 'args': {}},
             {'func': scale_column, 'args': {'scale_factor': .001, 'column':'Capacity (GW)'}},
@@ -1434,8 +1435,8 @@ results_meta = collections.OrderedDict((
     ),
 
     ('Capacity ivrt (GW)',
-        {'file':'cap_ivrt',
-        'columns': ['tech', 'vintage', 'rb', 'year','Capacity (GW)'],
+        {'file':'cap_icvrt',
+        'columns': ['tech', 'class', 'vintage', 'rb', 'year','Capacity (GW)'],
         'preprocess': [
             {'func': scale_column, 'args': {'scale_factor': .001, 'column':'Capacity (GW)'}},
         ],
@@ -1484,7 +1485,7 @@ results_meta = collections.OrderedDict((
     ('Storage Capacity (GW or GWh)',
 
         {'sources': [
-            {'name': 'cap', 'file': 'cap', 'columns': ['tech', 'rb', 'year', 'Capacity (GW)']},
+            {'name': 'cap', 'file': 'cap', 'columns': ['tech', 'class', 'rb', 'year', 'Capacity (GW)']},
             {'name': 'energy', 'file': 'stor_energy_cap', 'columns': ['tech', 'vintage', 'rb', 'year', 'Energy (GWh)']},
             {'name': 'bcr', 'file': '../inputs_case/bcr.csv', 'columns': ['tech', 'bcr']},
         ],
@@ -1595,7 +1596,7 @@ results_meta = collections.OrderedDict((
 
     ('Exogenous capacity (GW)',
         {'file':'cap_exog',
-        'columns': ['tech', 'vintage', 'region', 'year', 'Capacity (GW)'],
+        'columns': ['tech', 'class', 'vintage', 'region', 'year', 'Capacity (GW)'],
         'preprocess': [
             {'func': scale_column, 'args': {'scale_factor': .001, 'column':'Capacity (GW)'}},
         ],
@@ -1948,7 +1949,7 @@ results_meta = collections.OrderedDict((
     ('Capacity Factor ivrt',
         {'sources': [
             {'name': 'gen', 'file': 'gen_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year','MWh']},
-            {'name': 'cap', 'file': 'cap_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year','MW']},
+            {'name': 'cap', 'file': 'cap_icvrt', 'columns': ['tech', 'class', 'vintage', 'rb', 'year','MW']},
         ],
         'preprocess': [
             {'func': pre_cf, 'args': {}},
@@ -2034,7 +2035,7 @@ results_meta = collections.OrderedDict((
     ('Firm Capacity National (GW)',
         {'sources': [
             {'name': 'firmcap', 'file': 'cap_firm', 'columns': ['tech', 'rb', 'season', 'year', 'Firm Capacity (GW)']},
-            {'name': 'cap', 'file': 'cap', 'columns': ['tech', 'rb', 'year', 'Capacity (GW)']},
+            {'name': 'cap', 'file': 'cap', 'columns': ['tech', 'class', 'rb', 'year', 'Capacity (GW)']},
         ],
         'index': ['tech', 'season', 'year'],
         'preprocess': [
@@ -2052,7 +2053,7 @@ results_meta = collections.OrderedDict((
     ('Firm Capacity BA (GW)',
         {'sources': [
             {'name': 'firmcap', 'file': 'cap_firm', 'columns': ['tech', 'rb', 'season', 'year', 'Firm Capacity (GW)']},
-            {'name': 'cap', 'file': 'cap', 'columns': ['tech', 'rb', 'year', 'Capacity (GW)']},
+            {'name': 'cap', 'file': 'cap', 'columns': ['tech', 'class', 'rb', 'year', 'Capacity (GW)']},
         ],
         'index': ['tech', 'rb', 'season', 'year'],
         'preprocess': [
@@ -2519,7 +2520,7 @@ results_meta = collections.OrderedDict((
     ('Value Streams Sequential New Techs',
         {'sources': [
             {'name': 'vs', 'file': 'valuestreams_chosen.csv', 'columns': ['tech', 'vintage', 'rb', 'year', 'var_name', 'con_name', '$']},
-            {'name': 'cap', 'file': 'cap_new_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MW']},
+            {'name': 'cap', 'file': 'cap_new_icvrt', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'MW']},
             {'name': 'gen', 'file': 'gen_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MWh']},
             {'name': 'pvf_cap', 'file': 'pvf_capital', 'columns': ['year', 'pvfcap']},
             {'name': 'pvf_onm', 'file': 'pvf_onm', 'columns': ['year', 'pvfonm']},
@@ -2549,7 +2550,7 @@ results_meta = collections.OrderedDict((
     ('Competitiveness Sequential New Techs',
         {'sources': [
             {'name': 'vs', 'file': 'valuestreams_chosen.csv', 'columns': ['tech', 'vintage', 'rb', 'year', 'var_name', 'con_name', '$']},
-            {'name': 'cap', 'file': 'cap_new_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MW']},
+            {'name': 'cap', 'file': 'cap_new_icvrt', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'MW']},
             {'name': 'gen', 'file': 'gen_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MWh']},
             {'name': 'pvf_cap', 'file': 'pvf_capital', 'columns': ['year', 'pvfcap']},
             {'name': 'pvf_onm', 'file': 'pvf_onm', 'columns': ['year', 'pvfonm']},
@@ -2585,7 +2586,7 @@ results_meta = collections.OrderedDict((
     ('LCOE ($/MWh) Sequential New Techs (uncurt MWh)',
         {'sources': [
             {'name': 'vs', 'file': 'valuestreams_chosen.csv', 'columns': ['tech', 'vintage', 'rb', 'year', 'var_name', 'con_name', '$']},
-            {'name': 'cap', 'file': 'cap_new_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MW']},
+            {'name': 'cap', 'file': 'cap_new_icvrt', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'MW']},
             {'name': 'gen', 'file': 'gen_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MWh']},
             {'name': 'gen_uncurt', 'file': 'gen_ivrt_uncurt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MWh']},
             {'name': 'pvf_cap', 'file': 'pvf_capital', 'columns': ['year', 'pvfcap']},
@@ -2605,7 +2606,7 @@ results_meta = collections.OrderedDict((
     ('Value Streams Sequential Existing Techs',
         {'sources': [
             {'name': 'vs', 'file': 'valuestreams_chosen.csv', 'columns': ['tech', 'vintage', 'rb', 'year', 'var_name', 'con_name', '$']},
-            {'name': 'cap', 'file': 'cap_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MW']},
+            {'name': 'cap', 'file': 'cap_icvrt', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'MW']},
             {'name': 'gen', 'file': 'gen_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MWh']},
             {'name': 'pvf_cap', 'file': 'pvf_capital', 'columns': ['year', 'pvfcap']},
             {'name': 'pvf_onm', 'file': 'pvf_onm', 'columns': ['year', 'pvfonm']},
@@ -2628,7 +2629,7 @@ results_meta = collections.OrderedDict((
     ('Value Streams Intertemporal',
         {'sources': [
             {'name': 'vs', 'file': 'valuestreams_chosen.csv', 'columns': ['tech', 'vintage', 'rb', 'year', 'var_name', 'con_name', '$']},
-            {'name': 'cap', 'file': 'cap_new_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MW']},
+            {'name': 'cap', 'file': 'cap_new_icvrt', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'MW']},
             {'name': 'gen', 'file': 'gen_ivrt', 'columns': ['tech', 'vintage', 'rb', 'year', 'MWh']},
             {'name': 'pvf_cap', 'file': 'pvf_capital', 'columns': ['year', 'pvfcap']},
             {'name': 'pvf_onm', 'file': 'pvf_onm', 'columns': ['year', 'pvfonm']},
@@ -2720,7 +2721,7 @@ results_meta = collections.OrderedDict((
 
     ('Reduced Cost ($/kW)',
         {'file':'reduced_cost',
-        'columns': ['tech', 'vintage', 'rb', 'year','bin','variable','$/kW'],
+        'columns': ['tech', 'class', 'vintage', 'rb', 'year','bin','variable','$/kW'],
         'preprocess': [
             {'func': pre_reduced_cost, 'args': {}},
             {'func': apply_inflation, 'args': {'column': '$/kW'}},
@@ -2734,9 +2735,9 @@ results_meta = collections.OrderedDict((
 
     ('LCOE ($/MWh)',
         {'sources': [
-            {'name': 'lcoe', 'file': 'lcoe', 'columns': ['tech', 'vintage', 'rb', 'year', 'bin','$/MWh']},
-            {'name': 'inv', 'file': 'cap_new_bin_out', 'columns': ['tech', 'vintage', 'rb', 'year', 'bin','chosen MW']},
-            {'name': 'avail', 'file': 'cap_avail', 'columns': ['tech', 'rb', 'year', 'bin','available MW']},
+            {'name': 'lcoe', 'file': 'lcoe', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'bin','$/MWh']},
+            {'name': 'inv', 'file': 'cap_new_bin_out', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'bin','chosen MW']},
+            {'name': 'avail', 'file': 'cap_avail', 'columns': ['tech', 'class', 'rb', 'year', 'bin','available MW']},
         ],
         'preprocess': [
             {'func': pre_lcoe, 'args': {}},
@@ -2752,9 +2753,9 @@ results_meta = collections.OrderedDict((
 
     ('LCOE cf_act ($/MWh)',
         {'sources': [
-            {'name': 'lcoe', 'file': 'lcoe_cf_act', 'columns': ['tech', 'vintage', 'rb', 'year', 'bin','$/MWh']},
-            {'name': 'inv', 'file': 'cap_new_bin_out', 'columns': ['tech', 'vintage', 'rb', 'year', 'bin','chosen MW']},
-            {'name': 'avail', 'file': 'cap_avail', 'columns': ['tech', 'rb', 'year', 'bin','available MW']},
+            {'name': 'lcoe', 'file': 'lcoe_cf_act', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'bin','$/MWh']},
+            {'name': 'inv', 'file': 'cap_new_bin_out', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'bin','chosen MW']},
+            {'name': 'avail', 'file': 'cap_avail', 'columns': ['tech', 'class', 'rb', 'year', 'bin','available MW']},
         ],
         'preprocess': [
             {'func': pre_lcoe, 'args': {}},
@@ -2770,9 +2771,9 @@ results_meta = collections.OrderedDict((
 
     ('LCOE nopol ($/MWh)',
         {'sources': [
-            {'name': 'lcoe', 'file': 'lcoe_nopol', 'columns': ['tech', 'vintage', 'rb', 'year', 'bin','$/MWh']},
-            {'name': 'inv', 'file': 'cap_new_bin_out', 'columns': ['tech', 'vintage', 'rb', 'year', 'bin','chosen MW']},
-            {'name': 'avail', 'file': 'cap_avail', 'columns': ['tech', 'rb', 'year', 'bin','available MW']},
+            {'name': 'lcoe', 'file': 'lcoe_nopol', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'bin','$/MWh']},
+            {'name': 'inv', 'file': 'cap_new_bin_out', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'bin','chosen MW']},
+            {'name': 'avail', 'file': 'cap_avail', 'columns': ['tech', 'class', 'rb', 'year', 'bin','available MW']},
         ],
         'preprocess': [
             {'func': pre_lcoe, 'args': {}},
@@ -2788,9 +2789,9 @@ results_meta = collections.OrderedDict((
 
     ('LCOE fullpol ($/MWh)',
         {'sources': [
-            {'name': 'lcoe', 'file': 'lcoe_fullpol', 'columns': ['tech', 'vintage', 'rb', 'year', 'bin','$/MWh']},
-            {'name': 'inv', 'file': 'cap_new_bin_out', 'columns': ['tech', 'vintage', 'rb', 'year', 'bin','chosen MW']},
-            {'name': 'avail', 'file': 'cap_avail', 'columns': ['tech', 'rb', 'year', 'bin','available MW']},
+            {'name': 'lcoe', 'file': 'lcoe_fullpol', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'bin','$/MWh']},
+            {'name': 'inv', 'file': 'cap_new_bin_out', 'columns': ['tech', 'class', 'vintage', 'rb', 'year', 'bin','chosen MW']},
+            {'name': 'avail', 'file': 'cap_avail', 'columns': ['tech', 'class', 'rb', 'year', 'bin','available MW']},
         ],
         'preprocess': [
             {'func': pre_lcoe, 'args': {}},
@@ -2874,8 +2875,8 @@ results_meta = collections.OrderedDict((
 
     ('New Tech Capacity Credit',
         {'sources': [
-            {'name': 'cap', 'file': 'cap_new_cc', 'columns': ['tech', 'rb', 'season', 'year', 'MW']},
-            {'name': 'cc', 'file': 'cc_new', 'columns': ['tech', 'rb', 'season', 'year', 'CC Rate']},
+            {'name': 'cap', 'file': 'cap_new_cc', 'columns': ['tech', 'class', 'rb', 'season', 'year', 'MW']},
+            {'name': 'cc', 'file': 'cc_new', 'columns': ['tech', 'class', 'rb', 'season', 'year', 'CC Rate']},
         ],
         'preprocess': [
             {'func': pre_cc_new, 'args': {}},
@@ -2892,7 +2893,7 @@ results_meta = collections.OrderedDict((
             {'name':'tran_mi_out', 'file':'tran_mi_out', 'columns':['trtype', 'year', 'Amount (GW-mi)']},
             {'name':'tran_prm_mi_out', 'file':'tran_prm_mi_out', 'columns':['trtype', 'year', 'Trans cap, PRM (GW-mi)']},
             {'name':'spur_parameters', 'file':'../inputs_case/spur_parameters.csv'},
-            {'name':'cap_new_bin_out', 'file':'cap_new_bin_out', 'columns':['i','v','r','year','rscbin','MW']},
+            {'name':'cap_new_bin_out', 'file':'cap_new_bin_out', 'columns':['i','c','v','r','year','rscbin','MW']},
             {'name': 'scalars', 'file': '../inputs_case/scalars.csv', 'header':None, 'columns': ['scalar', 'value', 'comment']},
         ],
         'preprocess': [

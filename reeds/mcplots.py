@@ -773,9 +773,9 @@ def plot_scatter_everything(
     ## Fixed inputs
     cost_techs = {
         'Battery': 'battery_li',
-        'PV': 'upv_3',
-        'Wind': 'wind-ons_5',
-        # 'Wind (offshore fixed)': 'wind-ofs_5',
+        'PV': 'upv',
+        'Wind': 'wind-ons',
+        # 'Wind (offshore fixed)': 'wind-ofs-fixed',
         # 'Geothermal': 'geohydro_allkm_1',
         # 'Coal+CCS': 'coal-ccs_mod',
         'Nuclear': 'nuclear',
