@@ -854,7 +854,7 @@ dispatchtech(i)$[not(vre(i) or hydro_nd(i) or ban(i))] = yes ;
 * Front-of-the-meter DER also have a cost_cap (zero for der_ftm_shape); their supply curve cost (der_ftm_rsc)
 * is an adder to it.
 * They are included here so the supply curve cost is not treated as a spur line cost.
-sccapcosttech(i)$[hydro(i) or psh(i) or dr_shed(i) or dr_shape(i) or dr_shift(i) or der_ftm(i) ] = yes ;
+sccapcosttech(i)$[hydro(i) or psh(i) or demand_flex(i) or der_ftm(i) ] = yes ;
 
 *initialize sets to "no"
 retiretech(i,v,r,t) = no ;
@@ -5511,6 +5511,7 @@ Parameter
     dr_shift_discharge_frac(i,r,allh,allt) "--fraction-- fraction of adopted DR shift capacity that can be discharged (deferred charging) in each timeslice h"
     dr_shift_charge_frac(i,r,allh,allt)    "--fraction-- fraction of adopted DR shift capacity that can be charged (add back deferred charging) in each timeslice h"
     dr_shift_energy_hours(i,r,allh,allt)   "--hours-- Allowable DR shift device storage SOC (quantity deferred charge) [MWh] divided by nameplate discharge capacity [MW]"
+* Front-of-the-meter DER
     der_ftm_min_output(r,allh,allt)            "--MW-- minimum combined net output (generation minus storage charging) of FTM DER in each timeslice h"
     der_ftm_max_output(r,allh,allt)            "--MW-- maximum combined net output (generation minus storage charging) of FTM DER in each timeslice h"
     der_ftm_battery_nocharge(r,allh,allt)      "--fraction-- fraction of each timeslice h in which FTM batteries cannot charge"
