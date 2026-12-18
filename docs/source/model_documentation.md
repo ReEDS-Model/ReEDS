@@ -1553,14 +1553,31 @@ These minimum growth sizes are shown in {numref}`min-growth-size-per-tech` and a
 ```
 
 #### Interconnection queues
-To incentivize near-term capacity deployments to be more aligned with the current grid interconnection capacity queues as of the end of 2024 {cite}`randUSInterconnectionQueue2025`,
-ReEDS includes a constraint that limits capacity deployment and refurbishment by technology and ReEDS region,
-starting in by default in 2025 and ending in 2030.
-The 2026 limits are based on plants with a signed interconnection agreement, and the 2030 limits are based on the total amount of capacity seeking interconnection.
-Values between years are interpolated based on the 2026 and 2030 points.
-The limits are applied regionally by technology.
+To incentivize near-term capacity deployments to be more aligned with the current grid interconnection queues {cite}`randQueued2026Edition2026`,
+ReEDS includes a constraint that limits cumulative capacity deployment and refurbishment since the year after the queue data vintage by technology group and ReEDS region.
+The queue data give the active queue capacity by county and technology group in two categories:
+"IA Executed" capacity (active requests with an executed interconnection agreement) and "All Active" capacity (all active requests, including those with a missing agreement status).
+The annual limit is built within ReEDS from these two values:
+it equals the IA Executed capacity in the first constrained year and rises linearly to the All Active capacity over a phase-in period, after which it is held constant.
+The constraint is applied for a limited number of calendar years and is only enforced in modeled years that fall inside that window;
+with sparse model years (for example 5-year steps) it may apply in fewer years or not at all.
 
-To avoid infeasibility, the constraint allows a technology to be built over the capacity limits with a penalty of $10,000/kW.
+To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty of \$10,000/kW.
+Each unit of capacity above the limit is penalized once, so capacity that was penalized in an earlier year is not charged again in later years.
+The penalty is a modeling penalty rather than a system cost: it is reported separately and is not included in the reported system costs.
+
+```{admonition} Interconnection queue settings
+- The queue data are in `inputs/capacity_exogenous/interconnection_queues.csv`.
+- `interconnection_data` (default `2026`) in `inputs/scalars.csv`: First year of capacity deployment that counts against the limit (the year after the queue data vintage).
+- `interconnection_start` (default `2027`) in `inputs/scalars.csv`: First constrained year, in which the limit equals the IA Executed capacity.
+- `queue_phasein_years` (default `3`) in `inputs/scalars.csv`: Number of years over which the limit rises to the All Active capacity.
+If set to `0`, the All Active capacity applies from the first constrained year on.
+- `GSw_QueueConstraintYears` (default `3`): Number of calendar years, starting in `interconnection_start`, in which the constraint is applied.
+If set to `0`, the constraint is turned off.
+With the default `yearset` of 5-year steps no modeled year falls in the default window, so the constraint is inactive; setting `GSw_QueueConstraintYears` to `4` applies it in 2030 with the All Active capacity as the limit.
+- `queue_penalty` in `inputs/scalars.csv` (in 2004\$/MW): Penalty for capacity deployed above the limit.
+- The `cap_above_limit` output gives the capacity newly above the limit (and so penalized) in each modeled year, and the `queue_penalty_cost` output gives the resulting penalty.
+```
 
 
 #### Unit-level investments
