@@ -1569,7 +1569,7 @@ ReEDS is formulated as a linear program by default.
 If desired, the user can choose to formulate and solve ReEDS as a mixed-integer linear program (MILP),
 forcing generation capacity for specified technology types to be added in integer multiples of a fixed technology-dependent unit size.
 
-This experimental capability has been demonstrated on systems with up to 23 model zones.
+This experimental capability has been demonstrated on systems with up to 54 model zones and 3 technologies using the whole-unit constraint.
 Only new endogenous capacity investments are subject to the whole-unit constraint;
 retirements, upgrades, and exogenous planned capacity additions are not.
 
