@@ -170,6 +170,88 @@ def agg_supplycurve(
 
     return dfin, dfout
 
+# State-level DR data processing function
+def process_dr_state_level(dr_type, disagg_data, state2r, deflate):
+    """
+    Process state-level DR data and disaggregate to region-level.
+    """
+    # Calculate state-to-region aggregation/disaggregation factors
+    state_region_factors = (
+        disagg_data.groupby(['state', 'r'], as_index=False)
+        ['state_frac']
+        .sum()
+        .pivot(index='state', columns='r', values='state_frac')
+        .rename_axis(None, axis=1)
+        .fillna(0)
+    )
+    
+    # Read state-level capacity and cost data
+    cap_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cap.csv'))
+    cost_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cost.csv'))
+    
+    # Disaggregate capacity from state to region level
+    cap_reg = cap_state.copy()
+    state_region_factors = state_region_factors.loc[state_region_factors.index.intersection(cap_reg.columns), :]
+    cap_reg = cap_reg[state_region_factors.index].dot(state_region_factors)
+    cap_reg.insert(0, 'tech', cap_state['tech'])
+    if dr_type == 'dr_shift' or dr_type == 'dr_shape':
+        # cap_reg.insert(0, 'rscbin', cap_state['rscbin'])
+        cap_reg.insert(0, 'class', cap_state['rscbin'])
+    # Disaggregate cost from state to region level
+    cost_reg = pd.DataFrame()
+    for col in [x for x in cost_state.columns if x not in ['tech', 'rscbin']]:
+        for r in state2r[col]:
+            cost_reg[r] = cost_state[col]
+    cost_reg.insert(0, 'tech', cost_state['tech'])
+    if dr_type == 'dr_shift' or dr_type == 'dr_shape':
+        # cost_reg.insert(0, 'rscbin', cost_state['rscbin'])      
+        cost_reg.insert(0, 'class', cost_state['rscbin'])        
+
+    cap = cap_reg.copy()
+    cost = cost_reg.copy()
+    # Define rsc class using tech for dr_shed
+    if dr_type == 'dr_shed':
+        cap['class'] = cap['tech']
+        cost['class'] = cost['tech']
+
+    cap = (pd.melt(cap, id_vars=['tech', 'class'])
+        .set_index(['tech', 'class', 'variable'])
+        .sort_index())
+    cap = cap.reset_index()
+    cost = pd.melt(cost, id_vars=['tech', 'class'])
+
+    # Convert dollar year
+    cost[cost.select_dtypes(include=['number']).columns] *= deflate[dr_type]
+
+    # Assign rsc cat
+    cap['var'] = 'cap'
+    cost['var'] = 'cost'
+
+    # Combined cost and capacity
+    dr_dat = pd.concat([cap, cost])
+    dr_dat['bin'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', 'bin'))
+    dr_dat['class'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', ''))
+
+    dr_dat.rename(columns={'variable': 'r', 'bin': 'variable'}, inplace=True)
+    dr_dat = dr_dat[['tech', 'r', 'value','var','variable']].fillna(0)
+
+    # Update supply curve capacity multiplier from state-level to region-level
+    dr_capacity_scalar_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv'))
+    # Could be empty if regions included in run do not have DR data
+    if not dr_capacity_scalar_state.empty:
+        dr_capacity_scalar_reg = {}
+        for st in dr_capacity_scalar_state['r'].unique():
+            scalar_df = {}
+            for r in state2r[st]:
+                scalar_ba = dr_capacity_scalar_state[dr_capacity_scalar_state['r'] == st].copy()
+                scalar_ba['r'] = r
+                scalar_df[r] = scalar_ba
+            dr_capacity_scalar_reg[st] = pd.concat(scalar_df)
+        dr_capacity_scalar_reg = pd.concat(dr_capacity_scalar_reg.values(), ignore_index=True)
+    else:
+        dr_capacity_scalar_reg = pd.DataFrame(columns=dr_capacity_scalar_state.columns)
+    
+    return dr_dat,dr_capacity_scalar_reg
 
 # %% ============================================================================
 ### --- MAIN FUNCTION ---
@@ -890,89 +972,7 @@ def main(
     # Write region-level supply curve capacity and cost data for DR Shed, Shape, and Shift
     # Write region-level supply curve capacity scalars
     if int(sw.GSw_DRShed) == 1 or int(sw.GSw_DRShape) == 1 or int(sw.GSw_DRShift) == 1:
-        # State-level DR data processing function
-        def process_dr_state_level(dr_type, disagg_data, state2r):
-            """
-            Process state-level DR data and disaggregate to region-level.
-            """
-            # Calculate state-to-region aggregation/disaggregation factors
-            state_region_factors = (
-                disagg_data.groupby(['state', 'r'], as_index=False)
-                ['state_frac']
-                .sum()
-                .pivot(index='state', columns='r', values='state_frac')
-                .rename_axis(None, axis=1)
-                .fillna(0)
-            )
-            
-            # Read state-level capacity and cost data
-            cap_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cap.csv'))
-            cost_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cost.csv'))
-            
-            # Disaggregate capacity from state to region level
-            cap_reg = cap_state.copy()
-            state_region_factors = state_region_factors.loc[state_region_factors.index.intersection(cap_reg.columns), :]
-            cap_reg = cap_reg[state_region_factors.index].dot(state_region_factors)
-            cap_reg.insert(0, 'tech', cap_state['tech'])
-            if dr_type == 'dr_shift' or dr_type == 'dr_shape':
-                # cap_reg.insert(0, 'rscbin', cap_state['rscbin'])
-                cap_reg.insert(0, 'class', cap_state['rscbin'])
-            # Disaggregate cost from state to region level
-            cost_reg = pd.DataFrame()
-            for col in [x for x in cost_state.columns if x not in ['tech', 'rscbin']]:
-                for r in state2r[col]:
-                    cost_reg[r] = cost_state[col]
-            cost_reg.insert(0, 'tech', cost_state['tech'])
-            if dr_type == 'dr_shift' or dr_type == 'dr_shape':
-                # cost_reg.insert(0, 'rscbin', cost_state['rscbin'])      
-                cost_reg.insert(0, 'class', cost_state['rscbin'])        
-
-            cap = cap_reg.copy()
-            cost = cost_reg.copy()
-            # Define rsc class using tech for dr_shed
-            if dr_type == 'dr_shed':
-                cap['class'] = cap['tech']
-                cost['class'] = cost['tech']
-
-            cap = (pd.melt(cap, id_vars=['tech', 'class'])
-                .set_index(['tech', 'class', 'variable'])
-                .sort_index())
-            cap = cap.reset_index()
-            cost = pd.melt(cost, id_vars=['tech', 'class'])
-
-            # Convert dollar year
-            cost[cost.select_dtypes(include=['number']).columns] *= deflate[dr_type]
-
-            # Assign rsc cat
-            cap['var'] = 'cap'
-            cost['var'] = 'cost'
-
-            # Combined cost and capacity
-            dr_dat = pd.concat([cap, cost])
-            dr_dat['bin'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', 'bin'))
-            dr_dat['class'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', ''))
-
-            dr_dat.rename(columns={'variable': 'r', 'bin': 'variable'}, inplace=True)
-            dr_dat = dr_dat[['tech', 'r', 'value','var','variable']].fillna(0)
-
-            # Update supply curve capacity multiplier from state-level to region-level
-            dr_capacity_scalar_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv'))
-            # Could be empty if regions included in run do not have DR data
-            if not dr_capacity_scalar_state.empty:
-                dr_capacity_scalar_reg = {}
-                for st in dr_capacity_scalar_state['r'].unique():
-                    scalar_df = {}
-                    for r in state2r[st]:
-                        scalar_ba = dr_capacity_scalar_state[dr_capacity_scalar_state['r'] == st].copy()
-                        scalar_ba['r'] = r
-                        scalar_df[r] = scalar_ba
-                    dr_capacity_scalar_reg[st] = pd.concat(scalar_df)
-                dr_capacity_scalar_reg = pd.concat(dr_capacity_scalar_reg.values(), ignore_index=True)
-            else:
-                dr_capacity_scalar_reg = pd.DataFrame(columns=dr_capacity_scalar_state.columns)
-            
-            return dr_dat,dr_capacity_scalar_reg
-
+ 
         # State-level DR data - use capacity and cost to add DR to rsc_combined
         disagg_data = pd.read_csv(os.path.join(inputs_case, 'disagg_state_lpf.csv'))
         state2r = disagg_data.groupby('state')['r'].unique().apply(list).to_dict()
@@ -987,141 +987,24 @@ def main(
     for dr_type, dr_on in dr_switches.items():
         fpath_scalar = os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv')
         if dr_on == 1:
-            dr_dat, dr_capacity_scalar_reg = process_dr_state_level(dr_type, disagg_data, state2r)
+            dr_dat, dr_capacity_scalar_reg = process_dr_state_level(dr_type, disagg_data, state2r, deflate)
             allout_list.append(dr_dat)
         else:
             dr_capacity_scalar_reg = pd.DataFrame(
                 columns=pd.read_csv(fpath_scalar, nrows=0).columns)
         if write:
-            dr_capacity_scalar_reg.to_csv(fpath_scalar, index=False)
-
-
-    #######################################################
-    #    -- Front-of-the-meter DER --    #
-    #######################################################
-    # The FTM DER supply curve changes by year: in each year t, cap is the cumulative capacity
-    # available in each bin through t and cost is the adder [$/MW] to the utility-scale capital
-    # cost (cost_cap) for builds in t (der-ftm-shape has no cost_cap, so its cost is the full
-    # capital cost). bin1 holds the prescribed builds, so its capacity in t is
-    # the cumulative prescribed capacity through t; the remaining bins are optional.
-    # Values are filled forward from the data years; bins are unavailable before the first data year.
-    # The time-varying supply curve is written to der_ftm_rsc.csv. rsc_combined.csv gets each
-    # bin's largest capacity (to define feasible bins) and no cost.
-    der_ftm_rsc_cols = ['r', 'i', 'rscbin', 't', 'sc_cat', 'value']
-    if int(sw.GSw_DER_FTM):
-        der_ftm_sc = pd.read_csv(os.path.join(inputs_case, 'der_ftm_supplycurve.csv'))
-        if der_ftm_sc.loc[der_ftm_sc.rscbin == 'bin1', 'cap'].notna().any():
-            raise ValueError(
-                'bin1 capacity in der_ftm_supplycurve.csv must be blank: '
-                'it is set to the cumulative prescribed capacity in der_ftm_prescribed.csv'
-            )
-        years = range(int(sw.startyear), int(sw.endyear) + 1)
-        der_ftm_sc = (
-            der_ftm_sc.set_index(['i', 'r', 'rscbin', 't'])[['cap', 'cost']]
-            .unstack(['i', 'r', 'rscbin'])
-            .reindex(years).ffill()
-            .stack(['i', 'r', 'rscbin'], future_stack=True)
-            .reorder_levels(['i', 'r', 'rscbin', 't']).sort_index()
-        )
-        # A bin with capacity but no cost would be dropped, leaving that capacity unavailable
-        missing_cost = der_ftm_sc.loc[(der_ftm_sc.cap > 0) & der_ftm_sc.cost.isna()]
-        if len(missing_cost):
-            raise ValueError(
-                'Missing cost in der_ftm_supplycurve.csv for bins with capacity '
-                '(first year without a cost shown for each bin):\n'
-                f'{missing_cost.reset_index().groupby(["i", "r", "rscbin"]).t.min()}'
-            )
-        der_ftm_sc = der_ftm_sc.dropna(subset=['cost'])
-        # Bin capacity is cumulative, so it cannot decrease over time
-        cap_change = der_ftm_sc['cap'].groupby(['i', 'r', 'rscbin']).diff()
-        if (cap_change < 0).any():
-            raise ValueError(
-                'Bin capacity in der_ftm_supplycurve.csv cannot decrease over time:\n'
-                f'{cap_change.loc[cap_change < 0]}'
-            )
-        # Prescribed builds fill bin1
-        der_ftm_prescribed = pd.read_csv(os.path.join(inputs_case, 'der_ftm_prescribed.csv'))
-        der_ftm_prescribed = der_ftm_prescribed.loc[
-            der_ftm_prescribed.t.between(int(sw.startyear), int(sw.endyear))
-            & (der_ftm_prescribed.MW > 0)
-        ]
-        # (rounded up to 1e-6 MW so it is not below the sum of the prescriptions in GAMS)
-        der_ftm_bin1_cap = (
-            der_ftm_prescribed.groupby(['i', 'r', 't']).MW.sum()
-            .unstack(['i', 'r']).reindex(years).fillna(0).cumsum()
-            .stack(['i', 'r'], future_stack=True).rename('cap')
-        )
-        der_ftm_bin1_cap = np.ceil(der_ftm_bin1_cap.round(9) * 1e6) / 1e6
-        der_ftm_bin1_cap = der_ftm_bin1_cap.loc[der_ftm_bin1_cap > 0]
-        der_ftm_bin1_cost = der_ftm_sc.xs('bin1', level='rscbin')['cost']
-        missing_cost = (
-            der_ftm_bin1_cap.reorder_levels(['i', 'r', 't']).index
-            .difference(der_ftm_bin1_cost.index)
-        )
-        if len(missing_cost):
-            raise ValueError(
-                'Missing bin1 cost in der_ftm_supplycurve.csv for prescribed (i,r,t) '
-                '(bin1 needs a cost in or before the first year with prescribed builds): '
-                f'{missing_cost.tolist()}'
-            )
-        is_bin1 = der_ftm_sc.index.get_level_values('rscbin') == 'bin1'
-        der_ftm_sc.loc[is_bin1, 'cap'] = (
-            der_ftm_bin1_cap.reorder_levels(['i', 'r', 't'])
-            .reindex(der_ftm_sc.loc[is_bin1].index.droplevel('rscbin')).fillna(0).values
-        )
-        # Load shape capacity in a zone with no profile would cost money but not change load
-        if int(sw.GSw_DER_FTM) in [1, 3]:
-            der_ftm_profile = reeds.io.read_file(
-                os.path.join(inputs_case, 'der_ftm_profile_change.h5'))
-            is_shape = der_ftm_sc.index.get_level_values('i') == 'der-ftm-shape'
-            shape_zones = der_ftm_sc.loc[is_shape & (der_ftm_sc.cap > 0)].index.get_level_values('r')
-            no_profile = sorted(
-                set(shape_zones)
-                - set(der_ftm_profile.columns[der_ftm_profile.notna().any()])
-            )
-            if no_profile:
-                raise ValueError(
-                    'Zones with der-ftm-shape capacity (prescribed or in the supply curve) '
-                    f'have no der_ftm_profile_change profile: {no_profile}'
+            # Write to inputs.h5 for GAMS to load from .gdx
+            if 'Value' in dr_capacity_scalar_reg.columns:
+                # Reorder columns: indices first (i, r, allt), then value
+                df_h5 = dr_capacity_scalar_reg[['i', 'r', 'allt', 'Value']].copy()
+                reeds.io.write_to_inputs_h5(
+                    df_h5,
+                    dr_type + '_capacity_scalar',
+                    inputs_case,
+                    gamstype='parameter',
+                    units='unitless',
+                    comment='capacity multipliers over time'
                 )
-        # Optional bins must not be cheaper than bin1, or prescribed builds would not fill bin1;
-        # bin1 cost is irrelevant where bin1 has no (prescribed) capacity
-        cost_wide = der_ftm_sc['cost'].unstack('rscbin')
-        if 'bin1' in cost_wide.columns:
-            bin1_cap = (
-                der_ftm_sc['cap'].xs('bin1', level='rscbin')
-                .reindex(cost_wide.index).fillna(0)
-            )
-            cost_wide.loc[bin1_cap <= 0, 'bin1'] = np.nan
-        bins = sorted(cost_wide.columns, key=lambda b: int(b.replace('bin', '')))
-        cost_wide = cost_wide[bins]
-        out_of_order = (cost_wide < cost_wide.cummax(axis=1)).any(axis=1)
-        if out_of_order.any():
-            raise ValueError(
-                'Costs in der_ftm_supplycurve.csv must not decrease from one bin to the next '
-                '(bin1 is skipped, shown as NaN, where it has no prescribed capacity):\n'
-                f'{cost_wide.loc[out_of_order]}'
-            )
-        der_ftm_sc['cost'] *= deflate[f'der_ftm_{sw.der_ftm_scen}']
-        der_ftm_rsc = (
-            der_ftm_sc.rename_axis(columns='sc_cat').stack(future_stack=True).dropna().rename('value')
-            .reset_index()[der_ftm_rsc_cols]
-            .sort_values(der_ftm_rsc_cols[:-1])
-            .round(6)
-        )
-        allout_list.append(
-            der_ftm_sc['cap'].groupby(['i', 'r', 'rscbin']).max().to_frame()
-            .assign(cost=0.)
-            .reset_index()
-            .rename(columns={'i': 'tech', 'rscbin': 'variable'})
-            .melt(id_vars=['tech', 'r', 'variable'], value_vars=['cap', 'cost'], var_name='var')
-            [['tech', 'r', 'value', 'var', 'variable']]
-        )
-    else:
-        der_ftm_rsc = pd.DataFrame(columns=der_ftm_rsc_cols)
-    if write:
-        der_ftm_rsc.rename(columns={'r': '*r'}).to_csv(
-            os.path.join(inputs_case, 'der_ftm_rsc.csv'), index=False)
 
 
     # %%----------------------------------------------------------------------------------

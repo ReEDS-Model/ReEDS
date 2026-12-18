@@ -25,6 +25,22 @@
 - `dr_shed_cost_demo_data_January_2025.csv`: Cost [$/MW] of shed demand response supply by technology and state
   - Selected by the `dr_shedscen` switch; deflated to 2004$ during input processing using the `dr_shed` dollar year in `dollaryear.csv`
 
+- `dr_shift_cap_ex_dr1.csv`: Available shift demand response capacity [MW] by technology and state
+  - Selected by the `dr_shiftscen` switch
+  - Populated with demonstration data based on the top 5% of peak load in each transmission planning region as described in the [zenodo record](https://zenodo.org/records/20821467)
+
+- `dr_shift_cost_ex_dr1.csv`: Cost [$/MW] of shift demand response supply by technology and state
+  - Selected by the `dr_shiftscen` switch; deflated to 2004$ during input processing using the `dr_shift` dollar year in `dollaryear.csv`
+  - Populated with placeholder data such that demand response shift is a zero cost resource
+
+- `dr_shape_cap_ex_dr1.csv`: Available shape demand response capacity [MW] by technology and state
+  - Selected by the `dr_shapescen` switch
+  - Populated with demonstration data based on the top 5% of peak load in each transmission planning region as described in the [zenodo record](https://zenodo.org/records/20821467)
+
+- `dr_shape_cost_ex_dr1.csv`: Cost [$/MW] of shape demand response supply by technology and state
+  - Selected by the `dr_shapescen` switch; deflated to 2004$ during input processing using the `dr_shape` dollar year in `dollaryear.csv`
+  - Populated with placeholder data such that demand response shape is a zero cost resource
+
 - `hyd_add_upg_cap.csv`: Cumulative increase in available hydropower upgrade capacity [MW] relative to the base year, by region, technology, resource bin, and year
 
 - `hydcap.csv`: Available hydropower supply curve capacity [MW] by technology, resource class, and region

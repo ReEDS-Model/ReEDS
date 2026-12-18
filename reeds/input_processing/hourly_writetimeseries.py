@@ -6,7 +6,6 @@ import sys
 import logging
 import shutil
 import datetime
-import warnings
 import pandas as pd
 import numpy as np
 from pathlib import Path
@@ -36,26 +35,26 @@ def make_8760_map(period_szn, sw):
     """
     hoursperperiod = {'day':24, 'wek':120, 'year':24}[sw['GSw_HourlyType']]
     periodsperyear = {'day':365, 'wek':73, 'year':365}[sw['GSw_HourlyType']]
-    fulltimeindex = reeds.timeseries.get_timeindex(sw.resource_adequacy_years_list)
+    fulltimeindex = reeds.timeseries.get_timeindex(sw.weather_years_all)
     ### Start with all weather years
     hmap_allyrs = pd.DataFrame({
         'timestamp': fulltimeindex,
-        'year': np.ravel([[y]*8760 for y in sw.resource_adequacy_years_list]),
+        'year': np.ravel([[y]*8760 for y in sw.weather_years_all]),
         'yearperiod': np.ravel([
             [h+1 for d in range(365) for h in (d,)*24] if sw['GSw_HourlyType'] == 'year'
             else [h+1 for d in range(periodsperyear)
                   for h in (d,)*hoursperperiod]
-            for y in sw.resource_adequacy_years_list]),
-        'hour': range(1, 8760*len(sw.resource_adequacy_years_list) + 1),
-        'hour0': range(8760*len(sw.resource_adequacy_years_list)),
-        'yearhour': np.ravel(list(range(1,8761))*len(sw.resource_adequacy_years_list)),
+            for y in sw.weather_years_all]),
+        'hour': range(1, 8760*len(sw.weather_years_all) + 1),
+        'hour0': range(8760*len(sw.weather_years_all)),
+        'yearhour': np.ravel(list(range(1,8761))*len(sw.weather_years_all)),
         'periodhour': (
-            list(range(1,25))*365*len(sw.resource_adequacy_years_list)
+            list(range(1,25))*365*len(sw.weather_years_all)
             if sw['GSw_HourlyType'] == 'year'
             else (
                 list(range(1, hoursperperiod+1))
                 * periodsperyear
-                * len(sw.resource_adequacy_years_list))
+                * len(sw.weather_years_all))
         ),
     })
     hmap_allyrs['actual_period'] = (
@@ -128,19 +127,17 @@ def get_ccseason_peaks_hourly(load, sw, inputs_case, hierarchy, h2ccseason, val_
 
 
 def append_csp_profiles(cf_rep, sw):
-    ### Parse switch data (hourly_repperiods.py does this already but stress_periods.py does not)
-    if isinstance(sw["GSw_CSP_Types"], str):
-        sw["GSw_CSP_Types"] = [int(i) for i in sw["GSw_CSP_Types"].split("_")]
     ### Get the CSP profiles
     cfcsp = cf_rep[[c for c in cf_rep if c.startswith("csp")]].copy()
     ### Duplicate the csp1 profiles for each CSP tech
+    csp_types = [int(i) for i in sw["GSw_CSP_Types"].split("_")]
     cfcsp_out = pd.concat(
         (
             [
                 cfcsp.rename(
                     columns={c: c.replace("csp", f"csp{i}") for c in cfcsp.columns}
                 )
-                for i in sw["GSw_CSP_Types"]
+                for i in csp_types
             ]
         ),
         axis=1,
@@ -213,10 +210,11 @@ def get_yearly_demand(sw, hmap_myr, hmap_allyrs, inputs_case, periodtype='rep'):
 
     load_out = load_in.copy()
     ### For full year, keep all periods in the modeled years
+    keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
     if (sw.GSw_HourlyType == 'year') and (periodtype == 'rep'):
         load_out = load_out.loc[
             load_out.index.map(hmap_allyrs.set_index('actual_h').year)
-            .isin(sw['GSw_HourlyWeatherYears'])
+            .isin(keep_years)
         ].copy()
     ### Otherwise, pull out the specified periods
     else:
@@ -287,10 +285,11 @@ def get_daily_gasprice_multipliers(
     )
 
     ### For full year, keep all periods in the modeled years
+    keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
     if (sw.GSw_HourlyType == 'year') and (periodtype == 'rep'):
         dfout = dfin.loc[
             dfin.index.map(hmap_allyrs.set_index('actual_h').year)
-            .isin(sw['GSw_HourlyWeatherYears'])
+            .isin(keep_years)
         ].copy()
     ### Otherwise, pull out the specified periods
     else:
@@ -383,151 +382,6 @@ def get_yearly_flexibility(
         return shape_out["decrease"], shape_out["increase"]
 
 
-## Front-of-the-meter DER hourly profiles (inputs_case/{ptype}.h5)
-DER_FTM_PROFILES = [
-    'der_ftm_min_output',
-    'der_ftm_max_output',
-    'der_ftm_battery_nocharge',
-    'der_ftm_profile_change',
-]
-
-
-def get_der_ftm_profiles(
-    sw,
-    hmap_myr,
-    hmap_allyrs,
-    inputs_case,
-    modeledyears,
-    periodtype='rep',
-):
-    """
-    Extract the front-of-the-meter (FTM) DER operating profiles for the modeled periods.
-    The input profiles are indexed by (year, hour of year) and are applied to every weather year.
-    Each modeled year uses the profile for the latest input year at or before it;
-    modeled years before the first input year have no profile.
-
-    Returns a dict of dataframes with columns [r, h, t, value] for
-    'der_ftm_min_output' (minimum combined net output of FTM DER [MW]),
-    'der_ftm_max_output' (maximum combined net output of FTM DER [MW]),
-    'der_ftm_battery_nocharge' (1 where FTM batteries cannot charge), and
-    'der_ftm_profile_change' (change in end-use load per MW of FTM DER load shape capacity;
-    negative values are load reductions).
-    """
-    ### Get the hour of year for each modeled hour
-    if (sw.GSw_HourlyType == 'year') and (periodtype == 'rep'):
-        hmap = hmap_allyrs.loc[hmap_allyrs.year.isin(sw['GSw_HourlyWeatherYears'])]
-    else:
-        hmap = hmap_allyrs.loc[hmap_allyrs.actual_h.isin(hmap_myr.h.unique())]
-    h2yearhour = hmap.set_index('actual_h').yearhour.rename_axis('h')
-
-    ## Profiles are copied only for the techs allowed by GSw_DER_FTM
-    der_ftm_pv_battery = int(sw.GSw_DER_FTM) >= 2
-    der_ftm_shape = int(sw.GSw_DER_FTM) in [1, 3]
-    profile_used = {
-        'der_ftm_min_output': der_ftm_pv_battery,
-        'der_ftm_max_output': der_ftm_pv_battery,
-        'der_ftm_battery_nocharge': der_ftm_pv_battery,
-        'der_ftm_profile_change': der_ftm_shape,
-    }
-
-    ## First year with FTM DER capacity that each profile applies to, by zone
-    ## (prescribed capacity is in bin1); profiles are checked only once, for the representative periods
-    der_ftm_firstyear = {}
-    if (periodtype == 'rep') and any(profile_used.values()):
-        der_ftm_cap = pd.read_csv(os.path.join(inputs_case, 'der_ftm_rsc.csv'))
-        der_ftm_cap = der_ftm_cap.loc[(der_ftm_cap.sc_cat == 'cap') & (der_ftm_cap.value > 0)]
-        pv_battery = der_ftm_cap.i.isin(['der-ftm-pv', 'der-ftm-battery_li'])
-        prescribed = der_ftm_cap.rscbin == 'bin1'
-        applies = {
-            'der_ftm_min_output': pv_battery & prescribed,
-            'der_ftm_max_output': pv_battery,
-            'der_ftm_battery_nocharge': (der_ftm_cap.i == 'der-ftm-battery_li') & prescribed,
-            'der_ftm_profile_change': der_ftm_cap.i == 'der-ftm-shape',
-        }
-        der_ftm_firstyear = {
-            ptype: der_ftm_cap.loc[applies[ptype]].groupby('*r').t.min()
-            for ptype in DER_FTM_PROFILES
-        }
-
-    profiles = {}
-    for ptype in DER_FTM_PROFILES:
-        if not profile_used[ptype]:
-            profiles[ptype] = pd.DataFrame(columns=['r', 'h', 't', 'value']).astype({'value': float})
-            continue
-        dfin = reeds.io.read_file(os.path.join(inputs_case, f'{ptype}.h5'))
-        ## No data for the modeled regions
-        if dfin.columns.empty:
-            profiles[ptype] = pd.DataFrame(columns=['r', 'h', 't', 'value']).astype({'value': float})
-            continue
-        ## A load change larger than 1 MW per MW of capacity usually means the profile has the wrong units
-        if ptype == 'der_ftm_profile_change':
-            out_of_range = dfin.columns[(dfin.abs() > 1).any()]
-            if len(out_of_range):
-                raise ValueError(
-                    'der_ftm_profile_change must be between -1 and 1 [MW/MW]; '
-                    'min and max for zones with values outside that range:\n'
-                    f'{dfin[out_of_range].agg(["min", "max"]).T}'
-                )
-        firstyear = der_ftm_firstyear.get(ptype, pd.Series(dtype=int))
-        hours = dfin.index.get_level_values('hour').unique()
-        missing_profile = []
-        datayears = sorted(dfin.index.get_level_values('year').unique())
-        dfout = {}
-        for t in modeledyears:
-            datayear = max([y for y in datayears if y <= int(t)], default=None)
-            ## No profile (and so no load change or limit) before the first input year
-            dfyear = (
-                pd.DataFrame(index=hours) if datayear is None
-                else dfin.xs(datayear, level='year')
-            )
-            zones_with_cap = firstyear.index[firstyear <= int(t)]
-            ## Missing load shape hours would become zero load change, so zones with der-ftm-shape
-            ## capacity need every hour; for the limits, missing values mean no limit by design,
-            ## so only years before the first input year are flagged
-            if ptype == 'der_ftm_profile_change':
-                dfyear_allhours = dfyear.reindex(hours)
-                missing_profile += [
-                    (int(t), datayear, r) for r in zones_with_cap
-                    if (r not in dfyear_allhours) or dfyear_allhours[r].isna().any()
-                ]
-            elif datayear is None:
-                missing_profile += [(int(t), r) for r in zones_with_cap]
-            if datayear is None:
-                continue
-            dfout[int(t)] = (
-                dfyear
-                .reindex(h2yearhour.values)
-                .set_axis(h2yearhour.index)
-            )
-        if missing_profile and (ptype == 'der_ftm_profile_change'):
-            raise ValueError(
-                'der_ftm_profile_change has missing hours for these (t, data year, zone) '
-                'with der-ftm-shape capacity (data year None means there is no data year at or before t):\n'
-                f'{missing_profile}'
-            )
-        elif missing_profile:
-            warnings.warn(
-                f'{ptype} starts in {datayears[0]}, so it does not apply in these (t, zone) '
-                f'with FTM DER capacity it would otherwise apply to:\n{missing_profile}'
-            )
-        if not dfout:
-            profiles[ptype] = pd.DataFrame(columns=['r', 'h', 't', 'value']).astype({'value': float})
-            continue
-        ## copy_files.py fills the profile with NaN for each modeled zone if none of the
-        ## input zones is modeled, so drop missing values
-        profiles[ptype] = (
-            pd.concat(dfout, names=['t'])
-            .rename_axis(columns='r')
-            .stack()
-            .rename('value')
-            .dropna()
-            .reset_index()
-            [['r', 'h', 't', 'value']]
-        )
-
-    return profiles
-
-
 # %% ===========================================================================
 ### --- MAIN FUNCTION ---
 ### ===========================================================================
@@ -548,15 +402,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             logpath=os.path.join(inputs_case,'..','gamslog.txt'),
         )
 
-    # %% Parse some switches
-    if not isinstance(sw["GSw_HourlyWeatherYears"], list):
-        sw["GSw_HourlyWeatherYears"] = [
-            int(y) for y in sw["GSw_HourlyWeatherYears"].split("_")
-        ]
-
-    # Ensure the GSw_CSP_Types is a list, as hourly_writetimeseries is called in F_stress_periods.py as well
-    if not isinstance(sw['GSw_CSP_Types'],list):
-        sw['GSw_CSP_Types'] = [int(i) for i in sw['GSw_CSP_Types'].split('_')]
+    #%% Process inputs
     ## Make outputs path
     outpath = os.path.join(inputs_case, periodtype)
     os.makedirs(outpath, exist_ok=True)
@@ -575,8 +421,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .set_index("r")
     )
 
-    val_r = hierarchy.index.tolist()
-
+  
     modeledyears = (
         pd.read_csv(os.path.join(inputs_case, "modeledyears.csv"))
     ).columns.tolist()
@@ -638,11 +483,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             'dr_shift_discharge': ['*i','r','h','t'],
             'dr_shift_charge': ['*i','r','h','t'],
             'dr_shift_profile_energy': ['*i','r','h','t'],
-            'der_ftm_min_output': ['*r','h','t'],
-            'der_ftm_max_output': ['*r','h','t'],
-            'der_ftm_max_output_r': ['*r','h','t'],
-            'der_ftm_battery_nocharge': ['*r','h','t'],
-            'der_ftm_profile_change': ['*r','h','t'],
             'flex_frac_all': ['*flex_type','r','h','t'],
             'peak_h': ['*r','h','t','MW'],
             'daily_gasprice_multipliers_r': ['*r','h','multiplier'],
@@ -721,9 +561,10 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
 
     # %%### Create the temporal sets used by ReEDS
     ### Calculate number of hours represented by each timeslice
+    numyears = len(sw['GSw_HourlyWeatherYears'].split('_'))
     hours = (
         hmap_myr.groupby('h').season.count().rename('numhours')
-        / (len(sw['GSw_HourlyWeatherYears']) if not periodtype.startswith('stress') else 1))
+        / (numyears if not periodtype.startswith('stress') else 1))
     ## Stress period hours are scaled to sum to 6 hours, making 8766 hours (365.25 days) per year
     if periodtype.startswith('stress'):
         hours = hours / hours.sum() * 6
@@ -777,7 +618,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .set_index('hour')
         .timestamp.dt.month.map(month2quarter)
         .rename('quarter')
-        .map(lambda x: x[:4])
     )
 
     ccseasons = (
@@ -798,7 +638,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 frac_h_weights[season].groupby(["h", season])["season"].count()
                 ## Normalize by the total number of hours per timeslice
                 / hours
-                / len(sw["GSw_HourlyWeatherYears"])
+                / numyears
             ).rename("weight")
             frac_h_weights[season] = frac_h_weights[season].reset_index()
     else:
@@ -834,7 +674,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             frac_h_month_weights.groupby(["h", "month"]).season.count()
             ## Normalize by the total number of hours per timeslice
             / hours
-            / len(sw["GSw_HourlyWeatherYears"])
+            / numyears
         ).rename("weight")
         frac_h_month_weights = frac_h_month_weights.reset_index()
     else:
@@ -910,7 +750,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
     ##################################################
 
     period_weights = (
-        (period_szn.rep_period.value_counts() / len(sw["GSw_HourlyWeatherYears"]))
+        (period_szn.rep_period.value_counts() / numyears)
         .reset_index()
         .rename(columns={"index": "szn", "szn": "weight"})
     )
@@ -948,8 +788,8 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
     if not len(hmap_myr) % 8760:
         ## Important: When modeling a single weather year, rep periods in the
         ## h_dt_szn table are just the single-year periods concatenated n times.
-        ## In that case electrolyzer demand (optimized for GSw_HourlyWeatherYears, usually
-        ## 2012) won't line up with optimal operation times (low demand / high wind/solar)
+        ## In that case electrolyzer demand (optimized for GSw_HourlyWeatherYears)
+        ## won't line up with optimal operation times (low demand / high wind/solar)
         ## outside of the single reprsentative year.
         h_dt_szn = pd.concat(
             {y: hmap_myr.drop_duplicates(['yearhour']).drop('year', axis=1)
@@ -1163,9 +1003,9 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         periodtype=periodtype,
     )
 
-    ###### Get the peak demand in each (r,szn,modelyear) for GSw_HourlyWeatherYears
+    ###### Get the peak demand in each (r,szn,modelyear) across all resource adequacy years
     load_full_yearly = load_in.loc[
-        load_in.index.map(hmap_allyrs.set_index('actual_h').year.isin(sw['GSw_HourlyWeatherYears']))
+        load_in.index.map(hmap_allyrs.set_index('actual_h').year.isin(sw['resource_adequacy_years_list']))
     ].stack('r').reset_index()
 
     h2ccseason = hmap_allyrs.set_index('actual_h').ccseason
@@ -1397,24 +1237,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         dr_shift_inc = pd.DataFrame(columns=["i", "r", "h", "t"])
         dr_shift_profile_energy = pd.DataFrame(columns=["i", "r", "h", "t"])
 
-    ###############################
-    # -- Front-of-the-meter DER -- #
-    ###############################
-
-    if int(sw.GSw_DER_FTM):
-        der_ftm_profiles = get_der_ftm_profiles(
-            sw=sw,
-            hmap_myr=hmap_myr,
-            hmap_allyrs=hmap_allyrs,
-            inputs_case=inputs_case,
-            modeledyears=modeledyears,
-            periodtype=periodtype,
-        )
-    else:
-        der_ftm_profiles = {
-            ptype: pd.DataFrame(columns=['r', 'h', 't', 'value']).astype({'value': float})
-            for ptype in DER_FTM_PROFILES
-        }
 
 
     #%% Chunk the profiles
@@ -1495,29 +1317,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             [[region_level, 'h', 'multiplier']]
         )
         daily_gasprice_multipliers_dict[region_level] = df
-
-    ### Front-of-the-meter DER profiles, averaged over the hours in each chunk
-    der_ftm_chunked = {
-        ptype: (
-            df.assign(h=df.h.map(chunkmap))
-            .groupby(["r", "h", "t"]).value.mean()
-            .round(decimals)
-        )
-        for ptype, df in der_ftm_profiles.items()
-    }
-    ## The model is infeasible where both requirements apply and the minimum exceeds the maximum
-    der_ftm_minmax = pd.concat(
-        {ptype: der_ftm_chunked[ptype] for ptype in ['der_ftm_min_output', 'der_ftm_max_output']},
-        axis=1,
-    ).dropna()
-    der_ftm_conflict = der_ftm_minmax.loc[
-        der_ftm_minmax.der_ftm_min_output > der_ftm_minmax.der_ftm_max_output
-    ]
-    if len(der_ftm_conflict):
-        raise ValueError(
-            'der_ftm_min_output exceeds der_ftm_max_output in these (r,h,t):\n'
-            f'{der_ftm_conflict}'
-        )
 
     # %%###################################################################################
     #    -- Write outputs, aggregating hours to GSw_HourlyChunkLength if necessary --    #
@@ -1618,7 +1417,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         ## Seasonal peak demand
         "peak_ccseason": [peak_all.round(decimals), False, False],
         ## Capacity factors (i,c,r,h)
-        'cf_vre': [cf_vre.round(5), False, False],
+        'cf_vre': [cf_vre[['i','c','r','h','cf']].round(5), False, False],
         ## Exports to Canada [fraction] (h)
         "can_exports_h_frac": [
             (
@@ -1694,19 +1493,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .round(decimals)
                 .reset_index()
             ),
-            False,
-            False,
-        ],
-        ## Front-of-the-meter DER: minimum and maximum combined net output [MW],
-        ## battery charging restriction [fraction of the chunk in which charging is not allowed],
-        ## and load shape change [MW/MW; signed, so only zeros are dropped]
-        **{
-            ptype: [df.loc[lambda x: x != 0].reset_index(), False, False]
-            for ptype, df in der_ftm_chunked.items()
-        },
-        ## (r,h,t) with a maximum net output, including maximums of zero that are dropped above
-        'der_ftm_max_output_r': [
-            der_ftm_chunked['der_ftm_max_output'].reset_index()[['r', 'h', 't']],
             False,
             False,
         ],
@@ -1792,7 +1578,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             ## Capacity factor and load
             hourly_plots.plot_maps(sw, inputs_case, reeds_path, figpath)
             ## Representative days
-            for year in sw.GSw_HourlyWeatherYears:
+            for year in sw.GSw_HourlyWeatherYears.split('_'):
                 f, ax, _ = reeds.reedsplots.plot_repdays(
                     case=os.path.dirname(os.path.abspath(inputs_case)),
                     year=int(year),

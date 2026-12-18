@@ -115,7 +115,7 @@ def plot_cf_diff(
     crs:str='EPSG:5070',
     cmap=plt.cm.turbo,
     cmap_diff=plt.cm.RdBu_r,
-    year=2012,
+    year:int=2023,
     aggfunc='mean',
     diffmax=2,
 ):

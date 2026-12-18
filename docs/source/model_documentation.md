@@ -434,7 +434,7 @@ Various methods are used for representative period selection in the literature (
 ReEDS includes options based on hierarchical clustering, *k*-means and *k*-medoids clustering, and an interregional optimization approach described by {cite}`brownInterregionalOptimizationApproach2025`.
 The optimization approach is used by default and is briefly described here.
 
-The optimized method considers three "features" (wind capacity factor, solar capacity factor, and electricity demand)
+The optimized method considers three "features" (land-based wind capacity factor, solar capacity factor, and electricity demand)
 and their daily average values over a user-specified number of regions.
 The 18 planning subregions shown in {numref}`figure-spatial_layers_zones` are used by default, resulting in 3 × 18 = 54 combinations of features and regions.
 The two-step optimization method is illustrated graphically in {numref}`figure-temporal-repdays`.
@@ -446,11 +446,20 @@ then rescaled and rounded to integers ({numref}`figure-temporal-repdays`**b**),
 giving the number of times each representative day is to be used over the modeled weather year(s).
 (In this example, December 23 is used 29 times, September 8 is used 3 times, and so on.)
 
+The example in {numref}`figure-temporal-repdays`a--b uses weighted days from a single "basis year" (2012) to match the annual average values over the same "match year" (2012).
+But the basis year and match year need not be the same;
+days from one year, if weighted appropriately, can be used to reproduce the annual average weather metrics from a different year, or from a group of weather years.
+By default, we use 2023 as the basis year (meaning that all modeled representative days within ReEDS are, by default, from 2023)
+and the 15 years spanning 2007--2013 + 2016--2023 as the match years.
+This approach controls problem size and solve time
+by capturing the impact of interannual wind/solar variability on average resource quality
+while limiting the number of dispatch days required in the ReEDS linear optimization.
+
 Because some aspects of system operations are modeled with interday constraints (discussed below),
 each actual day must then be mapped to one of the modeled representative days,
 allowing a reconstructed chronological representation of the year ({numref}`figure-temporal-repdays`**c**).
 This mapping is performed in a second optimization,
-formulated as a mixed integer/linear problem (MILP),
+formulated as an assignment problem,
 to minimize the sum of absolute differences between each day's actual regional feature values and the feature values on the representative day to which it is mapped.
 
 ```{figure} figs/docs/temporal-repdays.png
@@ -494,7 +503,9 @@ Some of the most important switches related to temporal resolution are briefly o
 - `GSw_HourlyChunkLengthRep` (default `3`) and `GSw_HourlyChunkLengthStress` (default `3`): Length of time steps (in hours) used within representative and stress periods, respectively.
   - `GSw_HourlyChunkAggMethod` (default `mean`): How to aggregate hourly data within the chunks specified by the `GSw_HourlyChunkLength` switches.
   If using `GSw_HourlyChunkLengthRep = 3`, setting `GSw_HourlyChunkAggMethod` to `mean` will average over the 3 hours in each chunk; `mid` will take the hourly value in the middle (second) hour; 1, 2, or 3 will take the hourly value in the first, second, or third hour.
-- `GSw_HourlyWeatherYears` (default `2012`): Weather years from which to select representative periods.
+- `GSw_HourlyMatchYears` (default 2007--2013 + 2016--2023): Weather years to average to define the regional average CF/load profiles to try to match via representative period weighting.
+The default setting (2007--2013 + 2016--2023) represents a 15-year average capacity factor for variable resources.
+- `GSw_HourlyWeatherYears` (default `2023`): Weather years from which to select representative periods.
 Multiple years can be used by passing a `_`-delimited string; for example, to select representative periods from 2011 to 2013, set the value to `2011_2012_2013`.
 - `GSw_HourlyClusterAlgorithm` (default `optimized`): Algorithm used to select representative periods.
 Choices are `optimized` (for the method described above), `hierarchical` (for hierarchical clustering), `kmeans` (for *k*-means clustering), `kmedoids` (for *k*-medoids clustering), or `user{label}` (for user-defined periods and weights as specified by a file located at `inputs/temporal/period_szn_{GSw_HourlyClusterAlgorithm}.csv`, for example `period_szn_user_myname_20230130.csv`).
@@ -502,9 +513,10 @@ Choices are `optimized` (for the method described above), `hierarchical` (for hi
 The default value of 33 periods is chosen as a trade-off between runtime and accuracy (both of which increase with the number of representative periods modeled).
 When using `GSw_HourlyClusterAlgorithm = optimized`, fewer periods may be required.
 If more periods are desired than the number identified by the optimized method, either set `GSw_HourlyClusterRegionLevel` to a finer region level (such as `r` or `st`) or set `GSw_HourlyClusterAlgorithm` to `hierarchical`.
-- `GSw_HourlyClusterMapMethod` (default `milp`): How to map actual periods to representative periods.
-'milp' minimizes the sum of absolute errors between representative and actual periods using a Mixed Integer Linear Program (MILP), but is slow;
-'bestfirst' is orders of magnitude faster when using many weather years in `GSw_HourlyWeatherYears`.
+- `GSw_HourlyClusterMapMethod` (default `assignment`): How to map actual periods to representative periods.
+'assignment' and 'milp' both find the mapping that minimizes the sum of absolute errors between representative and actual periods.
+'assignment' precomputes the error for every pairing of actual and representative periods and solves the resulting assignment problem using `scipy.optimize.linear_sum_assignment` {cite}`2016_crouse`;
+'milp' solves the same problem as a mixed integer linear program (MILP).
 The `bestfirst` algorithm iteratively matches representative periods to actual periods that are closest in (feature × region)-dimensional space,
 working its way out from each representative period until the representative period is mapped to a number of actual periods equal to its weight.
 ```
@@ -543,6 +555,7 @@ Alternative weather profiles may be provided by the user,
 but the allowable weather years are constrained by the need for coincident hourly profiles for PV and wind capacity factors, electricity demand, and surface air temperature (used in the calculation of [outage rates](#outage-rates)) for all model zones.
 
 ```{admonition} Weather year settings
+- `GSw_HourlyMatchYears` (default `2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023`): Weather years to average to define the regional average CF/load profiles to try to match via representative period weighting
 - `GSw_HourlyWeatherYears` (default `2012`): Weather years from which to select representative periods, as described above
 - `resource_adequacy_years` (default `2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023`): Weather years to include in resource adequacy calculations
 ```
@@ -1213,7 +1226,7 @@ PSH fixed O&M costs and round-trip efficiency are taken from {cite}`mongird2020G
 
 ```{admonition} PSH options
 - `pshsupplycurve`: Determines the PSH supply-curve dataset used.
-  - PSH storage duration is either 8, 10, or 12 hours depending on the chosen PSH supply curve (with 12 hours as the default). Supply curves with wEph or wEphemeral in the filename allow sites that intersect with ephemeral streams. Supply curves with wExist in the filename allow sites that utilize existing reservoirs. The repository typically includes the latest and previous data vintages.
+  - Specified as `{duration}hr_{siting}` with entries from `inputs/supply_curve/supplycurve_psh-{pshsupplycurve}.csv`. The PSH storage duration options are 8, 10, or 12 hours and the siting scenario options are `limited`, `reference`, or `open`. The default is `8hr_reference`.
 
 - `GSw_PSHwatercon`: Requires new PSH to purchase water access from water supply supply curves.
   - `0`: Ignore water access costs (default).
@@ -1227,7 +1240,7 @@ PSH fixed O&M costs and round-trip efficiency are taken from {cite}`mongird2020G
 - `GSw_PSHfillyears`: Scales the water requirement by the number of years it is assumed to take to fill the PSH reservoirs.
   - Default setting: 3 years.
 
-**`GSw_PSHwatertypes` and `GSw_PSHfillyears` are only relevant when `GSw_watercon = 1`.**
+**`GSw_PSHwatertypes` is only relevant when `GSw_WaterMain = 1`, and `GSw_PSHfillyears` is only relevant when `GSw_PSHwatercon = 1` (which also requires `GSw_WaterMain = 1`).**
 
 ```
 
@@ -1268,7 +1281,7 @@ By default, the model uses the third option (endogenous representation with zona
 ```{admonition} Hydrogen options
 
 - `GSw_H2` (default `2`): Controls the representation of hydrogen.
-  - `0`: **drop-in fuel** — no endogenous representation of hydrogen production or transport; if `GSw_H2CT=1` fuel is assumed to be available at the cost specified by `h2ctfuelscen`.
+  - `0`: **drop-in fuel** — no endogenous representation of hydrogen production or transport; if `GSw_H2Combustion=1`, fuel for H2-CT and H2-CC is assumed to be available at the cost specified by `h2combustionfuelscen`.
   - `1`: **production, national balancing** — endogenous representation of hydrogen production represented with national balancing (no network constraints).
   - `2`: **production, regional balancing** — endogenous representation of hydrogen production and transport network.
 
@@ -1806,21 +1819,40 @@ DR is turned off by default in ReEDS, but the user has the option to enable DR v
 
 #### Load Shedding
 
-The demonstration data used to characterize the amount of load shedding avaiable were obtained from a workflow which includes ResStock, DR-Path, and dsgrid. The data reflect the technical potential for residential load shedding in 11 states (AZ, CA, CO, FL, GA, MN, MT, NM, NY, TX, WA) and were developed using the 2018 weather year.
+The demonstration data used to characterize the amount of load shedding available were obtained from a workflow which includes ResStock, DR-Path, and dsgrid.
+The data reflect the technical potential for residential load shedding in 11 states (AZ, CA, CO, FL, GA, MN, MT, NM, NY, TX, WA) and were developed using the 2018 weather year.
 Through this implementation the demand response is effectively added as a new supply curve-based resource; however, the DR shed potential is only available during stress periods.
-If ReEDS chooses to dispatch DR shed, the "generation" from the resource is subtracted from the load considered in the resource adeqaucy calculations.
+If ReEDS chooses to dispatch DR shed, the "generation" from the resource is subtracted from the load considered in the resource adequacy calculations.
 The capital costs for the residential resource are derived from the installation cost for the DR-enabling technology (program implementation or procurement costs are not included).
 In addition to only allowing the shed resource to be dispatched during stress periods, a max daily capacity factor is defined.
 For the residential heating and cooling resources the max daily capacity factor is set to 4 hours per day.
 
 #### Adoptable Load Shape Modification
 
-This load management method reflects price-responsive demand response resources and is classified as a DR Shape technology in the model. DR-Shape is implemented in ReEDS as an endogenous flexibility resource rooted in pre-computed shape profiles that characterize the potential for deferred demand. The resource is represented as hourly time series of fractions describing two quantities: the share of load that can be delayed away from its baseline hour ("generation," in the sense of load reduction), and the corresponding additional load that appears in a later hour when the deferred energy is consumed. These fractional profiles are coupled with the adopted DR Shape capacity the model chooses to invest in, with the upper bound on adoptable capacity informed by the MW potential of the resource. In the model, the DR-Shape "generation" fraction is subtracted from the load in the hours when deferral occurs, while the "load" fraction is added back in the hours when deferred energy is recovered. The modifications to the load as a results of DR Shape adoption are incorporated into the load considered in the resource adequacy calculations. The DR Shape resource is available in both representative and stress periods. 
-
+This load management method reflects price-responsive demand response resources and is classified as a DR Shape technology in the model. 
+DR-Shape is implemented in ReEDS as a flexibility resource rooted in pre-computed shape profiles that characterize the potential for deferred demand. 
+The resource is represented as hourly time series of fractions describing two quantities: the share of load that can be delayed away from its baseline hour ("generation," in the sense of load reduction), and the corresponding additional load that appears in a later hour when the deferred energy is consumed.
+These fractional profiles are coupled with the adopted DR Shape capacity the model chooses to invest in, with the upper bound on adoptable capacity informed by the MW potential of the resource. 
+The amount of DR shape capacity the model builds is an endogenous decision variable, while the normalized shape fraction profiles are exogenously defined. 
+The modification to the load in the model is then taken as the adopted DR Shape capacity scaled by the "generation' and "load" profiles. 
+In the model, the DR-Shape "generation" fraction is subtracted from the load in the hours when deferral occurs, while the "load" fraction is added back in the hours when deferred energy is recovered. 
+The modifications to the load as a results of DR Shape adoption are incorporated into the load considered in the resource adequacy calculations. 
+Specifically, the load profile that is passed to PRAS is pre-processed to account for DR Shape adoption during stress periods, rather than treating adoption levels as part of the PRAS optimization.
+The DR Shape resource is available in both representative and stress periods; however, its availability during stress periods depends on whether the input profiles contain data for the weather years included in the simulation. 
+For example, if the DR Shape resource is only populated for the 2018 weather year but the user includes all available weather years, only stress periods drawn from 2018 will have DR Shape resource availability.
 
 #### Load Shifting
 
-DR-Shift is implemented in ReEDS as an endogenous flexibility resource that represents load-shifting potential through a storage-like formulation with time-dependent charge and discharge bounds. Rather than pre-computing fixed shape profiles, DR-Shift is characterized by three inputs: a discharge profile defining the load available to be deferred in each hour (equivalent to immediate consumption if the resource is not participating in demand response), a charge profile defining the outer bound on when deferred energy can be recovered (the latest possible payback window), and an energy profile defining the flexibility or deferment potential. Within the ReEDS optimization, DR-Shift is dispatched endogenously subject to four constraints: a capacity constraint ensuring that resource use does not exceed time-varying availability (for both the discharge and charge profiles), a storage level constraint that tracks the state of charge of the DR-Shift device, and a duration constraint ensuring that the storage level does not exceed the time-varying energy capacity at any hour. This formulation is intended to reflect direct load control programs in which a utility or aggregator can shift flexible end-use loads — such as water heating, space conditioning, or electric vehicle charging — within bounded windows, conserving net energy consumption while allowing the optimization to determine the least-cost dispatch timing across the planning horizon.
+DR-Shift is implemented in ReEDS as an endogenous flexibility resource that represents load-shifting potential through a storage-like formulation with time-dependent charge and discharge bounds. 
+Rather than pre-computing fixed shape profiles, DR-Shift is characterized by three inputs: a discharge profile defining the load available to be deferred in each hour (equivalent to immediate consumption if the resource is not participating in demand response), a charge profile defining the outer bound on when deferred energy can be recovered (the latest possible payback window), and an energy profile defining the flexibility or deferment potential. 
+Within the ReEDS optimization, DR-Shift is dispatched endogenously subject to several constraints: 
+1. A capacity constraint ensuring that resource use does not exceed time-varying availability (for both the discharge and charge profiles).
+2. A storage level constraint that tracks the state of charge of the DR-Shift device.
+3. A duration constraint ensuring that the storage level does not exceed the time-varying energy capacity at any hour.
+
+This formulation is intended to reflect direct load control programs in which a utility or aggregator can shift flexible end-use loads — such as water heating, space conditioning, or electric vehicle charging — within bounded windows, conserving net energy consumption while allowing the optimization to determine the least-cost dispatch timing across the planning horizon.
+Similar to the DR Shape resource, the load used in the resource adequacy calculations is pre-processed to account for DR Shift dispatch from the ReEDS optimization.
+While PRAS is capable of representing a DR Shift resource that can shift load out of peak periods as part of its own optimization, the required linkage between ReEDS and PRAS has not yet been implemented.
 
 ## Transmission
 
@@ -2410,7 +2442,6 @@ This process is illustrated graphically in {numref}`figure-ra-iteration-example`
 Once all regions meet the reliability threshold,
 the simulation progresses to the next model year, and the process begins again ({numref}`figure-reeds-pras`).
 If the reliability threshold is not met after the user-defined maximum number of iterations, the simulation is halted.
-The default reliability threshold of 1 ppm NEUE is roughly equivalent to a loss of load expectation of 0.1 days/year in many regions {cite}`epriMetricsCriteriaInsights2024`.
 
 ```{figure} figs/docs/ra-iteration-example.png
 :name: figure-ra-iteration-example
@@ -2427,6 +2458,17 @@ The 3 days listed are added as new stress periods for the next iteration.
 **f**, PRAS NEUE for the second-iteration system.
 All regions meet the 1 ppm NEUE target, so the process is complete for the present model year.
 ```
+
+The default reliability threshold of 1 ppm NEUE is roughly equivalent to a loss of load expectation of 0.1 days/year in many regions {cite}`epriMetricsCriteriaInsights2024`.
+This threshold is treated as an upper bound on unserved energy and, equivalently, as a lower bound on reliability;
+it is a constraint rather than a model objective.
+As a result of this treatment:
+- Differences in reliability between scenarios that are below the 1 ppm NEUE threshold are not distinguished by the model, and conclusions should not be drawn from such differences.
+- No action is taken to try to prevent solutions that are "too reliable"
+(i.e., that demonstrate regional NEUE far below the 1 ppm threshold).
+In these cases, there could be room to reduce the system cost
+(for example, by reducing the planning reserve margin)
+while continuing to meet the same reliability threshold.
 
 {numref}`figure-ra-stressperiod-evolution` shows the evolution of NEUE over successive ReEDS-PRAS iterations for an illustrative ReEDS scenario.
 The "seed" stress periods in iteration 0 are the same as in {numref}`figure-ra-seed_stressperiods`.
@@ -2446,7 +2488,14 @@ The syntax for these switches is described in the "Description" column of `cases
 - Choose between stress periods vs. capacity credit
   - `GSw_PRM_CapCredit` (default 0): Use stress periods if 0, capacity credit if 1
 - Control the iteration between ReEDS and PRAS
-  - `GSw_PRM_StressThreshold` (default `transgrp_1_EUE_sum`): Regional RA threshold for stress period iteration
+  - `GSw_PRM_StressThresholdMetrics` (default `NEUE`): RA metric(s) checked during stress period iteration
+  - `GSw_PRM_StressThresholdNEUE` (default `transgrp_1`): Region level at which to apply the NEUE threshold and the value of the threshold in parts per million [ppm]
+    - NEUE is the only RA threshold active by default. Other thresholds that can be activated, in conjunction with the `GSw_PRM_StressThresholdMetrics` switch, are:
+      - `GSw_PRM_StressThresholdDepth`: Outage depth threshold [MW_EUE/MW_peak_load] (fraction)
+      - `GSw_PRM_StressThresholdDuration`: Outage duration threshold [hours]
+      - `GSw_PRM_StressThresholdLOLD`: Loss-of-load-days threshold [event-days/year]
+      - `GSw_PRM_StressThresholdLOLE`: Loss-of-load-events threshold [events/year]
+      - `GSw_PRM_StressThresholdLOLH`: Loss-of-load-hours threshold [event-hours/year]
   - `GSw_PRM_StressIterateMax` (default 5): Max number of times to iterate on a particular solve year before halting the run
   - `GSw_PRM_StressIncrement` (default 2): How many stress periods to add per region per iteration
   - `GSw_PRM_StressStorageCutoff` (default `EUE_0.1`): How to select "shoulder" stress periods for interday storage
@@ -2464,7 +2513,7 @@ The syntax for these switches is described in the "Description" column of `cases
 - Additional RA modeling details
   - `resource_adequacy_years` (default `2007_2008_2009_2010_2011_2012_2013_2016_2017_2018_2019_2020_2021_2022_2023`): Weather years to include in resource adequacy calculations
   - `GSw_HourlyChunkLengthStress` (default 3): Hours per time chunk modeled during stress periods
-  - `pras_samples` (default 10): Number of Monte Carlo outage draws modeled in PRAS
+  - `pras_samples` (default 100): Number of Monte Carlo outage draws modeled in PRAS
   - `GSw_PRM_StressLoadAggMethod` (default `max`): How to aggregate load within time chunks: "mean" or "max"
   - `GSw_PRM_StressOutages` (default 1): Turn on (1) / off (0) outages during stress periods in ReEDS
 ```
@@ -2542,8 +2591,8 @@ In all cases, the VRE profile is compared against the aggregated regional load p
 Many settings related to capacity credit calculations can be adjusted by the user.
 - `capcredit_hierarchy_level` (default `transreg` for the 11 planning regions shown in {numref}`figure-spatial_layers_zones`): Level at which to aggregate net load for capacity credit calculation
 - `GSw_PRM_CapCreditHours` (default 20): Number of peak net load hours per capacity credit season considered in capacity credit calculation
-- `marg_vre_mw` (default 1000): Amount of marginal VRE capacity to add in MW for marginal capacity credit calculation
-- `marg_stor_mw` (default 100): Amount of marginal storage capacity to add in MW for marginal capacity credit calculation
+- `marg_vre_mw` (default 1000): Minimum amount of marginal VRE capacity in MW to add for marginal capacity credit calculation; the specific amount used is the maximum of this value and the the most recent average new VRE investment per capacity credit region (looking back the number of solve years specified by `marg_vre_steps`)
+- `cc_stor_stepsize` (default 100): Amount of marginal storage capacity in MW to add for marginal storage capacity credit calculation
 ```
 
 
@@ -2860,7 +2909,7 @@ The emission output files will include both upstream and process emissions regar
 - If setting `GSw_AnnualCap = 0` (model default): There are no emission caps for both CO<sub>2 and CO<sub>2</sub>e.
 - If setting `GSw_AnnualCap = 1`: Only CO<sub>2</sub> emission is capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv` (can be both upstream + process or just process depending on `GSw_Upstream` setting).
 - If setting `GSw_AnnualCap = 2`: CO<sub>2</sub>e emission is capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv` (can be both upstream + process or just combustion depending on `GSw_Upstream` setting).
-- If setting `GSw_AnnualCap = 3`: H<sub>2</sub> leakage from H<sub>2</sub> production, by SMR, SMR-CC and electrolyzer as well as electricity production from H<sub>2</sub> combustion plants and fuel cells, is also included in CO<sub>2</sub>e emissions, which are capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv`.
+  - If `GSw_GWPH2 = 1`, H<sub>2</sub> leakage from H<sub>2</sub> production, by SMR, SMR-CC and electrolyzer as well as electricity production from H<sub>2</sub> combustion plants and fuel cells, is also included in CO<sub>2</sub>e emissions, which are capped following emission trajectories defined in `inputs/emission_constraints/co2_cap.csv`.
 ```
 
 ### SO<sub>2</sub> and NO<sub>x</sub>
@@ -2884,15 +2933,6 @@ This section primarily focuses on existing policies, but additional frameworks t
 
 
 ### Federal and State Emission Standards
-
-#### Clean Air Act
-ReEDS represents EPA's greenhouse gas emissions standards for power plants under Section 111 of the Clean Air Act {cite}`epaNewSourcePerformance2024`.
-For existing coal plants, ReEDS models an emissions rate-based compliance mechanism, enforced at the state level.
-This mechanism is enforced in 2032 and beyond, and requires that the CO<sub>2</sub> emissions from the state's coal fleet must be no greater than what it would be if each coal unit captured 90% of its CO<sub>2</sub> stack emissions.
-This enables some unabated coal plants to remain online after 2032 if that state also has coal-CCS plants with higher capture rates that stay online and generate, because those plants would emit less than their own allowance.
-Also starting in 2032, new gas plants must either retrofit with CCS or operate below a 40% capacity factor.
-Existing gas plants fall outside the scope of this rule.
-
 
 #### Cross-State Air Pollution Rule
 
@@ -3068,10 +3108,18 @@ All policy-mandated offshore wind capacity is assumed to be rebuilt if retiring 
 [^refoffshorenote]: For Maryland, Barbose {cite:year}`barboseStateRenewablesPortfolio2026` shows a nonzero offshore wind carveout beginning in 2024.
 However, the ReEDS offshore wind mandate for Maryland already captures this requirement, so we zero out the wind carveout.
 
-Finally, voluntary renewable energy credits are also represented in ReEDS.
+Voluntary renewable energy credits are also represented in ReEDS.
 Only renewable energy technologies are allowed to supply voluntary RECs, and Canadian imports are not allowed.
 The voluntary REC requirement is based on the observed amount of voluntary RECs from {cite}`heeterStatusTrendsVoluntary2021`, and the requirement is assumed to grow by the smallest amount that has been observed year-over-year (0.1208% in absolute terms).
 The voluntary requirement includes an alternative compliance payment of \$10/MWh (in 2004\$).
+
+By default, RPS (and CES) requirements are enforced during representative periods only, with an option to also enforce them during stress periods.
+
+```{admonition} RPS/CES stress period settings
+`GSw_StateRPS_Stress` allows the requirements to also be enforced during stress periods: 0=off (default), 1=weight all modeled stress hours equally, 2=weight only each state's own peak-load stress period(s).
+
+Voluntary REC requirements and solar/wind set-asides are only ever enforced during representative periods irrespective of `GSw_StateRPS_Stress`.
+```
 
 ```{table} Cumulative Offshore Wind Capacity (MW) Mandated in ReEDS
 :name: offshore-wind-capacity
@@ -3147,7 +3195,7 @@ For example, when evaluating whether to build a gas-CC unit 5 years before the s
 
 ### Storage Mandates
 
-Ten state storage mandates are represented in ReEDS and are summarized in {numref}`energy-storage-mandates`.
+Eleven state storage mandates are represented in ReEDS and are summarized in {numref}`energy-storage-mandates`.
 The mandates are required to be met with battery storage, and any duration of storage qualifies.
 
 ```{table} Energy storage mandates, with required capacity listed in MW.
@@ -3157,7 +3205,7 @@ The mandates are required to be met with battery storage, and any duration of st
 |----|:--:|:--:|:--:|
 | CA | 1,325 | 2,325 | 2,325 |
 | IL |   | 1,038 | 3,000 |
-| MA | 50 | 50 | 50 |
+| MA | 50 | 3,500 | 3,500 |
 | MD |   | 2,102 | 3,000 |
 | MI |   | 2,500 | 2,500 |
 | NJ | 600 | 2,000 | 2,000 |
@@ -3165,10 +3213,10 @@ The mandates are required to be met with battery storage, and any duration of st
 | NY | 500 | 3,000 | 3,000 |
 | OR | 2.5 | 2.5 | 2.5 |
 | RI |   | 195 | 195 |
-| VA | 42.7 | 1,350 | 3,100 |
+| VA | 42.7 | 4,260 | 16,780 |
 ```
 
-Note: The required capacity in Illinois increases to 3,000 MW in 2031. 
+Note: The required capacity in Illinois increases to 3,000 MW in 2031, and long-duration storage requirements that include an off-ramp (e.g., required only if available at reasonable cost) are not represented.
 
 ### Nuclear Power Plant Policies
 
@@ -3208,6 +3256,18 @@ Users can restrict negative emissions technologies to offset emissions only from
 - **Alternative ITC and PTC Schedules:** In addition to the ITC and PTC schedules described in the [Federal and State Tax Incentives](#federal-and-state-emission-standards) section, the ITC and PTC can be modified to apply for any number of years and to any technology.
 
 - **Alternative Financing Measures:** Policy-related financing impacts such as MACRS or the under-construction provisions for the ITC and PTC can be modified as specified by the user.
+
+- **Clean Air Act, Section 111:**
+ReEDS can represent EPA's greenhouse gas emissions standards for power plants under Section 111 of the Clean Air Act {cite}`epaNewSourcePerformance2024`.
+For existing coal plants, ReEDS models an emissions rate-based compliance mechanism, enforced at the state level.
+This mechanism is enforced in 2032 and beyond, and requires that the CO<sub>2</sub> emissions from the state's coal fleet must be no greater than what it would be if each coal unit captured 90% of its CO<sub>2</sub> stack emissions.
+This enables some unabated coal plants to remain online after 2032 if that state also has coal-CCS plants with higher capture rates that stay online and generate, because those plants would emit less than their own allowance.
+Also starting in 2032, new gas plants must either retrofit with CCS or operate below a 40% capacity factor.
+Existing gas plants fall outside the scope of this rule.
+
+```{admonition} Clean Air Act settings
+The Section 111 standards are turned off by default but can be turned on in `cases.csv` by setting `GSw_Clean_Air_Act` to 1.
+```
 
 
 ## Capital Financing, System Costs, and Economic Metrics
