@@ -286,7 +286,7 @@ Schematic illustrating the iteration between ReEDS and PRAS in each model year.
 By default, ReEDS is formulated as a linear program[^milp] that governs the evolution and operation of the generation and transmission system.
 It seeks to minimize power sector costs as it makes various operational and investment decisions, subject to a set of constraints on those decisions.
 
-[^milp] ReEDS can alternatively be formulated as a mixed-integer linear problem (MILP) to force generation capacity to be added in integer numbers of fixed-size units, as discussed in the [Unit-level investments](#unit-level-investments) section.
+[^milp]: ReEDS can alternatively be formulated as a mixed-integer linear problem (MILP) to force generation capacity to be added in integer numbers of fixed-size units, as discussed in the [Unit-level investments](#unit-level-investments) section.
 
 The objective function is a minimization of both capital and operating costs for the U.S. electric sector, including the following:
 
@@ -1709,7 +1709,7 @@ Gas prices vary by census division.
 To avoid sharp boundaries between regions, the gas price in each model zone can be defined as the average over multiple census divisions, weighted by the distance from the zone centroid to the census division boundary.
 The distance weighting is controlled by the `GSw_GasRegionSmooth` switch;
 an exponential decay length of 150 km is used by default.
-If `GSw_GasRegionSmooth` is set to 0, the 1:1 zone:census-division mapping in {numref}`figure-hierarchy` is instead used directly.
+If `GSw_GasRegionSmooth` is set to 0, the 1:1 zone:census-division mapping in {numref}`figure-spatial_layers_states` is instead used directly.
 ```
 
 The natural gas fuel prices also include time-based price adjustors.
@@ -3620,8 +3620,10 @@ The AEO scenarios were used to estimate parameters for the following NG price-co
 P_{r,t} = \alpha + \alpha_r + \alpha_t + \alpha_{r,t} + \beta_{\text{nat}}Q_{\text{nat},t} + \beta_rQ_{r,t}
 ```
 
-where $P_{r,t}$ is the price of natural gas (in \$/MMBtu) in region $r$ and year $t$; the $\alpha$ parameters are the intercept terms of the supply curves with adjustments made based on region ($\alpha_r$), year ($\alpha_t$), and the region-year interaction ($\alpha_{r,t}$); $\beta_{\text{nat}}$ is the coefficient for the national NG demand ($Q_{\text{nat}}$, in quads); and $\beta_r$ is the coefficient for the regional NG demand ($Q_{r,t}$) in region $r$.
+where $P_{r,t}$ is the price of natural gas (in \$/MMBtu) in region $r$ and year $t$; the $\alpha$ parameters are the intercept terms of the supply curves with adjustments made based on region ($\alpha_r$), year ($\alpha_t$), and the region-year interaction ($\alpha_{r,t}$); $\beta_{\text{nat}}$ is the coefficient for the national NG demand ($Q_{\text{nat}}$, in quads[^quad]); and $\beta_r$ is the coefficient for the regional NG demand ($Q_{r,t}$) in region $r$.
 Note that the four $\alpha$ parameters in {eq}`ng-price-consumption` can in practice be represented using only $\alpha_{r,t}$.
+
+[^quad]: A quad is a quadrillion Btu, or 10<sup>15</sup> Btu.
 
 The $\beta$ terms are regressed from AEO scenarios using a demeaned fixed-effects ordinary least squares approach in two stages.
 
@@ -3644,8 +3646,6 @@ $$d\text{Price}(r, t, s) = \beta_{\text{reg}}(r) \cdot dQ_{\text{reg}}(r, t, s) 
 
 The 9 regional $\beta_{\text{reg}}$ values and 1 national $\beta_{\text{nat}}$ are then estimated jointly via ordinary least squares.
 The national and regional $\beta$ terms are reported in {numref}`figure-census-division-values`.
-
-[^ref65]: A quad is a quadrillion Btu, or 10<sup>15</sup> Btu.
 
 ```{figure} figs/docs/census-division-values.png
 :name: figure-census-division-values
