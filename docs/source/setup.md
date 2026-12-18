@@ -1,11 +1,14 @@
-# Getting Started 
+# Getting Started
+
 The ReEDS model source code is available at no cost from the National Laboratory of the Rockies (NLR). The ReEDS model can be downloaded or cloned from [https://github.com/ReEDS-Model/ReEDS](https://github.com/ReEDS-Model/ReEDS).
 
 New users may also wish to start with some ReEDS training videos which are available on the [NLR YouTube channel](https://youtu.be/aGj3Jnspk9M?si=iqCRNn5MbGZc8ZIO).
 
 
 ## Installation Guide
+
 ### Windows Command Line
+
 The setup and execution of the ReEDS model can be accomplished using a command-line interpreter application and launching a command line interface (referred to as a "terminal window" in this documentation). For example, initiating the Windows Command Prompt application, i.e., cmd.exe, will launch a terminal window {numref}`figure-windows-command-prompt`. (Note: If you encounter issues using command prompt, try using anaconda prompt or a git bash window)
 
 ```{figure} figs/readme/cmd-prompt.png
@@ -31,6 +34,7 @@ Screenshot of running "Command Prompt" with "Run as administrator"
 ```
 
 ### Python Configuration
+
 `````{tab-set}
 ````{tab-item} Windows
 Install Anaconda: [https://www.anaconda.com/download](https://www.anaconda.com/download).
@@ -143,8 +147,8 @@ A valid GAMS license must be installed.
 For more information on getting a trial license for GAMS, see the [FAQ](faq.md#table-of-contents)
 
 1. Install GAMS: [https://www.gams.com/download/](https://www.gams.com/download/)
-    
-    
+
+
     **If installing on Mac:** on the "Installation" page, click "customize" and ensure the box to "Add GAMS to PATH" is checked.
 
     ```{figure} figs/readme/gams-install-mac.png
@@ -165,16 +169,18 @@ Screenshot of a test of GAMS from the terminal window
 ```
 
 ### Repository Setup
+
 The ReEDS source code is hosted on GitHub at <https://github.com/ReEDS-Model/ReEDS>.
 
 1. Install Git Large File Storage, instructions can be found here: [Installing Git Large File Storage](https://docs.github.com/en/repositories/working-with-files/managing-large-files/installing-git-large-file-storage)
 
 2. From the Git command line run the following command to enable large file storage.
-```
+
+```shell
 git lfs install
 ```
 
-3. Clone the ReEDS repository on your desktop or download a ZIP from GitHub.
+1. Clone the ReEDS repository on your desktop or download a ZIP from GitHub.
 
 ### ReEDS2PRAS, Julia, and Stress Periods Setup
 
@@ -205,20 +211,23 @@ macOS and Linux users can also install via Homebrew:
 `````
 
 Verify the installation was successful:
-```
+
+```shell
 juliaup status
 ```
 
 #### Step 2: Install and pin the tested Julia version
 
 Install Julia `1.12.1` and set it as the default:
-```
+
+```shell
 juliaup add 1.12.1
 juliaup default 1.12.1
 ```
 
 Confirm the active version:
-```
+
+```shell
 julia --version
 ```
 
@@ -229,7 +238,8 @@ You should see `julia version 1.12.1`.
 #### Step 3: Instantiate the Julia environment
 
 Navigate to the ReEDS directory from the command line, then run:
-```
+
+```shell
 julia --project=. instantiate.jl
 ```
 
@@ -299,6 +309,7 @@ If you experience issues, try the following:
 ## Running ReEDS
 
 **Quick Start:**
+
 1. Navigate to the ReEDS directory from the command line
 2. Activate environment: `conda activate reeds`
 3. Run the model: `python runreeds.py`
@@ -308,9 +319,11 @@ If you experience issues, try the following:
    2. Verify the reporting folders ("reeds-report", "reeds-report-reduced") exist in the outputs folder
 
 ### Understanding cases.csv
+
 Switches are set in the cases.csv file and need to be specified by the user. The default case configuration is called "cases.csv".
 
-General structure: 
+General structure:
+
 - Column A: Model switches
 - Column B: Switch descriptions
 - Column C: Available choices (**note:** this is not available for all switches)
@@ -325,14 +338,17 @@ General structure:
 Screenshot of cases.csv
 ```
 
-**Additional cases_*.csv files:** 
+**Additional cases_*.csv files:**
+
 - cases_standardscenarios.csv: contains all scenarios used for Standard Scenarios
 - cases_test.csv: contains a group of "test" scenarios that are used to test various capabilities
 
 The user may also create custom case configuration files by using the suffix in the file name (e.g., "cases_smalltests.csv"). It should follow the same column formatting as cases.csv, but does not need to include all available switches.
 
 ### Additional Resources
-NLR has a YouTube channel that contains tutorial videos for ReEDS. The following are recommended videos for getting started with ReEDS: 
+
+NLR has a YouTube channel that contains tutorial videos for ReEDS. The following are recommended videos for getting started with ReEDS:
+
 - Overview of ReEDS
   - [Introduction to the ReEDS Model (2026)](https://youtu.be/Qr56cj_2GQo?si=pu1v_hPHYRo8_fYH)
   - [Powered by ReEDS](https://www.youtube.com/watch?v=qLHdWh3uoHk)
@@ -343,10 +359,12 @@ NLR has a YouTube channel that contains tutorial videos for ReEDS. The following
 If you'd like practice with running a specific ReEDS scenario, you can walk through the [ReEDS Training Homework](reeds_training_homework).
 
 Additional resources and learning:
-* [General information on ReEDS](https://www.nlr.gov/analysis/reeds/)
-* [GitHub README](https://github.com/ReEDS-Model/ReEDS/blob/main/README.md)
-* [YouTube tutorials](https://www.youtube.com/playlist?list=PLmIn8Hncs7bG558qNlmz2QbKhsv7QCKiC)
-* [GAMS language information](https://www.gams.com/latest/docs/UG_MAIN.html#UG_Language_Environment)
+
+- [General information on ReEDS](https://www.nlr.gov/analysis/reeds/)
+- [GitHub README](https://github.com/ReEDS-Model/ReEDS/blob/main/README.md)
+- [YouTube tutorials](https://www.youtube.com/playlist?list=PLmIn8Hncs7bG558qNlmz2QbKhsv7QCKiC)
+- [GAMS language information](https://www.gams.com/latest/docs/UG_MAIN.html#UG_Language_Environment)
 
 ## Internal ReEDS Documentation
+
 See the [NLR Specific ReEDS Documentation](https://nrel.sharepoint.com/:w:/s/ReEDS/Efathg8KjjtCkxW44vZpWQQBA2KsU3RadSsVauBMskEfUA?e=YaSIqc). Information on Yampa and HPC setup can be found there.
