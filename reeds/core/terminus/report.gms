@@ -753,20 +753,7 @@ gen_h(s,i,r,h,t)$[tmodel_new(t)$dr_shape(i)] =
  + sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_gen(i,r,h,t) * CAP.l(i,v,r,t)}
 ;
 * Calculate busbar-level 'generation' (load reduction net of load increase) from FTM DER load shape resources
-gen_h(i,r,h,t)$[tmodel_new(t)$der_ftm_shape(i)] =
-    sum{v$valcap(i,v,r,t),
-        - der_ftm_profile_change(r,h,t) * CAP.l(i,v,r,t) }
-    / (1 - distloss)
-;
-* Calculate 'generation' from DR shape resource
-gen_h(i,r,h,t)$[tmodel_new(t)$dr_shape(i)] =
-* minus dr_shape_load loads
- - sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_load(i,r,h,t) * CAP.l(i,v,r,t)}
-* plus dr_shape_gen loads
- + sum{v$[dr_shape(i)$valcap(i,v,r,t)],dr_shape_gen(i,r,h,t) * CAP.l(i,v,r,t)}
-;
-* Calculate busbar-level 'generation' (load reduction net of load increase) from FTM DER load shape resources
-gen_h(i,r,h,t)$[tmodel_new(t)$der_ftm_shape(i)] =
+gen_h(s,i,r,h,t)$[tmodel_new(t)$der_ftm_shape(i)] =
     sum{v$valcap(i,v,r,t),
         - der_ftm_profile_change(r,h,t) * CAP.l(i,v,r,t) }
     / (1 - distloss)
