@@ -53,6 +53,7 @@ ctt_i_ii_filt(i,ii)                "--set-- set linking watercooling techs i to 
 ctt_i_ii_psh(i,ii)                 "--set-- set linking PSH techs with water i to numeraire techs ii filtered for valid capacity techs"
 dr_shape_load_mod(s,i,v,r,allh,t)    "--MW-- power consumed or reduced for DR shape"
 dr_shift_load_mod(s,i,v,r,allh,t)    "--MW-- power consumed or reduced for DR shift"
+der_ftm_shape_load_mod(i,v,r,allh,t) "--MW-- busbar load added (or reduced, if negative) by FTM DER load shape resources"
 emit_rate_filt(e,i,v,r)            "--metric tons/MWh-- emission rate for the previous solve year"
 gen_h_stress_filt(s,i,r,allh,t)      "--MW-- generation by stress timeslice with charge and production load as negative generation"
 heat_rate_filt(i,v,r)              "--MMBtu/MWh-- heat rate"
@@ -227,6 +228,10 @@ dr_shape_load_mod(s,i,v,r,h,t)$[tcur(t)$dr_shape(i)$hours(h)] =
 dr_shift_load_mod(s,i,v,r,h,t)$[tcur(t)$dr_shift(i)$hours(h)] =
                  STORAGE_IN.l(s,i,v,r,h,t)-GEN.l(s,i,v,r,h,t) ;
 
+* FTM DER load shape modification at the busbar level (as in eq_loadcon)
+der_ftm_shape_load_mod(i,v,r,h,t)$[tcur(t)$der_ftm_shape(i)$valcap(i,v,r,t)$hours(h)] =
+    der_ftm_profile_change(r,h,t) * CAP.l(i,v,r,t) / (1 - distloss) ;
+
 * DR Shed load modification 
 gen_h_stress_filt(s,i,r,h,t)$[tcur(t)$valgen_irt(i,r,t)$h_stress_t(h,t)] =
                 sum{v$valgen(i,v,r,t), GEN.l(s,i,v,r,h,t)};
@@ -265,6 +270,7 @@ execute_unload 'handoff%ds%reeds_data%ds%reeds_data_%cur_year%.gdx'
     ctt_i_ii_filt
     ctt_i_ii_psh
     degrade_annual
+    der_ftm_shape_load_mod
     dr_shape
     dr_shape_gen
     dr_shape_load
