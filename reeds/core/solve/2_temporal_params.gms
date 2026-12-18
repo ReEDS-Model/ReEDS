@@ -172,11 +172,11 @@ $OFFEMPTY
 ;
 
 * Record the stress periods for each model year
-h_t(allh,t)$[tmodel(t)] = no ;
-h_t(h,t)$[tmodel(t)] = yes ;
+valh(allh,t)$[tmodel(t)] = no ;
+valh(h,t)$[tmodel(t)] = yes ;
 
-szn_t(allszn,t)$[tmodel(t)] = no ;
-szn_t(szn,t)$[tmodel(t)] = yes ;
+valszn(allszn,t)$[tmodel(t)] = no ;
+valszn(szn,t)$[tmodel(t)] = yes ;
 
 h_stress_t(allh,t)$[h_stress(allh)$tmodel(t)] = no ;
 h_stress_t(h,t)$[h_stress(h)$tmodel(t)] = yes ;
@@ -204,17 +204,17 @@ $offempty
 szn_stress_t(allszn,t)$tmodel(t) = no ;
 szn_stress_t(szn,t)$[tmodel(t)$szn_stress(szn)$szn_stress_t_in(szn,t)] = yes ;
 
-szn_t(allszn,t)$tmodel(t) = no ;
-szn_t(szn,t)$[tmodel(t)$(szn_rep(szn) or szn_stress_t(szn,t))] = yes ;
+valszn(allszn,t)$tmodel(t) = no ;
+valszn(szn,t)$[tmodel(t)$(szn_rep(szn) or szn_stress_t(szn,t))] = yes ;
 
 h_stress_t(allh,t)$tmodel(t) = no ;
 h_stress_t(h,t)$[tmodel(t)$sum{szn$[szn_stress_t(szn,t)$h_szn(h,szn)], 1 }] = yes ;
 
-h_t(allh,t)$tmodel(t) = no ;
-h_t(h,t)$[tmodel(t)$(h_rep(h) or h_stress_t(h,t))] = yes ;
+valh(allh,t)$tmodel(t) = no ;
+valh(h,t)$[tmodel(t)$(h_rep(h) or h_stress_t(h,t))] = yes ;
 
 h_szn_t(allh,allszn,t)$tmodel(t) = no ;
-h_szn_t(h,szn,t)$[tmodel(t)$h_szn(h,szn)$szn_t(szn,t)] = yes ;
+h_szn_t(h,szn,t)$[tmodel(t)$h_szn(h,szn)$valszn(szn,t)] = yes ;
 $endif.stressyear
 
 $offOrder

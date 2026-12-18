@@ -367,7 +367,7 @@ reqt_price(s,'res_marg_ann','na',r,'ann',t)$tmodel_new(t) =
 ;
 *The marginal on the total load constraint, eq_loadcon is converted to $/MW-yr.
 *We can't convert to $/MWh because stress periods have no hours.
-reqt_price(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$h_t(allh,t)] =
+reqt_price(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$valh(allh,t)] =
     opex_scale(s,t) * eq_loadcon.m(s,r,allh,t) ;
 
 
@@ -456,7 +456,7 @@ reqt_quant(s,'nat_gen','na',r,'ann',t)$tmodel_new(t) =
 reqt_quant(s,'annual_cap',e,r,'ann',t)$tmodel_new(t) = emit_cap(s,e,t) * load_frac_rt(s,r,t) ;
 
 *We keep quantity of eq_loadcon in MW
-reqt_quant(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$h_t(allh,t)] = LOAD.l(s,r,allh,t) ;
+reqt_quant(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$valh(allh,t)] = LOAD.l(s,r,allh,t) ;
 
 *System-wide quantities:
 reqt_quant_sys(s,'load','na',h,t)$tmodel_new(t) = sum{r, reqt_quant(s,'load','na',r,h,t)} ;

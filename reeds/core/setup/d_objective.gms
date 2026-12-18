@@ -176,19 +176,19 @@ eq_Objfn_op(s,t)$tmodel(t)..
 
 * --- variable O&M costs---
 * all technologies except hybrid plant and DAC
-              sum{(i,v,r,h)$[h_t(h,t)$valgen(i,v,r,t)$cost_vom(i,v,r,t)$(not storage_hybrid(i)$(not csp(i)))],
+              sum{(i,v,r,h)$[valh(h,t)$valgen(i,v,r,t)$cost_vom(i,v,r,t)$(not storage_hybrid(i)$(not csp(i)))],
                    hours(h) * cost_vom(i,v,r,t) * GEN(s,i,v,r,h,t) }
 
 * hybrid plant (plant)
-            + sum{(i,v,r,h)$[h_t(h,t)$valgen(i,v,r,t)$cost_vom_pvb_p(i,v,r,t)$storage_hybrid(i)$(not csp(i))],
+            + sum{(i,v,r,h)$[valh(h,t)$valgen(i,v,r,t)$cost_vom_pvb_p(i,v,r,t)$storage_hybrid(i)$(not csp(i))],
                    hours(h) * cost_vom_pvb_p(i,v,r,t) * GEN_PLANT(s,i,v,r,h,t) }$Sw_HybridPlant
 
 * hybrid plant (Battery)
-            + sum{(i,v,r,h)$[h_t(h,t)$valgen(i,v,r,t)$cost_vom_pvb_b(i,v,r,t)$storage_hybrid(i)$(not csp(i))],
+            + sum{(i,v,r,h)$[valh(h,t)$valgen(i,v,r,t)$cost_vom_pvb_b(i,v,r,t)$storage_hybrid(i)$(not csp(i))],
                    hours(h) * cost_vom_pvb_b(i,v,r,t) * GEN_STORAGE(s,i,v,r,h,t) }$Sw_HybridPlant
 
 * DR shape 
-            + sum{(i,v,r,h)$[h_t(h,t)$valcap(i,v,r,t)$dr_shape(i)],
+            + sum{(i,v,r,h)$[valh(h,t)$valcap(i,v,r,t)$dr_shape(i)],
                    hours(h) * cost_vom(i,v,r,t) * (dr_shape_load(i,r,h,t) - dr_shape_gen(i,r,h,t)) * CAP(i,v,r,t) }
 
 * --- fixed O&M costs---
@@ -240,7 +240,7 @@ eq_Objfn_op(s,t)$tmodel(t)..
                    }
 
 * ---operating reserve costs---
-              + sum{(i,v,r,h,ortype)$[h_t(h,t)$Sw_OpRes$valgen(i,v,r,t)$cost_opres(s,i,ortype,t)$reserve_frac(i,ortype)$opres_model(ortype)$opres_h(h)],
+              + sum{(i,v,r,h,ortype)$[valh(h,t)$Sw_OpRes$valgen(i,v,r,t)$cost_opres(s,i,ortype,t)$reserve_frac(i,ortype)$opres_model(ortype)$opres_h(h)],
                    hours(h) * cost_opres(s,i,ortype,t) * OPRES(s,ortype,i,v,r,h,t) }
 
 
@@ -252,44 +252,44 @@ eq_Objfn_op(s,t)$tmodel(t)..
 * FINITO. Coal/nuclear/gas remain in FINITO's fe_reeds accounting, but H2 combustion is
 * excluded there (see linked_finito_input.gms), so keep charging it here via the fixed price
 * (Sw_H2=0) so power-sector H2 fuel is not free in linked runs.
-              + sum{(i,v,r,h)$[h_t(h,t)$[(not tfinito_all(t)) or h2_gen(i)]$valgen(i,v,r,t)$heat_rate(i,v,r,t)
+              + sum{(i,v,r,h)$[valh(h,t)$[(not tfinito_all(t)) or h2_gen(i)]$valgen(i,v,r,t)$heat_rate(i,v,r,t)
                              $(not gas(i))$(not bio(i))$(not cofire(i))
                              $((not h2_gen(i)) or h2_gen(i)$[(Sw_H2=0) or h_stress(h)])],
                    hours(h) * heat_rate(i,v,r,t) * fuel_price(s,i,r,t) * GEN(s,i,v,r,h,t) }
 
 * --- startup/ramping costs
-              + sum{(i,r,h,hh)$[h_t(h,t)$Sw_StartCost$startcost(i)$numhours_nexth(h,hh)$valgen_irt(i,r,t)],
+              + sum{(i,r,h,hh)$[valh(h,t)$Sw_StartCost$startcost(i)$numhours_nexth(h,hh)$valgen_irt(i,r,t)],
                     startcost(i) * numhours_nexth(h,hh) * RAMPUP(s,i,r,h,hh,t) }
 
 * --cofire coal consumption---
 * cofire bio consumption already accounted for in accounting of BIOUSED
-              + sum{(i,v,r,h)$[h_t(h,t)$(not tfinito_all(t))$valgen(i,v,r,t)$cofire(i)$heat_rate(i,v,r,t)],
+              + sum{(i,v,r,h)$[valh(h,t)$(not tfinito_all(t))$valgen(i,v,r,t)$cofire(i)$heat_rate(i,v,r,t)],
                    (1-bio_cofire_perc) * hours(h) * heat_rate(i,v,r,t)
                    * fuel_price(s,"coal-new",r,t) * GEN(s,i,v,r,h,t) }
 
 * --- cost of natural gas---
 *Sw_GasCurve = 2 (static natural gas prices)
 *first - gas consumed for electricity generation
-              + sum{(i,v,r,h)$[h_t(h,t)$(not tfinito_all(t))$valgen(i,v,r,t)$gas(i)$heat_rate(i,v,r,t)$(Sw_GasCurve = 2)],
+              + sum{(i,v,r,h)$[valh(h,t)$(not tfinito_all(t))$valgen(i,v,r,t)$gas(i)$heat_rate(i,v,r,t)$(Sw_GasCurve = 2)],
                    hours(h) * heat_rate(i,v,r,t) * fuel_price(s,i,r,t) * GEN(s,i,v,r,h,t) * gasprice_adj_r(r,h) }
 
 *second - gas consumed by gas-powered DAC
-              + sum{(v,r,h)$[h_t(h,t)$(not tfinito_all(t))$valcap("dac_gas",v,r,t)$(Sw_GasCurve = 2)],
+              + sum{(v,r,h)$[valh(h,t)$(not tfinito_all(t))$valcap("dac_gas",v,r,t)$(Sw_GasCurve = 2)],
                    hours(h) * dac_gas_cons_rate("dac_gas",v,t) * PRODUCE(s,"DAC","dac_gas",v,r,h,t) }$Sw_DAC_Gas
 
 *Sw_GasCurve = 0 (census division supply curves natural gas prices)
-              + sum{(cendiv,gb)$[not tfinito_all(t)], sum{h$h_t(h,t), hours(h) * GASUSED(s,cendiv,gb,h,t) * gasprice_adj_cendiv(cendiv,h) }
+              + sum{(cendiv,gb)$[not tfinito_all(t)], sum{h$valh(h,t), hours(h) * GASUSED(s,cendiv,gb,h,t) * gasprice_adj_cendiv(cendiv,h) }
                    * gasprice(s,cendiv,gb,t)
                    }$(Sw_GasCurve = 0)
 
 *Sw_GasCurve = 3 (national supply curve for natural gas prices with census division multipliers)
-              + sum{(h,cendiv,gb)$[h_t(h,t)$(not tfinito_all(t))], hours(h) * GASUSED(s,cendiv,gb,h,t)
+              + sum{(h,cendiv,gb)$[valh(h,t)$(not tfinito_all(t))], hours(h) * GASUSED(s,cendiv,gb,h,t)
                    * gasadder_cd(s,cendiv,t,h) * gasprice_adj_cendiv(cendiv,h) + gasprice_nat_bin(s,gb,t)
                    }$(Sw_GasCurve = 3)
 
 *Sw_GasCurve = 1 (national and census division supply curves for natural gas prices)
 *first - anticipated costs of gas consumption given last year's amount
-              + (sum{(i,r,v,cendiv,h)$[h_t(h,t)$valgen(i,v,r,t)$gas(i)$(not tfinito_all(t))],
+              + (sum{(i,r,v,cendiv,h)$[valh(h,t)$valgen(i,v,r,t)$gas(i)$(not tfinito_all(t))],
                    gasmultterm(s,cendiv,t) * cendiv_weights(r,cendiv) *
                    hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) * gasprice_adj_r(r,h) }
 
@@ -308,22 +308,22 @@ eq_Objfn_op(s,t)$tmodel(t)..
                    (sum{usda_region$r_usda(r,usda_region), biosupply(usda_region, bioclass, "price") } + bio_transport_cost) }
 
 * --- hurdle costs for transmission flow ---
-              + sum{(r,rr,h,trtype)$[h_t(h,t)$routes(r,rr,trtype,t)$cost_hurdle(r,rr,t)],
+              + sum{(r,rr,h,trtype)$[valh(h,t)$routes(r,rr,trtype,t)$cost_hurdle(r,rr,t)],
                    cost_hurdle(r,rr,t) * FLOW(s,r,rr,h,t,trtype) * hours(h) }
 
 * --- taxes on emissions---
               + sum{(e,r), (EMIT(s,"process",e,r,t) + EMIT(s,"upstream",e,r,t)$Sw_Upstream) * emit_tax(e,r,t) }
 
 * --cost of CO2 transport and storage from CCS--
-              + sum{(i,v,r,h)$[h_t(h,t)$valgen(i,v,r,t)],
+              + sum{(i,v,r,h)$[valh(h,t)$valgen(i,v,r,t)],
                               hours(h) * capture_rate("CO2",i,v,r,t) * GEN(s,i,v,r,h,t) * Sw_CO2_Storage }$[not Sw_CO2_Detail]
 
 * --cost of CO2 transport and storage from SMR CCS--
-              + sum{(p,v,r,h)$[h_t(h,t)$i_p("smr_ccs",p)$valcap("smr_ccs",v,r,t)],
+              + sum{(p,v,r,h)$[valh(h,t)$i_p("smr_ccs",p)$valcap("smr_ccs",v,r,t)],
                               hours(h) * smr_capture_rate * smr_co2_intensity * PRODUCE(s,p,"smr_ccs",v,r,h,t) * Sw_CO2_Storage }$[Sw_H2$(not Sw_CO2_Detail)]
 
 * --cost of CO2 transport and storage from DAC--
-              + sum{(p,i,v,r,h)$[h_t(h,t)$dac(i)$valcap(i,v,r,t)$i_p(i,p)],
+              + sum{(p,i,v,r,h)$[valh(h,t)$dac(i)$valcap(i,v,r,t)$i_p(i,p)],
                               hours(h) * PRODUCE(s,p,i,v,r,h,t) * Sw_CO2_Storage }$[Sw_DAC$(not Sw_CO2_Detail)]
 
 * ---State RPS alternative compliance payments---
@@ -332,7 +332,7 @@ eq_Objfn_op(s,t)$tmodel(t)..
                    }$[(yeart(t)>=firstyear_RPS)$Sw_StateRPS]
 
 * --- dropped/excess load (ONLY if before Sw_StartMarkets)
-              + sum{(r,h)$[h_t(h,t)$((yeart(t)<Sw_StartMarkets) or (Sw_PCM=1))],
+              + sum{(r,h)$[valh(h,t)$((yeart(t)<Sw_StartMarkets) or (Sw_PCM=1))],
                     (DROPPED(s,r,h,t) + EXCESS(s,r,h,t) ) * hours(h) * cost_dropped_load }
 
 * --- costs from producing products (for now DAC and/or H2)---
@@ -368,11 +368,11 @@ eq_Objfn_op(s,t)$tmodel(t)..
                                    CO2_SPURLINE_INV(r,cs,tt) } }$[Sw_CO2_Detail$(yeart(t)>=co2_detail_startyr)]
 
 * --- CO2 injection break even costs
-              + sum{(r,cs,h)$[r_cs(r,cs)$h_t(h,t)], hours(h) * CO2_STORED(s,r,cs,h,t) * cost_co2_stor_bec(cs) }$[Sw_CO2_Detail$(yeart(t)>=co2_detail_startyr)]
+              + sum{(r,cs,h)$[r_cs(r,cs)$valh(h,t)], hours(h) * CO2_STORED(s,r,cs,h,t) * cost_co2_stor_bec(cs) }$[Sw_CO2_Detail$(yeart(t)>=co2_detail_startyr)]
 
 * --- Tax credit for CO2 stored ---
 * note conversion to 12-year CRF given length of CO2 captured incentive payments
-              - sum{(i,v,r,h)$[h_t(h,t)$valgen(i,v,r,t)$co2_captured_incentive(i,v,r,t)],
+              - sum{(i,v,r,h)$[valh(h,t)$valgen(i,v,r,t)$co2_captured_incentive(i,v,r,t)],
                               (crf(t) / crf_co2_incentive(t)) * co2_captured_incentive(i,v,r,t) * hours(h) * capture_rate("CO2",i,v,r,t) * GEN(s,i,v,r,h,t)}
 
 * --- Tax credit for CO2 stored for DAC ---
@@ -380,7 +380,7 @@ eq_Objfn_op(s,t)$tmodel(t)..
                               (crf(t) / crf_co2_incentive(t)) * co2_captured_incentive(i,v,r,t) * hours(h) * PRODUCE(s,p,i,v,r,h,t)}
 
 * --- PTC value for electric power generation ---
-              - sum{(i,v,r,h)$[h_t(h,t)$valgen(i,v,r,t)$ptc_value_scaled(i,v,t)],
+              - sum{(i,v,r,h)$[valh(h,t)$valgen(i,v,r,t)$ptc_value_scaled(i,v,t)],
                     hours(h) * ptc_value_scaled(i,v,t) * tc_phaseout_mult(i,v,t) * 
                     (GEN(s,i,v,r,h,t) - (STORAGE_IN_GRID(s,i,v,r,h,t) * storage_eff_pvb_g(i,t))$[pvb(i)$Sw_PVB])
                    }
