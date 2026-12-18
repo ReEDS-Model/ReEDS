@@ -437,6 +437,15 @@ def read_h5(h5path:str|Path, key:str) -> pd.DataFrame:
     return df
 
 
+def get_h5_keys(h5path:str|Path) -> list:
+    """List the keys in an .h5 file, or return an empty list if the file doesn't exist"""
+    if not Path(h5path).is_file():
+        return []
+    with h5py.File(h5path, 'r') as f:
+        keys = list(f)
+    return keys
+
+
 def read_input(
     case:str|Path,
     name:str|tuple,
@@ -451,33 +460,51 @@ def read_input(
     Args:
         case (str or Path): Absolute path to a ReEDS case
         name (str or tuple): Name of the ReEDS parameter or {case}/inputs_case/{name}.csv.
-            If a tuple is provided, the elements before the last element indicate folders.
-            So ('rep', 'numhours') would read from {case}/inputs_case/rep/numhours.csv.
+            If a (periodtype, name) tuple is provided, the named parameter is read from
+            {case}/inputs_case/{periodtype}.h5 (e.g. ('rep', 'numhours') reads the
+            'numhours' key from inputs_case/rep.h5). For runs made before those .h5 files
+            existed, it falls back to {case}/inputs_case/{periodtype}/{name}.csv, with
+            the leading '*' removed from the column names so the columns match the .h5.
+            For longer tuples, the elements before the last element indicate folders.
+        kwargs: Passed to pd.read_csv() if reading from a .csv file
 
     Returns:
         pd.DataFrame
     """
-    h5path = Path(reeds.io.standardize_case(case), 'inputs_case', 'inputs.h5')
+    inputs_case = Path(reeds.io.standardize_case(case), 'inputs_case')
     if isinstance(name, str):
         key = Path(name).stem
-        csvpath = Path(h5path.parent, f'{key}.csv')
+        h5path = Path(inputs_case, 'inputs.h5')
+        csvpath = Path(inputs_case, f'{key}.csv')
     else:
         key = Path(name[-1]).stem
-        csvpath = Path(h5path.parent, *name[:-1], f'{key}.csv')
-    if h5path.is_file():
+        csvpath = Path(inputs_case, *name[:-1], f'{key}.csv')
+        if len(name) == 1:
+            h5path = Path(inputs_case, 'inputs.h5')
+        elif len(name) == 2:
+            h5path = Path(inputs_case, f'{name[0]}.h5')
+        else:
+            h5path = None
+    strip_star = (not isinstance(name, str)) and (len(name) == 2)
+
+    if (h5path is not None) and h5path.is_file():
         try:
             df = read_h5(h5path, key)
-        ## Fall back to csv if the requested dataset is not yet in inputs.h5
+            return df
+        ## Fall back to csv if the requested dataset is not in the .h5 file
         except KeyError:
-            try:
-                df = pd.read_csv(csvpath, **kwargs)
-            except FileNotFoundError:
-                err = f"{h5path} has no '{name}' key and {csvpath} does not exist"
+            if not csvpath.is_file():
+                err = f"{h5path} has no '{key}' key and {csvpath} does not exist"
                 raise FileNotFoundError(err)
-    elif csvpath.is_file():
-        df = pd.read_csv(csvpath, **kwargs)
-    else:
+    elif not csvpath.is_file():
         raise FileNotFoundError(f'Neither {h5path} nor {csvpath} exist')
+
+    df = pd.read_csv(csvpath, **kwargs)
+    if strip_star:
+        df.columns = [
+            c[1:] if (isinstance(c, str) and c.startswith('*')) else c
+            for c in df.columns
+        ]
     return df
 
 
@@ -1852,6 +1879,7 @@ def write_to_inputs_h5(
 ):
     """
     Write a Series or DataFrame (long format) to a ReEDS-formatted inputs.h5 file
+    (or to another .h5 file in the same format, such as inputs_case/rep.h5)
 
     Args:
         df (pd.Series or pd.DataFrame): Long-formatted series/dataframe (where "long
@@ -1861,11 +1889,12 @@ def write_to_inputs_h5(
             a pd.DataFrame) should match the indices used by the corresponding set/parameter
             in GAMS.
         key (str): Name of the key to be written to inputs.h5
-        case (str or Path): Absolute path to a ReEDS case OR inputs_case OR inputs.h5.
+        case (str or Path): Absolute path to a ReEDS case OR inputs_case OR an .h5 file.
             That is, any of the following work as inputs:
             - {absolute_casepath}
             - {absolute_casepath}/inputs_case
             - {absolute_casepath}/inputs_case/inputs.h5
+            - {absolute_casepath}/inputs_case/{periodtype}.h5 (e.g. rep.h5)
         gamstype (str): 'set' or 'parameter', indicating the kind of data to write
         comment (str): Comment assigned to the data in GAMS.
             If the `units` input is provided, the comment is written as,
