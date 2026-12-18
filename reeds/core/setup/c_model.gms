@@ -113,7 +113,6 @@ positive variables
   CREDIT_H2PTC(s,i,v,r,allh,t)              "--MW-- generation by resources which qualify for the hydrogen production tax credit, in hour h"
 
 
-
 * water climate variables
   WATCAP(i,v,r,t)                        "--million gallons/year; Mgal/yr-- total water access capacity available in terms of withdraw/consumption per year"
   WAT(s,i,v,w,r,allh,t)                    "--Mgal-- quantity of water withdrawn or consumed in hour h"
@@ -318,9 +317,9 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
  eq_battery_minduration(i,v,r,t)                  "--MWh-- when power capacity is built, energy capacity should have a minimum capacity"
  eq_dr_shift_gen_capacity(s,i,v,r,allh,t)           "--MW-- storage generation capacity (deferment) for DR shifting resources is limited to a fraction of total capacity"
  eq_dr_shift_storage_in_capacity(s,i,v,r,allh,t)    "--MW-- storage load capacity (payback) for DR shifting resources is limited to a fraction of total capacity"
- eq_der_ftm_min_output(r,allh,t)                  "--MW-- combined net output of FTM DER must meet a minimum level in regions with prescribed FTM DER"
- eq_der_ftm_max_output(r,allh,t)                  "--MW-- combined net output and operating reserves of FTM DER cannot exceed a maximum level"
- eq_der_ftm_battery_nocharge(r,allh,t)            "--MW-- FTM batteries cannot charge in restricted timeslices in regions with prescribed FTM batteries"
+ eq_der_ftm_min_output(s,r,allh,t)                  "--MW-- combined net output of FTM DER must meet a minimum level in regions with prescribed FTM DER"
+ eq_der_ftm_max_output(s,r,allh,t)                  "--MW-- combined net output and operating reserves of FTM DER cannot exceed a maximum level"
+ eq_der_ftm_battery_nocharge(s,r,allh,t)            "--MW-- FTM batteries cannot charge in restricted timeslices in regions with prescribed FTM batteries"
 
 * hybrid plant equations
  eq_plant_total_gen(s,i,v,r,allh,t)           "--MW-- generation post curtailment = generation from pv (post curtailment) + generation from battery - charging from PV"
@@ -370,9 +369,6 @@ eq_loadcon(s,r,h,t)$tmodel(t)..
 * while net_trade can be negative and cause infeasibilities
     + can_exports_h(r,h,t)$[Sw_Canada=1]
 
-*[plus] shifted load from adopted DR shape resources
-    + sum{(i,v)$[dr_shape(i)$valcap(i,v,r,t)], dr_shape_load(i,r,h,t) * CAP(i,v,r,t)}
-    - sum{(i,v)$[dr_shape(i)$valcap(i,v,r,t)], dr_shape_gen(i,r,h,t) * CAP(i,v,r,t)}
 *[plus] shifted load from adopted DR shape resources
     + sum{(i,v)$[dr_shape(i)$valcap(i,v,r,t)], dr_shape_load(i,r,h,t) * CAP(i,v,r,t)}
     - sum{(i,v)$[dr_shape(i)$valcap(i,v,r,t)], dr_shape_gen(i,r,h,t) * CAP(i,v,r,t)}
@@ -3136,43 +3132,6 @@ eq_dr_shift_storage_in_capacity(s,i,v,r,h,t)
 * demand shifting payback/charging
     STORAGE_IN(s,i,v,r,h,t)
 ;
-* ---------------------------------------------------------------------------
-* demand shifting specific storage constraints to handle 0 availalbility fractions of charge/discharge.
-* constrain generation from demand shifting storage to be less than or equal 
-* to capacity adjusted for availability fraction
-
-* DR shift resource can only generate when discharge fraction is non-zero
-eq_dr_shift_gen_capacity(i,v,r,h,t)
-    $[Sw_DRShift
-    $dr_shift(i)
-    $valgen(i,v,r,t)
-    $tmodel(t)]..
-
-* capacity of demand shifting storage technologies modified by availability fraction
-    CAP(i,v,r,t)* dr_shift_discharge_frac(i,r,h,t)
-
-    =g=
-
-* demand shifting deferment
-    GEN(i,v,r,h,t)
-;
-
-
-* DR shift resource can only charge when charge fraction is non-zero
-eq_dr_shift_storage_in_capacity(i,v,r,h,t)
-    $[Sw_DRShift
-    $dr_shift(i)
-    $valgen(i,v,r,t)
-    $tmodel(t)]..
-
-* capacity of demand shifting storage technologies modified by availability fraction
-    CAP(i,v,r,t)* dr_shift_charge_frac(i,r,h,t)
-
-    =g=
-
-* demand shifting payback/charging
-    STORAGE_IN(i,v,r,h,t)
-;
 
 * ---------------------------------------------------------------------------
 
@@ -3182,15 +3141,15 @@ eq_dr_shift_storage_in_capacity(i,v,r,h,t)
 * FTM DER load shape resources (der_ftm_shape) neither count toward it nor trigger it.
 * Output is measured at the devices (end-use level), so distributed PV generation, which is
 * scaled up to the busbar level by its capacity factor, is scaled back down by (1-distloss).
-eq_der_ftm_min_output(r,h,t)
+eq_der_ftm_min_output(s,r,h,t)
     $[tmodel(t)
     $(Sw_DER_FTM >= 2)
     $der_ftm_min_output(r,h,t)
     $sum{(i,v,tt)$[der_ftm(i)$(not der_ftm_shape(i))$(yeart(tt) <= yeart(t))], prescribed_build(i,v,r,tt) }]..
 
     sum{(i,v)$[der_ftm(i)$valgen(i,v,r,t)],
-        GEN(i,v,r,h,t) * (1 - distloss$vre_distributed(i))
-        - STORAGE_IN(i,v,r,h,t)$storage_standalone(i) }
+        GEN(s,i,v,r,h,t) * (1 - distloss$vre_distributed(i))
+        - STORAGE_IN(s,i,v,r,h,t)$storage_standalone(i) }
 
     =g=
 
@@ -3201,7 +3160,7 @@ eq_der_ftm_min_output(r,h,t)
 * (which could raise their output if deployed), cannot exceed a given level [MW] in some timeslices.
 * The limit applies to all FTM DER capacity wherever it is given, including limits of zero.
 * Output and reserves are measured at the devices, as in the minimum output requirement.
-eq_der_ftm_max_output(r,h,t)
+eq_der_ftm_max_output(s,r,h,t)
     $[tmodel(t)
     $(Sw_DER_FTM >= 2)
     $der_ftm_max_output_r(r,h,t)]..
@@ -3211,18 +3170,18 @@ eq_der_ftm_max_output(r,h,t)
     =g=
 
     sum{(i,v)$[der_ftm(i)$(not der_ftm_shape(i))$valgen(i,v,r,t)],
-        (GEN(i,v,r,h,t)
+        (GEN(s,i,v,r,h,t)
          + sum{ortype$[Sw_OpRes$reserve_frac(i,ortype)$opres_h(h)$opres_model(ortype)],
-               OPRES(ortype,i,v,r,h,t) }
+               OPRES(s,ortype,i,v,r,h,t) }
         ) * (1 - distloss$vre_distributed(i))
-        - STORAGE_IN(i,v,r,h,t)$storage_standalone(i) }
+        - STORAGE_IN(s,i,v,r,h,t)$storage_standalone(i) }
 ;
 
 * Front-of-the-meter batteries cannot charge in some timeslices (or, for timeslices that
 * aggregate several hours, during the fraction of the timeslice in which charging is restricted).
 * The restriction applies in regions and years with prescribed FTM battery builds;
 * it then covers all FTM battery capacity in the region, prescribed or not.
-eq_der_ftm_battery_nocharge(r,h,t)
+eq_der_ftm_battery_nocharge(s,r,h,t)
     $[tmodel(t)
     $(Sw_DER_FTM >= 2)
     $der_ftm_battery_nocharge(r,h,t)
@@ -3233,7 +3192,7 @@ eq_der_ftm_battery_nocharge(r,h,t)
 
     =g=
 
-    sum{(i,v)$[der_ftm(i)$storage_standalone(i)$valgen(i,v,r,t)], STORAGE_IN(i,v,r,h,t) }
+    sum{(i,v)$[der_ftm(i)$storage_standalone(i)$valgen(i,v,r,t)], STORAGE_IN(s,i,v,r,h,t) }
 ;
 
 * ---------------------------------------------------------------------------
