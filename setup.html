@@ -261,10 +261,10 @@ For more information on getting a trial license for GAMS, see the <a class="refe
 <li><p>Install Git Large File Storage, instructions can be found here: <a class="reference external" href="https://docs.github.com/en/repositories/working-with-files/managing-large-files/installing-git-large-file-storage">Installing Git Large File Storage</a></p></li>
 <li><p>From the Git command line run the following command to enable large file storage.</p></li>
 </ol>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">git</span> <span class="n">lfs</span> <span class="n">install</span>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>git<span class="w"> </span>lfs<span class="w"> </span>install
 </pre></div>
 </div>
-<ol class="arabic simple" start="3">
+<ol class="arabic simple">
 <li><p>Clone the ReEDS repository on your desktop or download a ZIP from GitHub.</p></li>
 </ol>
 </section>
@@ -298,19 +298,19 @@ macOS / Linux</label><div class="sd-tab-content docutils">
 </div>
 </div>
 <p>Verify the installation was successful:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">juliaup</span> <span class="n">status</span>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>juliaup<span class="w"> </span>status
 </pre></div>
 </div>
 </section>
 <section id="step-2-install-and-pin-the-tested-julia-version">
 <h4>Step 2: Install and pin the tested Julia version<a class="headerlink" href="#step-2-install-and-pin-the-tested-julia-version" title="Link to this heading"></a></h4>
 <p>Install Julia <code class="docutils literal notranslate"><span class="pre">1.12.1</span></code> and set it as the default:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">juliaup</span> <span class="n">add</span> <span class="mf">1.12.1</span>
-<span class="n">juliaup</span> <span class="n">default</span> <span class="mf">1.12.1</span>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>juliaup<span class="w"> </span>add<span class="w"> </span><span class="m">1</span>.12.1
+juliaup<span class="w"> </span>default<span class="w"> </span><span class="m">1</span>.12.1
 </pre></div>
 </div>
 <p>Confirm the active version:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">julia</span> <span class="o">--</span><span class="n">version</span>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>julia<span class="w"> </span>--version
 </pre></div>
 </div>
 <p>You should see <code class="docutils literal notranslate"><span class="pre">julia</span> <span class="pre">version</span> <span class="pre">1.12.1</span></code>.</p>
@@ -319,7 +319,7 @@ macOS / Linux</label><div class="sd-tab-content docutils">
 <section id="step-3-instantiate-the-julia-environment">
 <h4>Step 3: Instantiate the Julia environment<a class="headerlink" href="#step-3-instantiate-the-julia-environment" title="Link to this heading"></a></h4>
 <p>Navigate to the ReEDS directory from the command line, then run:</p>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">julia</span> <span class="o">--</span><span class="n">project</span><span class="o">=.</span> <span class="n">instantiate</span><span class="o">.</span><span class="n">jl</span>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>julia<span class="w"> </span>--project<span class="o">=</span>.<span class="w"> </span>instantiate.jl
 </pre></div>
 </div>
 </section>

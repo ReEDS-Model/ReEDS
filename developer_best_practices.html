@@ -957,47 +957,24 @@ If you have a charge code for your project, share it with the reviewers to cover
 <ul class="simple">
 <li><p>The following example runs the scenarios in cases_test.csv with the batch name ‘20240717_test’. The ‘-r -1’ means that all cases will run simultaneously.</p></li>
 </ul>
-<div class="highlight-default notranslate"><div class="highlight"><pre><span></span><span class="n">python</span> <span class="n">runreeds</span><span class="o">.</span><span class="n">py</span> <span class="o">-</span><span class="n">c</span> <span class="n">test</span> <span class="o">-</span><span class="n">b</span> <span class="mi">20240717</span><span class="n">_test</span> <span class="o">-</span><span class="n">r</span> <span class="o">-</span><span class="mi">1</span>
+<div class="highlight-shell notranslate"><div class="highlight"><pre><span></span>python<span class="w"> </span>runreeds.py<span class="w"> </span>-c<span class="w"> </span><span class="nb">test</span><span class="w"> </span>-b<span class="w"> </span>20240717_test<span class="w"> </span>-r<span class="w"> </span>-1
 </pre></div>
 </div>
 <ul>
 <li><p>All options for command line arguments that can be used:</p>
-<table class="docutils align-default">
-<thead>
-<tr class="row-odd"><th class="head"><p>Flag</p></th>
-<th class="head"><p></p></th>
-</tr>
-</thead>
-<tbody>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--BatchName</span></code> / <code class="docutils literal notranslate"><span class="pre">-b</span></code></p></td>
-<td><p>Name for batch of runs</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--cases_suffix</span></code> / <code class="docutils literal notranslate"><span class="pre">-c</span></code></p></td>
-<td><p>Suffix for cases CSV file</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--single</span></code> / <code class="docutils literal notranslate"><span class="pre">-s</span></code></p></td>
-<td><p>Name of a single case to run (or comma-delimited list)</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--simult_runs</span></code> / <code class="docutils literal notranslate"><span class="pre">-r</span></code></p></td>
-<td><p>Number of simultaneous runs. If negative, run all simultaneously</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--forcelocal</span></code> / <code class="docutils literal notranslate"><span class="pre">-l</span></code></p></td>
-<td><p>Force model to run locally instead of submitting a slurm job</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--restart</span></code> / <code class="docutils literal notranslate"><span class="pre">-r</span></code></p></td>
-<td><p>Switch to restart existing ReEDS runs</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--force</span></code> / <code class="docutils literal notranslate"><span class="pre">-f</span></code></p></td>
-<td><p>Force run, skipping an increasing number of checks at higher levels</p></td>
-</tr>
-<tr class="row-odd"><td><p><code class="docutils literal notranslate"><span class="pre">--debug</span></code> / <code class="docutils literal notranslate"><span class="pre">-d</span></code></p></td>
-<td><p>Run in debug mode (same behavior as debug switch in cases.csv)</p></td>
-</tr>
-<tr class="row-even"><td><p><code class="docutils literal notranslate"><span class="pre">--debugnode</span></code> / <code class="docutils literal notranslate"><span class="pre">-n</span></code></p></td>
-<td><p>Run using debug specifications for slurm on an hpc system</p></td>
-</tr>
-</tbody>
-</table>
+<div class="highlight-none notranslate"><div class="highlight"><pre><span></span>| Flag | |
+| --- | --- |
+| `--BatchName` / `-b` | Name for batch of runs |
+| `--cases_suffix` / `-c` | Suffix for cases CSV file |
+| `--single` / `-s` | Name of a single case to run (or comma-delimited list) |
+| `--simult_runs` / `-r` | Number of simultaneous runs. If negative, run all simultaneously |
+| `--forcelocal` / `-l` | Force model to run locally instead of submitting a slurm job |
+| `--restart` / `-r` | Switch to restart existing ReEDS runs |
+| `--force` / `-f` | Force run, skipping an increasing number of checks at higher levels |
+| `--debug` / `-d` | Run in debug mode (same behavior as debug switch in cases.csv) |
+| `--debugnode` / `-n` | Run using debug specifications for slurm on an hpc system |
+</pre></div>
+</div>
 </li>
 </ul>
 </li>
