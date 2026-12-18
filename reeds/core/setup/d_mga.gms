@@ -42,7 +42,7 @@ eq_MGA_Objective$Sw_MGA..
     MGA_OBJ
     =e=
     sum{(i,v,r,h,t)
-        $[tmodel(t)
+        $[tmodel(t)$h_t(h,t)
         $valgen(i,v,r,t)
         $%GSw_MGA_SubObjective%(i)],
         GEN(s,i,v,r,h,t) * hours(h)
@@ -74,7 +74,7 @@ eq_MGA_Objective$Sw_MGA..
     MGA_OBJ
     =e=
     sum{(r,rr,h,trtype,transreg,transregg,t)
-        $[tmodel(t)
+        $[tmodel(t)$h_t(h,t)
         $routes(r,rr,trtype,t)
         $routes_prm(r,rr)
         $routes_transreg(transreg,transregg,r,rr)
@@ -114,7 +114,7 @@ eq_MGA_Objective$Sw_MGA..
     }
 * Power plant VO&M employment    
     + sum{(i,v,r,h,t)
-          $[tmodel(t)
+          $[tmodel(t)$h_t(h,t)
           $valgen(i,v,r,t)],
 *         [MW] * [.] * [MWh/MW] * [job-years/MWh] = [job-years]
           GEN(s,i,v,r,h,t) * pvf_onm(t) * hours(h) * employment_factor_plant(i,"vom")

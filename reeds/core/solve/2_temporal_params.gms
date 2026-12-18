@@ -187,6 +187,36 @@ szn_stress_t(szn,t)$[szn_stress(szn)$tmodel(t)] = yes ;
 h_szn_t(allh,allszn,t)$[h_szn(allh,allszn)$tmodel(t)] = no ;
 h_szn_t(h,szn,t)$[h_szn(h,szn)$tmodel(t)] = yes ;
 
+* Intertemporal solves read the stress periods of all years together,
+* so restrict each model year to its own stress periods
+$ifthen.stressyear "%timetype%" == "int"
+$onempty
+set szn_stress_t_in(allszn,allt) "stress periods by model year"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%stress%stress_year%%ds%szn_stress_t.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
+
+szn_stress_t(allszn,t)$tmodel(t) = no ;
+szn_stress_t(szn,t)$[tmodel(t)$szn_stress(szn)$szn_stress_t_in(szn,t)] = yes ;
+
+szn_t(allszn,t)$tmodel(t) = no ;
+szn_t(szn,t)$[tmodel(t)$(szn_rep(szn) or szn_stress_t(szn,t))] = yes ;
+
+h_stress_t(allh,t)$tmodel(t) = no ;
+h_stress_t(h,t)$[tmodel(t)$sum{szn$[szn_stress_t(szn,t)$h_szn(h,szn)], 1 }] = yes ;
+
+h_t(allh,t)$tmodel(t) = no ;
+h_t(h,t)$[tmodel(t)$(h_rep(h) or h_stress_t(h,t))] = yes ;
+
+h_szn_t(allh,allszn,t)$tmodel(t) = no ;
+h_szn_t(h,szn,t)$[tmodel(t)$h_szn(h,szn)$szn_t(szn,t)] = yes ;
+$endif.stressyear
+
 $offOrder
 set starting_hour(allh) "starting hour without tz adjustments"
     final_hour(allh)    "final hour without tz adjustments"
@@ -231,9 +261,28 @@ rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=1)] = %GSw_HourlyChunk
 rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=2)
                           $sum{allszn$h_szn(h,allszn), st_szn_stresspeak(st,allszn) }] = %GSw_HourlyChunkLengthStress% ;
 
-* Store stress-period rps_hours by model year since stress periods change across years (used in report.gms)
+* Store rps_hours by model year since stress periods change across years
 rps_hours_t(allh,st,htype,t)$tmodel(t) = 0 ;
-rps_hours_t(h,st,"stress",t)$tmodel(t) = rps_hours(h,st,"stress") ;
+rps_hours_t(h,st,htype,t)$tmodel(t) = rps_hours(h,st,htype) ;
+
+* Intertemporal solves weight each year's stress hours with that year's state peak days
+$ifthen.stresspeak "%timetype%" == "int"
+$onempty
+set st_szn_stresspeak_t(st,allszn,allt) "state own peak-load stress periods by model year"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%stress%stress_year%%ds%ces_peakday_st_t.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
+
+rps_hours_t(h,st,"stress",t)$[tmodel(t)$(not h_stress_t(h,t))] = 0 ;
+rps_hours_t(h,st,"stress",t)$[tmodel(t)$(Sw_StateRPS_Stress=2)] = 0 ;
+rps_hours_t(h,st,"stress",t)$[tmodel(t)$h_stress_t(h,t)$(Sw_StateRPS_Stress=2)
+                              $sum{allszn$h_szn(h,allszn), st_szn_stresspeak_t(st,allszn,t) }] = %GSw_HourlyChunkLengthStress% ;
+$endif.stresspeak
 
 parameter numdays(allszn) "--number of days-- number of days for each season" ;
 numdays(allszn) = 0 ;

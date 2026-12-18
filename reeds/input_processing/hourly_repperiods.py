@@ -713,19 +713,29 @@ def main(
                 stress_period_szn.loc[[t]].to_csv(
                     os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
 
-    #%% All years are solved together in intertemporal mode, so they share the same stress periods
+    #%% Intertemporal mode solves all years together, so the data for every year's stress
+    ### periods goes in one folder, along with the mapping of stress periods to model years
     if sw['timetype'] == 'int':
+        stresspath = os.path.join(inputs_case, 'stressalli0')
+        os.makedirs(stresspath, exist_ok=True)
         szns = stressperiods_seed.szn.drop_duplicates().str.strip('s')
-        os.makedirs(os.path.join(inputs_case, 'stressalli0'), exist_ok=True)
         pd.DataFrame({
             'rep_period': szns,
             'year': szns.str.strip('y').str[:4].astype(int),
             'yperiod': szns.str[-3:].astype(int),
             'actual_period': szns,
-        }).to_csv(os.path.join(inputs_case, 'stressalli0', 'period_szn.csv'), index=False)
-        ces_peakday_write[['st','szn']].drop_duplicates().to_csv(
-            os.path.join(inputs_case, 'stressalli0', 'ces_peakday_st.csv'),
-            index=False, header=False)
+        }).to_csv(os.path.join(stresspath, 'period_szn.csv'), index=False)
+        stressperiods_seed[['szn','t']].drop_duplicates().to_csv(
+            os.path.join(stresspath, 'szn_stress_t.csv'), index=False, header=False)
+        ## User-defined stress periods have no state peak days (as in the per-year files above)
+        ces_peakday_t = (
+            pd.DataFrame(columns=['st','szn','t']) if 'user' in sw.GSw_PRM_StressModel
+            else ces_peakday_write.rename_axis('t').reset_index()[['st','szn','t']]
+        )
+        ces_peakday_t.drop_duplicates().to_csv(
+            os.path.join(stresspath, 'ces_peakday_st_t.csv'), index=False, header=False)
+        ces_peakday_t[['st','szn']].drop_duplicates().to_csv(
+            os.path.join(stresspath, 'ces_peakday_st.csv'), index=False, header=False)
 
     return period_szn_write
 
@@ -781,9 +791,11 @@ if __name__ == '__main__':
 
     ############################################
     #%% Write timeseries data for stress periods
-    modelyears = pd.read_csv(
-        os.path.join(inputs_case, 'modeledyears.csv')).columns.astype(int)
-    for t in list(modelyears) + (['all'] if sw['timetype'] == 'int' else []):
+    if sw.timetype == 'seq':
+        modelyears = reeds.io.get_years(reeds.io.standardize_case(inputs_case))
+    else:
+        modelyears = ['all']
+    for t in modelyears:
         print(f'Writing seed stress periods for {t}')
         hourly_writetimeseries.main(
             sw=sw, reeds_path=reeds_path, inputs_case=inputs_case,

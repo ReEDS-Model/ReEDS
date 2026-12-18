@@ -108,7 +108,7 @@ Here is partial list of remotely hosted files used by ReEDS:
 By default (`timetype=seq`), ReEDS solves each model year in order. With `timetype=int`, all model years are solved together in a single optimization.
 
 - `GSw_Int_MaxIter` sets the number of extra iterations after the initial solve. The default of 0 solves the model once.
-- All model years share the same seeded stress periods. 
+- Each model year uses its own seeded stress periods. Resource adequacy does not run between iterations, so no stress periods are added beyond the seed.
 - `timetype=int` does not support `GSw_PRM_CapCredit=1`, `GSw_DRShed=1`, or `GSw_TCPhaseout_forceyear=0`.
 - State CO2 caps value imported power at the previous model year's emission rate from the previous iteration. The initial solve counts imports as zero emissions, so set `GSw_Int_MaxIter` to at least 1 when state CO2 caps matter.
 
