@@ -30,7 +30,7 @@ def run_reeds(casepath, t, iteration=0, onlygams=False, onlyra=False):
     tprev = {**{years[0]:years[0]}, **dict(zip(years[1:], years))}
     tnext = {**dict(zip(years, years[1:])), **{years[-1]:years[-1]}}
 
-    #%%### Run GAMS LP
+    #%%### Run GAMS optimization
     if not onlyra:
         #%% Get the command to run GAMS for this solve year
         batch_case = os.path.basename(casepath)
@@ -56,7 +56,7 @@ def run_reeds(casepath, t, iteration=0, onlygams=False, onlyra=False):
         )
         print(cmd_gams)
 
-        ### Run GAMS LP
+        ### Run GAMS optimization
         result = subprocess.run(cmd_gams, shell=True)
         if result.returncode:
             raise Exception(f'3_solve_oneyear.gms failed with return code {result.returncode}')

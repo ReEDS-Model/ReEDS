@@ -64,10 +64,10 @@ BIOUSED.lo(s,bioclass,r,t_unfix)$[sum{(i,v)$(bio(i) or cofire(i)), valgen(i,v,r,
 BIOUSED.up(s,bioclass,r,t_unfix)$[sum{(i,v)$(bio(i) or cofire(i)), valgen(i,v,r,t_unfix) }] = +inf ;
 
 * RECS
-RECS.lo(s,RPSCat,i,st,ast,t_unfix)$[stfeas(st)$RecMap(i,RPSCat,st,ast,t_unfix)$(stfeas(ast) or sameas(ast,"voluntary"))$Sw_StateRPS] = 0 ;
-RECS.up(s,RPSCat,i,st,ast,t_unfix)$[stfeas(st)$RecMap(i,RPSCat,st,ast,t_unfix)$(stfeas(ast) or sameas(ast,"voluntary"))$Sw_StateRPS] = +inf ;
-ACP_PURCHASES.lo(s,RPSCat,st,t_unfix)$[(stfeas(st) or sameas(st,"voluntary"))$Sw_StateRPS] = 0 ;
-ACP_PURCHASES.up(s,RPSCat,st,t_unfix)$[(stfeas(st) or sameas(st,"voluntary"))$Sw_StateRPS] = +inf ;
+RECS.lo(s,RPSCat,i,st,ast,htype,t_unfix)$[stfeas(st)$RecMap(i,RPSCat,st,ast,htype,t_unfix)$(stfeas(ast) or sameas(ast,"voluntary"))$Sw_StateRPS] = 0 ;
+RECS.up(s,RPSCat,i,st,ast,htype,t_unfix)$[stfeas(st)$RecMap(i,RPSCat,st,ast,htype,t_unfix)$(stfeas(ast) or sameas(ast,"voluntary"))$Sw_StateRPS] = +inf ;
+ACP_PURCHASES.lo(s,RPSCat,st,htype,t_unfix)$[(stfeas(st) or sameas(st,"voluntary"))$Sw_StateRPS] = 0 ;
+ACP_PURCHASES.up(s,RPSCat,st,htype,t_unfix)$[(stfeas(st) or sameas(st,"voluntary"))$Sw_StateRPS] = +inf ;
 
 * transmission
 CONVERSION.lo(s,r,h,intype,outtype,t_unfix)$Sw_VSC = 0 ;

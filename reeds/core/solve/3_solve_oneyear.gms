@@ -152,7 +152,6 @@ tload("%cur_year%") = yes ;
 $gdxin handoff%ds%reeds_data%ds%ccdata_%prev_year%.gdx
 $loaddcr cc_old_load = cc_old
 $loaddcr cc_mar_load = cc_mar
-$loaddcr cc_evmc_load = cc_evmc
 $loaddcr sdbin_size_load = sdbin_size
 $loaddcr mean_forced_outage_rate_load = mean_forced_outage_rate
 $gdxin
@@ -250,16 +249,16 @@ $endif.diagnose
 * Solve the Model
 * ------------------------------
 $ifthen.valstr %GSw_ValStr% == 1
-OPTION lp = convert ;
+OPTION %GSw_ModelType% = convert ;
 ReEDSmodel.optfile = 1 ;
 $echo dumpgdx ReEDSmodel_jacobian.gdx > convert.opt
-solve ReEDSmodel minimizing z using lp ;
-OPTION lp = %solver% ;
+solve ReEDSmodel minimizing z using %GSw_ModelType% ;
+OPTION %GSw_ModelType% = %solver% ;
 ReEDSmodel.optfile = %GSw_gopt% ;
 OPTION savepoint = 1 ;
 $endif.valstr
 
-solve ReEDSmodel minimizing z using lp ;
+solve ReEDSmodel minimizing z using %GSw_ModelType% ;
 tsolved(t)$tmodel(t) = yes ;
 
 * record objective function values right after solve
@@ -278,7 +277,7 @@ $ifthene.mga1 %cur_year%>=%GSw_StartMarkets%
 *## Activate MGA mode
 Sw_MGA = 1 ;
 ReEDSmodel.optfile = %GSw_gopt_mga%  ;
-solve ReEDSmodel %GSw_MGA_Direction%imizing MGA_OBJ using lp ;
+solve ReEDSmodel %GSw_MGA_Direction%imizing MGA_OBJ using %GSw_ModelType% ;
 *## Deactivate MGA mode
 Sw_MGA = 0 ;
 $endif.mga1
@@ -302,6 +301,6 @@ $endif.linked_finito_varfix
 $include reeds%ds%core%ds%solve%ds%6_data_dump.gms
 
 *** Abort if the solver returns an error
-if (ReEDSmodel.modelStat > 1,
+if (ReEDSmodel.modelStat <> 1 and ReEDSmodel.modelStat <> 8,
     abort "Model did not solve to optimality",
     ReEDSmodel.modelStat) ;

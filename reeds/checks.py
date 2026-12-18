@@ -12,6 +12,11 @@ import reeds
 
 
 def check_compatibility(sw):
+    broken = ['GSw_EFS_Flex']
+    for switch in broken:
+        if sw[switch] != '0':
+            raise NotImplementedError(f'Functionality controlled by {switch=} is broken')
+
     if int(sw['startyear']) != 2010:
         raise ValueError(f"startyear = {sw['startyear']} but must be = 2010")
 
@@ -191,6 +196,19 @@ def check_compatibility(sw):
             "\n3: dynamic update but only after all new stress periods have been added"
         )
 
+    dr_switches = [s for s in ['GSw_DRShed', 'GSw_DRShape', 'GSw_DRShift'] if int(sw[s])]
+    if dr_switches:
+        if int(sw['GSw_PRM_CapCredit']) == 1:
+            raise ValueError(
+                f"{', '.join(dr_switches)} cannot be used with GSw_PRM_CapCredit=1. "
+                "Set GSw_PRM_CapCredit=0 or turn off the demand response switches."
+            )
+        if int(sw['GSw_OpRes']) == 1:
+            raise ValueError(
+                f"{', '.join(dr_switches)} cannot be used with GSw_OpRes=1. "
+                "Set GSw_OpRes to 0 or 2 or turn off the demand response switches."
+            )
+
     for bir in sw['GSw_PVB_BIR'].split('_'):
         if not (float(bir) >= 0):
             raise ValueError("Fix GSw_PVB_BIR")
@@ -227,27 +245,11 @@ def check_compatibility(sw):
     allowed_years = list(range(2007,2014)) + list(range(2016,2024))
     allowed_years_string = ','.join([str(year) for year in allowed_years])
 
-    resource_adequacy_years = [int(y) for y in sw['resource_adequacy_years'].split('_')]
-    for year in resource_adequacy_years:
-        if year not in allowed_years:
-            raise ValueError(
-                f"resource_adequacy_years must be in {allowed_years_string} but is "
-                f"{sw['resource_adequacy_years']}"
-            )
-
-    for year in sw['GSw_HourlyWeatherYears'].split('_'):
-        if int(year) not in allowed_years:
-            raise ValueError(
-                f"GSw_HourlyWeatherYears must be in {allowed_years_string} but is "
-                f"{sw['GSw_HourlyWeatherYears']}"
-            )
-
-        if int(year) not in resource_adequacy_years:
-            raise ValueError(
-                "GSw_HourlyWeatherYears must be a subset of resource_adequacy_years but "
-                f"GSw_HourlyWeatherYears={sw['GSw_HourlyWeatherYears']} and "
-                f"resource_adequacy_years={sw['resource_adequacy_years']}"
-            )
+    for key in ['resource_adequacy_years', 'GSw_HourlyMatchYears', 'GSw_HourlyWeatherYears']:
+        years = [int(y) for y in sw[key].split('_')]
+        for year in years:
+            if year not in allowed_years:
+                raise ValueError(f'{key}={sw[key]} but must be in {allowed_years_string}')
 
     solveyears = reeds.inputs.parse_yearset(sw['yearset'])
     if int(sw['endyear']) not in solveyears:
@@ -278,6 +280,22 @@ def check_compatibility(sw):
             err = f"GSw_Region: {', '.join(invalid_regions)} need to be in {hierarchy[level].unique()}"
             raise Exception(err)
 
+    ## Make sure discrete-investment techs have unit sizes
+    unitsize = reeds.inputs.get_unitsizes(pras_unitsize_source=sw['pras_unitsize_source'])
+    discrete_techs = reeds.inputs.parse_discrete_techs(sw['GSw_UnitInvTechs'])
+    _fpath = Path(reeds.io.reeds_path, 'inputs', 'sets', 'i.csv')
+    techs = pd.read_csv(_fpath, header=None).squeeze().str.lower()
+    valid_techs = [i for i in unitsize.index if i in techs.values]
+    wrong = [i for i in discrete_techs if i not in valid_techs]
+    if len(wrong):
+        err = (
+            f"{sw['GSw_UnitInvTechs']=} includes {wrong}, which are not in the unit size table "
+            f"specified by {sw['pras_unitsize_source']=} or inputs/sets/i.csv"
+        )
+        raise ValueError(err)
+    if len(discrete_techs) and int(sw['GSw_WaterMain']):
+        raise NotImplementedError('GSw_UnitInvTechs is incompatible with GSw_WaterMain')
+
     ### Compatible switch combinations
     if sw['GSw_LoadProfiles'] == 'historic':
         if ('demand_' + sw['demandscen'] +'.csv') not in os.listdir(os.path.join(reeds.io.reeds_path, 'inputs','load')) :
@@ -291,6 +309,7 @@ def check_compatibility(sw):
         raise FileNotFoundError(err)
 
     if sw['GSw_LoadProfiles'].startswith('EER2023'):
+        resource_adequacy_years = [int(y) for y in sw['resource_adequacy_years'].split('_')]
         allowed_ra_years = range(2007,2014)
         if not all([y in allowed_ra_years for y in resource_adequacy_years]):
             err = (
@@ -351,6 +370,46 @@ def check_compatibility(sw):
         reeds.finito.check_FINITO_switch_compatability(sw)
 
 
+def check_dr_data(sw):
+    """
+    Before the run starts, raise an error if a DR type (shed, shape, shift) is turned on
+    but any of its state-level input files has no data for the states in this run.
+    The input files are listed in runfiles.csv with region_col = 'wide' (states are
+    column names) or 'r' (states are in the 'r' column).
+    """
+    dr_switches = {'shed': 'GSw_DRShed', 'shape': 'GSw_DRShape', 'shift': 'GSw_DRShift'}
+    active = {dr: switch for dr, switch in dr_switches.items() if int(sw[switch])}
+    if not active:
+        return
+
+    hierarchy = reeds.io.assemble_hierarchy(**sw)
+    zones = reeds.inputs.parse_regions(**sw)
+    states = set(hierarchy.loc[hierarchy['r'].isin(zones), 'st'])
+
+    runfiles = pd.read_csv(Path(reeds.io.reeds_path, 'reeds', 'input_processing', 'runfiles.csv'))
+    runfiles = runfiles.loc[runfiles.region_col.isin(['wide', 'r'])]
+    for dr, switch in active.items():
+        drfiles = runfiles.loc[
+            runfiles.filename.str.endswith('.csv')
+            & runfiles.filename.str.startswith((f'dr_{dr}_', f'plantchar_dr_{dr}'))
+        ]
+        empty = []
+        for _, row in drfiles.iterrows():
+            fpath = Path(reeds.io.reeds_path, row.filepath.format(**sw.to_dict()))
+            if not fpath.exists():
+                raise FileNotFoundError(f"{switch}=1 but {fpath} does not exist")
+            df = pd.read_csv(fpath)
+            covered = set(df.columns) if row.region_col == 'wide' else set(df['r'])
+            if not (covered & states):
+                empty.append(fpath.name)
+        if empty:
+            raise ValueError(
+                f"\n{sw.name}:\n{switch}=1 but the following DR {dr} input files have no data "
+                f"for the states in this run ({', '.join(sorted(states))}): {', '.join(empty)}. "
+                f"Add data for these states or set {switch}=0."
+            )
+
+
 def check_GSw_LoadSiteReg(sw):
     """
     Ensure the region entries in loadsite_{GSw_LoadSiteTrajectory} obey the hierarchy
@@ -379,6 +438,47 @@ def check_GSw_LoadSiteReg(sw):
             f"but can only contain [{', '.join(allowed)}]"
         )
         raise ValueError(err)
+
+
+def check_GSw_StateRPS_Stress(sw):
+    """
+    GSw_StateRPS_Stress=1 or 2 applies the state RPS/CES over stress periods, so it
+    requires GSw_StateRPS=1, and stress periods only exist when GSw_PRM_CapCredit=0.
+    Otherwise the stress-period requirement is empty and does nothing.
+
+    GSw_StateRPS_Stress=2 additionally weights a state's stress-period RPS/CES by only
+    the state's seeded peak-load stress period(s), which are only ever identified
+    when GSw_PRM_StressSeedLoadLevel is enabled and stress periods aren't
+    user-defined (GSw_PRM_StressModel doesn't contain 'user').
+    Otherwise there's no peak-load stress period for GSw_StateRPS_Stress=2 to
+    weight against.
+    """
+    mode = int(sw['GSw_StateRPS_Stress'])
+    if mode == 0:
+        return
+    if not int(sw['GSw_StateRPS']):
+        raise ValueError(
+            f"GSw_StateRPS_Stress={mode} requires GSw_StateRPS=1 because it applies the "
+            "state RPS/CES requirements over stress periods."
+        )
+    if int(sw['GSw_PRM_CapCredit']):
+        raise ValueError(
+            f"GSw_StateRPS_Stress={mode} requires GSw_PRM_CapCredit=0 (the stress-period "
+            "PRM formulation) because stress periods are only modeled in that case."
+        )
+    if mode != 2:
+        return
+    if 'user' in sw['GSw_PRM_StressModel']:
+        raise ValueError(
+            "GSw_StateRPS_Stress=2 is not supported with user-defined stress periods."
+        )
+    level = sw['GSw_PRM_StressSeedLoadLevel']
+    if level.lower() in ['false', 'none']:
+        raise ValueError(
+            "GSw_StateRPS_Stress=2 requires GSw_PRM_StressSeedLoadLevel to be set to a "
+            f"hierarchy level (it is currently set to {level}) so that a peak-load stress "
+            "period exists to weight against."
+        )
 
 
 def estimate_numperiods(sw):
@@ -410,7 +510,10 @@ def estimate_numperiods(sw):
         zones = reeds.inputs.parse_regions(**sw)
         hierarchy = reeds.io.assemble_hierarchy(**sw).set_index('r').loc[zones]
         level = sw['GSw_HourlyClusterRegionLevel']
-        levels = sorted(hierarchy[level].unique())
+        if level == 'r':
+            levels = sorted(hierarchy.index.unique())
+        else:
+            levels = sorted(hierarchy[level].unique())
         featureweights = sw['GSw_HourlyClusterWeights'].split('/')
         features = [i for i in featureweights if float(i.rsplit('_',1)[-1]) > 0]
         numperiods = len(levels) * len(features)
@@ -534,6 +637,38 @@ def check_cases_format(dfcases:pd.DataFrame):
         raise ValueError(err)
 
 
+def warn_experimental(sw, force=0):
+    """Warn the user when experimental feature are turned on"""
+    experimental_features = {
+        'GSw_UnitInvTechs': '\n'.join([
+            ('  - Investments for specified technologies are discretized to the unit capacities '
+             'in the file specified by `pras_unitsize_source`, but retirements and upgrades '
+             'are not. Consider setting `GSw_Retire = 0`, or modifying `yearset` to specify a '
+             'single future year (e.g. `2010..2025..5_2040`), to avoid partial retirement '
+             'of endogenously added units.'),
+            ('  - The default CPLEX solver options have not been optimized for MILP problems. '
+             'If solve times are slow, consider creating a new reeds/solver/cplex.op* file with '
+             'different settings.'),
+        ]),
+        'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.'
+    }
+    off_if = {
+        'GSw_UnitInvTechs': 'none',
+        'GSw_LoadSiteCF': '0',
+    }
+    assert set(off_if.keys()) == set(experimental_features.keys())
+    for key, off_val in off_if.items():
+        if sw[key] != off_val:
+            msg = f'\n{key} is an experimental feature:\n' + experimental_features[key]
+            print(msg)
+            if force:
+                warn(msg)
+            else:
+                proceed = str(input(f'Do you want to proceed with {key} = {sw[key]} ? y/[n] '))
+                if proceed.lower() not in ['y','yes']:
+                    quit()
+
+
 def check_switches(dfcases:pd.DataFrame, force=0):
     """Run all the checks"""
     for case in dfcases:
@@ -541,6 +676,9 @@ def check_switches(dfcases:pd.DataFrame, force=0):
         if force < 1:
             check_numperiods(sw)
             check_islands(sw)
+            warn_experimental(sw)
         if force < 2:
             check_compatibility(sw)
+            check_dr_data(sw)
             check_GSw_LoadSiteReg(sw)
+            check_GSw_StateRPS_Stress(sw)
