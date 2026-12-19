@@ -58,6 +58,27 @@ def main(casepath: Path, t: int, iteration: int) -> bool:
     return status['converged']
 
 
+def record_final_solve(casepath: Path, t: int, iteration: int) -> None:
+    if iteration == 0:
+        raise ValueError(f'{t}i0 has no DIM capacity to be fixed to, so it cannot be the final linked solve')
+    export.main(casepath, t, iteration)
+    status = {
+        't': t,
+        'iteration': iteration,
+        'capacity_change_mw': float('nan'),
+        'flow_change_gwh': ingest.largest_flow_change(
+            export.export_dir(casepath, t, iteration),
+            export.export_dir(casepath, t, iteration - 1),
+        ),
+        'converged': False,
+    }
+    status_path = Path(casepath, 'handoff', 'dim', 'convergence.csv')
+    pd.DataFrame([status]).to_csv(
+        status_path, mode='a', index=False, header=not status_path.is_file()
+    )
+    print(f'DIM link: final linked solve, DIM not run again: {status}')
+
+
 def write_year_figures(casepath: Path) -> None:
     from reeds.dim import plot_capacity_waterfall
 

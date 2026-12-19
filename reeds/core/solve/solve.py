@@ -125,7 +125,12 @@ def main(casepath, t, overwrite=False):
         #%% Run ReEDS and RA calculations
         if dim_active:
             run_reeds(casepath, t, iteration=iteration, onlygams=True)
-            dim_converged = reeds.dim.link.main(casepath, t, iteration)
+            last_iteration = iteration + 1 == max_iterations
+            if last_iteration and iteration > 0:
+                reeds.dim.link.record_final_solve(casepath, t, iteration)
+                dim_converged = None
+            else:
+                dim_converged = reeds.dim.link.main(casepath, t, iteration)
             run_reeds(casepath, t, iteration=iteration, onlyra=True)
         else:
             run_reeds(casepath, t, iteration=iteration)
@@ -136,18 +141,20 @@ def main(casepath, t, overwrite=False):
             os.path.join(
                 sw.casedir, 'inputs_case', f'stress{t}i{iteration+1}', 'set_h.csv')
         )
-        if dim_active and (not dim_converged) and (iteration + 1 < max_iterations):
+        if dim_active and (dim_converged is False) and (iteration + 1 < max_iterations):
             if not new_stress_periods:
                 reeds.dim.link.reuse_stress_periods(casepath, t, iteration)
             print(f'DIM capacity has not converged, so performing iteration {iteration+1}')
         elif not new_stress_periods:
-            if dim_active and (not dim_converged):
+            if dim_active and (dim_converged is False):
                 print(f'WARNING: DIM capacity did not converge for {t} in {max_iterations} iterations')
+            if dim_active and (dim_converged is None):
+                print(f'DIM was not run again after the final linked solve of {t}, so convergence was not measured')
             print('No new stress periods to add, so moving to next solve year')
             break
         ### Otherwise continue iterating
         else:
-            if dim_active and (not dim_converged) and (iteration + 1 == max_iterations):
+            if dim_active and (dim_converged is False) and (iteration + 1 == max_iterations):
                 print(f'WARNING: DIM capacity did not converge for {t} in {max_iterations} iterations')
             print(f'NEUE threshold was not met, so performing iteration {iteration+1}')
 

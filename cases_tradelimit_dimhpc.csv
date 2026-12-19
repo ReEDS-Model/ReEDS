@@ -13,4 +13,3 @@ GSw_DIM_LinkFile,reeds/dim/links/dim_link_tx.yaml,reeds/dim/links/dim_link_tx_qu
 GSw_TradeLimitPartialRegions,0,0,1,1,0,0,1,1,1,1,0,0,1,1,1,1,1,1,0,1,1,1
 keep_g00_files,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1
 GSw_DIM_IterateMax,,,,,,,,,,,1,1,1,1,1,1,1,1,1,1,1,1
-pras,,,,,,,,,,,0,0,0,0,0,0,0,0,0,0,0,0
