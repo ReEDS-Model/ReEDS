@@ -103,6 +103,10 @@ def calc_financial_inputs(inputs_case):
         scen_settings,
     )
     financials_sys.to_csv(os.path.join(inputs_case,'financials_sys_full.csv'),index=False)
+    # Calculate the natural gas CRF penalty for states
+    reeds.financials.calc_ng_crf_penalty_st(
+        inputs_case, modeled_years, financials_sys, sw, tech_groups)
+
     # Build ng_crf_penalty_st from the state policy YAML, for comparison only (GAMS does not read it)
     state_policies.get_ng_crf_penalty_st(
         inputs_case, financials_sys, modeled_years, sw['sys_eval_years'],
