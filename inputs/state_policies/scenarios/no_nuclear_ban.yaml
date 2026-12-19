@@ -1,0 +1,3 @@
+# Remove state and county bans on new nuclear (equivalent to GSw_NukeStateBan=0)
+tech_bans:
+  nuclear_ban_mode: none

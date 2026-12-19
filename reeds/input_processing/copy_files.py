@@ -15,6 +15,7 @@ from pathlib import Path
 # Local Imports
 sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
+from reeds.input_processing import state_policies
 
 
 #%% ===========================================================================
@@ -426,6 +427,22 @@ def subset_to_valid_regions(
             os.path.join(inputs_case,'nuclear_ba_ban_list.csv'),
             index=False
         )
+    elif filename.endswith('_dev.csv'):
+        # State policy inputs built from the run's merged policies; defaults.yaml and the
+        # other state policy inputs sit next to the original input
+        policy_dir = Path(full_path).parent
+        if not os.path.isfile(os.path.join(inputs_case, state_policies.RUN_FILE)):
+            # Runs set up before runreeds.py recorded the merged policies
+            state_policies.write_run_policies(
+                policy_dir, sw.get('GSw_StatePolicies', 'default'), inputs_case)
+        param = filename.removesuffix('_dev.csv')
+        if param == 'techs_banned':
+            df, nuclear_ban_regions = state_policies.get_techs_banned(
+                policy_dir, inputs_case, r_county=regions_and_agglevel['r_county'])
+            nuclear_ban_regions.to_csv(
+                os.path.join(inputs_case, 'nuclear_ba_ban_list_dev.csv'), index=False)
+        else:
+            df = getattr(state_policies, f'get_{param}')(policy_dir, inputs_case)
     ## Filetype conditions
     elif filetype_in == 'h5':
         df = reeds.io.read_file(full_path)
@@ -894,30 +911,39 @@ def write_region_indexed_files(
     Filter and copy data for files with regions
     """
     print('Copying region-indexed files: filtering for valid regions')
-    for _, region_file_entry in region_files.iterrows():
-        # If the file is missing and not required,
-        # an empty file is written with the given filename.
-        if (
-            (not region_file_entry['file_exists'])
-            and (not region_file_entry['file_is_required'])
-        ):
-            print(f'...writing empty file {region_file_entry.filename}')
-            write_empty_file(os.path.join(inputs_case,region_file_entry['filename']))
-        else:
-            print(f'...copying {region_file_entry.filename}')
-            # Read file and return dataframe filtered for valid regions
-            df = subset_to_valid_regions(
-                sw,
-                region_file_entry,
-                regions_and_agglevel,
-                inputs_case
-            )
-            write_region_indexed_file(
-                df,
-                inputs_case,
-                sw,
-                region_file_entry
-            )
+    for _, runfiles_entry in region_files.iterrows():
+        entries = [runfiles_entry]
+        # Also write the defaults.yaml version of migrated state policy inputs for comparison
+        if Path(runfiles_entry.filename).stem in state_policies.DEV_INPUTS:
+            dev_entry = runfiles_entry.copy()
+            dev_entry['filename'] = Path(runfiles_entry.filename).stem + '_dev.csv'
+            # Write a CSV rather than to inputs.h5, so GAMS never reads it
+            dev_entry['GAMStype'] = np.nan
+            entries.append(dev_entry)
+        for region_file_entry in entries:
+            # If the file is missing and not required,
+            # an empty file is written with the given filename.
+            if (
+                (not region_file_entry['file_exists'])
+                and (not region_file_entry['file_is_required'])
+            ):
+                print(f'...writing empty file {region_file_entry.filename}')
+                write_empty_file(os.path.join(inputs_case,region_file_entry['filename']))
+            else:
+                print(f'...copying {region_file_entry.filename}')
+                # Read file and return dataframe filtered for valid regions
+                df = subset_to_valid_regions(
+                    sw,
+                    region_file_entry,
+                    regions_and_agglevel,
+                    inputs_case
+                )
+                write_region_indexed_file(
+                    df,
+                    inputs_case,
+                    sw,
+                    region_file_entry
+                )
 
 
 def write_miscellaneous_files(

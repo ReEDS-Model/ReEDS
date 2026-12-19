@@ -1,0 +1,1006 @@
+import shutil
+import warnings
+from pathlib import Path
+
+import pandas as pd
+import pytest
+import yaml
+
+import reeds
+from reeds.input_processing import state_policies
+
+
+@pytest.fixture
+def policy_dir(tmp_path):
+    defaults = {
+        'rps_ces': {
+            'enabled': True,
+            'carveouts': False,
+            'acp_disallowed': {'default': False, 'NY': {'RPS_All': False, 'CES': True}},
+            'acp_prices': {
+                'fill_missing_values': 'step_fill', 'default': 200, 'CA': 50,
+                'MA': {2010: 53, 2015: 58},
+            },
+        },
+        'tech_bans': {
+            'enabled': True,
+            'nuclear_ban_mode': 'full',
+            'nuclear_ban_cost_mult': 1.5,
+            'techs_banned': {
+                'st': {'OR': {'techs': ['Gas-CC']}, 'CA': {'tech_groups': ['NUCLEAR']}},
+                'county': {36059: {'tech_groups': ['NUCLEAR']}},
+            },
+        },
+        'storage_mandates': {'enabled': True},
+        'offshore_wind_mandates': {'enabled': True},
+        'forced_retirements': {'enabled': True},
+        'nuclear_subsidies': {'enabled': True},
+    }
+    (tmp_path / 'scenarios').mkdir()
+    (tmp_path / 'defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
+    return tmp_path
+
+
+def write_override(policy_dir, name, override):
+    (policy_dir / 'scenarios' / f'{name}.yaml').write_text(yaml.safe_dump(override))
+
+
+def test_default_has_no_overrides(policy_dir):
+    policies = state_policies.get_policies(policy_dir, 'default')
+    assert policies == yaml.safe_load((policy_dir / 'defaults.yaml').read_text())
+
+
+def test_maps_merge_and_values_replace(policy_dir):
+    write_override(policy_dir, 'a', {
+        'rps_ces': {'acp_prices': {'CA': 60, 'NJ': 30}},
+        'tech_bans': {'techs_banned': {'st': {
+            'OR': {'tech_groups': ['GAS_CT']}, 'NY': {'techs': ['biopower']}}}},
+    })
+    policies = state_policies.get_policies(policy_dir, 'a')
+    acp_prices = policies['rps_ces']['acp_prices']
+    techs_banned = policies['tech_bans']['techs_banned']
+    # Other entries are kept, listed ones replaced or added
+    assert acp_prices == {
+        'fill_missing_values': 'step_fill', 'default': 200, 'CA': 60,
+        'MA': {2010: 53, 2015: 58}, 'NJ': 30,
+    }
+    # OR's techs are kept because only its tech_groups are listed
+    assert techs_banned['st']['OR'] == {'techs': ['Gas-CC'], 'tech_groups': ['GAS_CT']}
+    assert techs_banned['st']['NY'] == {'techs': ['biopower']}
+    assert techs_banned['st']['CA'] == {'tech_groups': ['NUCLEAR']}
+    assert techs_banned['county'] == {36059: {'tech_groups': ['NUCLEAR']}}
+
+
+def test_trajectory_replaced_as_a_whole(policy_dir):
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {'MA': {2010: 60}}}})
+    policies = state_policies.get_policies(policy_dir, 'a')
+    assert policies['rps_ces']['acp_prices']['MA'] == {2010: 60}
+
+
+def test_null_removes_entry(policy_dir):
+    write_override(policy_dir, 'a', {'tech_bans': {'techs_banned': {'st': {'CA': None}}}})
+    policies = state_policies.get_policies(policy_dir, 'a')
+    assert 'CA' not in policies['tech_bans']['techs_banned']['st']
+    assert 'OR' in policies['tech_bans']['techs_banned']['st']
+
+
+def test_later_override_wins(policy_dir):
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {'CA': 60}}})
+    write_override(policy_dir, 'b', {'rps_ces': {'acp_prices': {'CA': 70}}})
+    assert state_policies.get_policies(policy_dir, 'a.b')['rps_ces']['acp_prices']['CA'] == 70
+    assert state_policies.get_policies(policy_dir, 'b.a')['rps_ces']['acp_prices']['CA'] == 60
+
+
+@pytest.mark.parametrize('override, error', [
+    ({'not_a_policy': {}}, KeyError),
+    ({'rps_ces': {'not_a_parameter': {}}}, KeyError),
+    ({'rps_ces': {'acp_prices': None}}, ValueError),
+    ({'tech_bans': None}, ValueError),
+    ({'tech_bans': {'techs_banned': {'not_in_defaults': None}}}, KeyError),
+])
+def test_invalid_overrides_raise(policy_dir, override, error):
+    write_override(policy_dir, 'a', override)
+    with pytest.raises(error):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+def test_missing_override_file_raises(policy_dir):
+    with pytest.raises(FileNotFoundError):
+        state_policies.get_policies(policy_dir, 'does_not_exist')
+
+
+def test_run_record_round_trips(policy_dir, tmp_path_factory):
+    write_override(policy_dir, 'a', {'tech_bans': {'techs_banned': {'st': {'CA': None}}}})
+    inputs_case = tmp_path_factory.mktemp('inputs_case')
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    assert (
+        state_policies.read_run_policies(inputs_case)
+        == state_policies.get_policies(policy_dir, 'a')
+    )
+
+
+@pytest.mark.parametrize('override', [
+    {'tech_bans': {'nuclear_ban_mode': 'partial'}},
+    # Unquoted off is read as false
+    {'tech_bans': {'nuclear_ban_mode': False}},
+    {'tech_bans': {'nuclear_ban_cost_mult': 'high'}},
+    {'rps_ces': {'enabled': 1}},
+    {'rps_ces': {'enabled': None}},
+])
+def test_invalid_settings_raise(policy_dir, override):
+    write_override(policy_dir, 'a', override)
+    with pytest.raises(ValueError):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('override, match', [
+    ({'rps_ces': {'carveouts': True}, 'offshore_wind_mandates': {'enabled': False}},
+     'rps_ces:carveouts'),
+    # offshore_wind_mandates is enabled in the defaults
+    ({}, 'offshore_wind_mandates:enabled'),
+])
+def test_settings_without_rps_ces_warn(policy_dir, override, match):
+    write_override(policy_dir, 'a', {**override, 'rps_ces': {
+        'enabled': False, **override.get('rps_ces', {})}})
+    with pytest.warns(UserWarning, match=match):
+        policies = state_policies.get_policies(policy_dir, 'a')
+    assert state_policies.derive_switches(policies)['GSw_StateRPS'] == 0
+
+
+def test_derived_switches(policy_dir):
+    derived = state_policies.derive_switches(state_policies.get_policies(policy_dir))
+    assert derived == {
+        'GSw_StateRPS': 1, 'GSw_StateRPS_Carveouts': 0, 'GSw_BatteryMandate': 1,
+        'GSw_NukeStateBan': 1, 'GSw_NukeStateBanCostMult': 1.5,
+    }
+    write_override(policy_dir, 'a', {'tech_bans': {'nuclear_ban_mode': 'cost_mult'}})
+    write_override(policy_dir, 'b', {'tech_bans': {'enabled': False}})
+    assert state_policies.derive_switches(
+        state_policies.get_policies(policy_dir, 'a'))['GSw_NukeStateBan'] == 2
+    # Disabling tech bans removes the nuclear ban too
+    assert state_policies.derive_switches(
+        state_policies.get_policies(policy_dir, 'a.b'))['GSw_NukeStateBan'] == 0
+
+
+def test_compare_switches_flags_mismatches(policy_dir):
+    sw = pd.Series({
+        'GSw_StateRPS': '1', 'GSw_StateRPS_Carveouts': '0', 'GSw_BatteryMandate': '1',
+        'GSw_NukeStateBan': '1', 'GSw_NukeStateBanCostMult': '1.5',
+    })
+    write_override(policy_dir, 'a', {'tech_bans': {'nuclear_ban_mode': 'none'}})
+    assert state_policies.compare_switches(state_policies.get_policies(policy_dir), sw).match.all()
+    switches = state_policies.compare_switches(state_policies.get_policies(policy_dir, 'a'), sw)
+    assert switches.loc[~switches.match, 'switch'].tolist() == ['GSw_NukeStateBan']
+
+
+REPO_POLICY_DIR = Path(reeds.io.reeds_path, 'inputs', 'state_policies')
+
+
+def test_repo_defaults_and_scenarios_merge():
+    scenarios = sorted(p.stem for p in (REPO_POLICY_DIR / 'scenarios').glob('*.yaml'))
+    for scenario in ['default'] + scenarios:
+        state_policies.get_policies(REPO_POLICY_DIR, scenario)
+
+
+def test_repo_defaults_match_cases_defaults():
+    cases = pd.read_csv(Path(reeds.io.reeds_path, 'cases.csv'), index_col=0)['Default Value']
+    switches = state_policies.compare_switches(
+        state_policies.get_policies(REPO_POLICY_DIR), cases)
+    assert switches.match.all(), switches
+
+
+def test_offshore_req_needs_rps_ces(tmp_path):
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
+    assert len(state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path))
+    policies = yaml.safe_load((tmp_path / state_policies.RUN_FILE).read_text())
+    policies['rps_ces']['enabled'] = False
+    with open(tmp_path / state_policies.RUN_FILE, 'w') as f:
+        yaml.safe_dump(policies, f)
+    assert state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path).empty
+
+
+@pytest.mark.parametrize('switch, policy', [
+    ('GSw_Storage', 'storage_mandates'),
+    ('GSw_OfsWind', 'offshore_wind_mandates'),
+])
+@pytest.mark.parametrize('value, warns', [('0', True), ('1', False)])
+def test_mandates_without_techs_warn(switch, policy, value, warns, recwarn):
+    from reeds import checks
+    cases = pd.read_csv(Path(reeds.io.reeds_path, 'cases.csv'), index_col=0)['Default Value']
+    sw = cases.copy().rename('test')
+    sw[switch] = value
+    checks.check_GSw_StatePolicies(sw)
+    messages = [str(w.message) for w in recwarn if policy in str(w.message)]
+    assert bool(messages) == warns
+
+
+def test_repo_none_scenario(tmp_path):
+    policies = state_policies.get_policies(REPO_POLICY_DIR, 'none')
+    assert not any(policy['enabled'] for policy in policies.values())
+    assert set(state_policies.derive_switches(policies).values()) <= {0, 1.5}
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'none', tmp_path)
+    # Disabled policies keep their columns but have no rows
+    acp_prices = state_policies.get_acp_prices(REPO_POLICY_DIR, tmp_path)
+    acp_disallowed = state_policies.get_acp_disallowed(REPO_POLICY_DIR, tmp_path)
+    offshore_req = state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path)
+    assert acp_prices.empty and acp_prices.columns[0] == 'st' and len(acp_prices.columns) > 1
+    assert acp_disallowed.empty and list(acp_disallowed.columns) == ['st', 'RPSCat', 'val']
+    assert offshore_req.empty and offshore_req.columns[0] == 'st' and len(offshore_req.columns) > 1
+    storage_mandates = state_policies.get_storage_mandates(REPO_POLICY_DIR, tmp_path)
+    assert storage_mandates.empty and list(storage_mandates.columns) == ['*st', 't', 'MW']
+    forced_retirements = state_policies.get_forced_retirements(REPO_POLICY_DIR, tmp_path)
+    assert forced_retirements.empty and list(forced_retirements.columns) == ['i', 'st', 't']
+    nuclear_subsidies = state_policies.get_nuclear_subsidies(REPO_POLICY_DIR, tmp_path)
+    assert nuclear_subsidies.empty and list(nuclear_subsidies.columns) == ['st', 'year']
+    for param in [
+        'oosfrac', 'recstyle', 'unbundled_limit_ces', 'unbundled_limit_rps', 'hydrofrac_policy',
+        'rps_fraction', 'ces_fraction',
+    ]:
+        df = getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path)
+        assert df.empty and len(df.columns) > 1, param
+
+
+@pytest.mark.parametrize('param, value', [
+    ('oosfrac', {'CA': 1.5}),
+    ('acp_disallowed', {'default': 'yes'}),
+    ('acp_disallowed', {'default': None}),
+    ('acp_disallowed', {'default': {'not_a_category': True}}),
+    ('acp_disallowed', {'XX': {'CES': True}}),
+    ('acp_disallowed', {'NY': {'not_a_category': True}}),
+    ('acp_disallowed', {'NY': {'RPS_Bundled': True}}),
+    ('acp_disallowed', {'default': {'CES_Bundled': True}}),
+    ('acp_disallowed', {'NY': {'CES': 'yes'}}),
+    ('acp_disallowed', {'NY': ['CES']}),
+    ('recstyle', {'RI': {'RPS_All': 'retail'}}),
+    ('recstyle', {'RI': {'not_a_category': 'busbar'}}),
+    ('recstyle', {'default': 'retail'}),
+    ('recstyle', {'default': {'not_a_category': 'busbar'}}),
+    ('recstyle', {'default': None}),
+    ('recstyle', {'XX': {'RPS_All': 'busbar'}}),
+    ('unbundled_limit_rps', {'CA': {2010: -0.1}}),
+    ('unbundled_limit_rps', {'CA': {2060: 0.1}}),
+    ('unbundled_limit_rps', {'CA': {2010: 0}}),
+    ('unbundled_limit_ces', {'MI': {2024: 0, 2036: 0}}),
+    ('hydrofrac_policy', {'XX': {'RPS_All': 1, 'CES': 1}}),
+    ('hydrofrac_policy', {'CA': {'RPS_All': 0.1}}),
+    ('hydrofrac_policy', {'CA': {'RPS_All': 0.1, 'CES': 1.2}}),
+    ('hydrofrac_policy', {'CA': {'RPS_All': 0.1, 'CES': 1, 'RPS_Wind': 1}}),
+    ('hydrofrac_policy', {'CA': {'RPS_All': 0.5, 'CES': 0.4}}),
+])
+def test_invalid_rps_ces_inputs_raise(tmp_path, param, value):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['rps_ces'][param].update(value)
+    with open(tmp_path / state_policies.RUN_FILE, 'w') as f:
+        yaml.safe_dump(policies, f)
+    # Copy named files as write_run_policies does
+    for name in state_policies.get_policy_files(policies):
+        (tmp_path / state_policies.RUN_FILES_DIR).mkdir(exist_ok=True)
+        shutil.copy(REPO_POLICY_DIR / name, tmp_path / state_policies.RUN_FILES_DIR / name)
+    with pytest.raises(ValueError):
+        getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path)
+
+
+def get_ng_crf_penalty_st(inputs_case, states, d_real=1.0558, scenario='default'):
+    """ng_crf_penalty_st for 2010-2050 at a constant real discount rate (including 1)"""
+    state_policies.write_run_policies(REPO_POLICY_DIR, scenario, inputs_case)
+    pd.DataFrame({'st': states}).to_csv(inputs_case / 'hierarchy.csv', index=False)
+    years = list(range(2010, 2051))
+    financials_sys = pd.DataFrame(
+        {'t': years, 'd_real': d_real, 'crf': reeds.financials.calc_crf(d_real, 30)})
+    return state_policies.get_ng_crf_penalty_st(inputs_case, financials_sys, years, 30)
+
+
+def get_rectable(inputs_case, GSw_ZoneSet='z90', scenario='default', policies=None):
+    reeds.io.assemble_hierarchy(extra=False, GSw_ZoneSet=GSw_ZoneSet).to_csv(
+        inputs_case / 'hierarchy_original.csv', index=False)
+    if policies is None:
+        state_policies.write_run_policies(REPO_POLICY_DIR, scenario, inputs_case)
+    else:
+        with open(inputs_case / state_policies.RUN_FILE, 'w') as f:
+            yaml.safe_dump(policies, f)
+    return state_policies.get_rectable(REPO_POLICY_DIR, inputs_case).set_index('st')
+
+
+def test_rectable_matches_existing_input(tmp_path):
+    # Regions such as transreg/PJM reproduce the existing input with the default zones (z90)
+    dev = get_rectable(tmp_path)
+    existing = pd.read_csv(REPO_POLICY_DIR / 'rectable.csv', index_col='st')
+    assert set(dev.index) == set(existing.index)
+    assert set(dev.columns) == set(existing.columns)
+    pd.testing.assert_frame_equal(dev.loc[existing.index, existing.columns], existing)
+
+
+@pytest.mark.parametrize('GSw_ZoneSet', ['z48', 'z54', 'z70', 'z132', 'z134'])
+def test_rectable_same_for_zone_sets(tmp_path, GSw_ZoneSet):
+    # PJM has fewer states in these zone sets, but the explicitly listed states fill the gap
+    (tmp_path / 'z90').mkdir()
+    pd.testing.assert_frame_equal(
+        get_rectable(tmp_path, GSw_ZoneSet), get_rectable(tmp_path / 'z90'))
+
+
+def test_rectable_disabled(tmp_path):
+    assert get_rectable(tmp_path, scenario='none').empty
+
+
+@pytest.mark.parametrize('trade', [
+    {'PA': {'unbundled': ['XX']}},
+    {'PA': {'unbundled': ['transreg/not_a_region']}},
+    {'PA': {'unbundled': ['not_a_level/PJM']}},
+    {'PA': {'unbundled': ['transreg/PJM'], 'bundled': ['OH']}},
+    {'PA': {'unbundled_only': ['PA']}},
+    {'XX': {'unbundled': ['PA']}},
+    # Unquoted ON is read as true
+    {'MN': {'unbundled': [True]}},
+])
+def test_invalid_rectable_raises(tmp_path, trade):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['rps_ces']['rectable']['trade'].update(trade)
+    with pytest.raises(ValueError):
+        get_rectable(tmp_path, policies=policies)
+
+
+def test_ng_crf_penalty_st_modeled_states_and_disabled(tmp_path):
+    assert set(get_ng_crf_penalty_st(tmp_path, ['NY', 'CA']).st) == {'NY'}
+    disabled = get_ng_crf_penalty_st(tmp_path, ['NY'], scenario='none')
+    assert disabled.empty and len(disabled.columns) == 3
+
+
+@pytest.mark.parametrize('value', [
+    {'penalty_after_phaseout': 0.5},
+    {'states': {'DE': {'start': 2024, 'phaseout': 2045.5}}},
+    {'states': {'DE': {'start': 2045, 'phaseout': 2045}}},
+    {'states': {'DE': {'phaseout': 2045}}},
+])
+def test_invalid_ng_crf_penalty_st_raises(tmp_path, value):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['rps_ces']['ng_crf_penalty_st'].update(value)
+    with open(tmp_path / state_policies.RUN_FILE, 'w') as f:
+        yaml.safe_dump(policies, f)
+    pd.DataFrame({'st': ['DE']}).to_csv(tmp_path / 'hierarchy.csv', index=False)
+    financials_sys = pd.DataFrame({'t': [2030], 'd_real': 1.05, 'crf': 0.065})
+    with pytest.raises(ValueError):
+        state_policies.get_ng_crf_penalty_st(tmp_path, financials_sys, [2030], 30)
+
+
+@pytest.mark.parametrize('param, csv, keys', [
+    ('acp_disallowed', 'acp_disallowed.csv', ['st', 'RPSCat']),
+    ('acp_prices', 'acp_prices.csv', ['st']),
+    ('offshore_req', 'offshore_req_default.csv', ['st']),
+    ('storage_mandates', 'storage_mandates.csv', ['*st', 't']),
+    ('forced_retirements', 'forced_retirements.csv', ['i', 'st']),
+    ('nuclear_subsidies', 'nuclear_subsidies.csv', ['st']),
+    ('oosfrac', 'oosfrac.csv', ['*st']),
+    ('recstyle', 'recstyle.csv', ['*st', 'RPSCat']),
+    ('unbundled_limit_ces', 'unbundled_limit_ces.csv', ['st']),
+    ('unbundled_limit_rps', 'unbundled_limit_rps.csv', ['st']),
+])
+def test_repo_defaults_match_existing_inputs(tmp_path, param, csv, keys):
+    # While both approaches run in parallel, the YAML must reproduce the existing inputs
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
+    dev = getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path)
+    existing = pd.read_csv(REPO_POLICY_DIR / csv)
+    pd.testing.assert_frame_equal(
+        dev.sort_values(keys).reset_index(drop=True),
+        existing.sort_values(keys).reset_index(drop=True),
+    )
+
+
+@pytest.mark.parametrize('param', [
+    'techs_banned_rps', 'techs_banned_ces', 'techs_banned_imports_rps',
+])
+def test_rps_ces_techs_banned_match_existing_inputs(tmp_path, param):
+    # Tech groups such as GEO_EGS reproduce the existing lists of techs
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
+    dev = getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path).set_index('i')
+    existing = pd.read_csv(REPO_POLICY_DIR / f'{param}.csv', index_col='i')
+    pd.testing.assert_frame_equal(
+        dev.fillna(0).astype(int).sort_index(), existing.fillna(0).astype(int).sort_index())
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'none', tmp_path)
+    assert getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path).empty
+
+
+@pytest.mark.parametrize('value', [
+    {'CA': {'techs': ['not_a_tech']}},
+    {'CA': {'techs': ['GEO_EGS']}},
+    {'CA': {'tech_groups': ['upv_1']}},
+    {'CA': {'tech': ['distpv']}},
+    {'XX': {'techs': ['distpv']}},
+])
+def test_invalid_rps_ces_techs_banned_raise(tmp_path, value):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['rps_ces']['techs_banned_rps'].update(value)
+    with open(tmp_path / state_policies.RUN_FILE, 'w') as f:
+        yaml.safe_dump(policies, f)
+    with pytest.raises(ValueError):
+        state_policies.get_techs_banned_rps(REPO_POLICY_DIR, tmp_path)
+
+
+def get_techs_banned(inputs_case, policies=None):
+    """Tech bans for the default zones, from the repo defaults or the given policies"""
+    zones = Path(reeds.io.reeds_path, 'inputs', 'zones', 'z90')
+    pd.read_csv(zones / 'hierarchy.csv').rename(columns={'r': '*r'}).to_csv(
+        inputs_case / 'hierarchy.csv', index=False)
+    county2zone = pd.read_csv(zones / 'county2zone.csv')
+    r_county = pd.DataFrame({
+        'r': county2zone.r, 'county': 'p' + county2zone.FIPS.astype(str).str.zfill(5)})
+    if policies is None:
+        state_policies.write_run_policies(REPO_POLICY_DIR, 'default', inputs_case)
+    else:
+        with open(inputs_case / state_policies.RUN_FILE, 'w') as f:
+            yaml.safe_dump(policies, f)
+    return (
+        *state_policies.get_techs_banned(REPO_POLICY_DIR, inputs_case, r_county), r_county)
+
+
+def test_repo_nuclear_ban_only_scenario(tmp_path):
+    policies = state_policies.get_policies(REPO_POLICY_DIR, 'nuclear_ban_only')
+    dev, dev_nuclear, _ = get_techs_banned(tmp_path, policies)
+    default, default_nuclear, _ = get_techs_banned(tmp_path)
+    # No other tech is banned anywhere, and the nuclear bans are unchanged
+    assert dev.set_index('i').to_numpy().sum() == 0
+    assert default.set_index('i').to_numpy().sum() > 0
+    assert sorted(dev_nuclear['*r']) == sorted(default_nuclear['*r'])
+    assert len(dev_nuclear)
+
+
+def test_repo_long_island_nuclear_scenario(tmp_path):
+    policies = state_policies.get_policies(REPO_POLICY_DIR, 'example_long_island_nuclear')
+    dev, dev_nuclear, _ = get_techs_banned(tmp_path, policies)
+    default, default_nuclear, _ = get_techs_banned(tmp_path)
+    dev, default = dev.set_index('i'), default.set_index('i')
+    assert state_policies.derive_switches(policies)['GSw_NukeStateBan'] == 2
+    assert state_policies.derive_switches(policies)['GSw_NukeStateBanCostMult'] == 1.25
+    # The cost multiplier covers the same zones as the default nuclear bans, and Nuclear is
+    # banned by name only on Long Island
+    assert sorted(dev_nuclear['*r']) == sorted(default_nuclear['*r'])
+    assert dev.columns[dev.loc['Nuclear'] == 1].tolist() == ['NY_LI']
+    assert 'Nuclear-SMR' not in dev.index
+    pd.testing.assert_frame_equal(dev.drop('Nuclear').sort_index(), default.sort_index())
+
+
+def test_techs_banned_matches_existing_input(tmp_path):
+    from reeds.input_processing import copy_files
+    dev, dev_nuclear, r_county = get_techs_banned(tmp_path)
+    existing, existing_nuclear = copy_files.read_banned_tech_file(
+        str(REPO_POLICY_DIR / 'techs_banned.yaml'), 'techs_banned.yaml', str(tmp_path), r_county)
+    pd.testing.assert_frame_equal(
+        dev.set_index('i').sort_index(), existing.set_index('i').sort_index())
+    assert sorted(dev_nuclear['*r']) == sorted(existing_nuclear['*r'])
+
+
+@pytest.mark.parametrize('nuclear_ban_mode', ['none', 'full', 'cost_mult'])
+@pytest.mark.parametrize('kinds, mode_ban, full_bans', [
+    ({'tech_groups': ['NUCLEAR']}, True, []),
+    ({'techs': ['Nuclear']}, False, ['Nuclear']),
+    ({'techs': ['Nuclear-SMR']}, False, ['Nuclear-SMR']),
+    ({'techs': ['Nuclear', 'Nuclear-SMR']}, False, ['Nuclear', 'Nuclear-SMR']),
+    ({'techs': ['Nuclear'], 'tech_groups': ['NUCLEAR']}, True, ['Nuclear']),
+])
+def test_nuclear_bans(tmp_path, nuclear_ban_mode, kinds, mode_ban, full_bans):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['tech_bans']['nuclear_ban_mode'] = nuclear_ban_mode
+    policies['tech_bans']['techs_banned'] = {'st': {'CA': kinds}}
+    df, nuclear, _ = get_techs_banned(tmp_path, policies)
+    df = df.set_index('i')
+    ca_zones = pd.read_csv(tmp_path / 'hierarchy.csv').query("st == 'CA'")['*r']
+    # NUCLEAR bans follow the mode, and techs listed by name are banned in every mode
+    expected = sorted(ca_zones) if mode_ban and nuclear_ban_mode != 'none' else []
+    assert sorted(nuclear['*r']) == expected
+    assert sorted(df.index[df.sum(axis=1) > 0]) == sorted(full_bans)
+    for tech in full_bans:
+        assert sorted(df.columns[df.loc[tech] == 1]) == sorted(ca_zones)
+
+
+@pytest.mark.parametrize('techs_banned', [
+    {'st': {'XX': {'techs': ['biopower']}}},
+    {'st': {'OR': {'techs': ['not_a_tech']}}},
+    {'st': {'OR': {'tech_groups': ['biopower']}}},
+    {'county': {36059: {'tech': ['nuclear']}}},
+    {'zone': {'p1': {'techs': ['nuclear']}}},
+    {'st': {'CA': {'techs': ['NUCLEAR']}}},
+    {'st': {'CA': {'techs': ['nuclear']}}},
+    {'county': {36059: {'techs': ['nuclear']}}},
+])
+def test_invalid_techs_banned_raise(tmp_path, techs_banned):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['tech_bans']['techs_banned'] = techs_banned
+    with pytest.raises((ValueError, NotImplementedError)):
+        get_techs_banned(tmp_path, policies)
+
+
+def test_hydrofrac_policy_matches_existing_input(tmp_path):
+    # States missing from either file are 0, which is also what GAMS reads for them
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
+    dev = state_policies.get_hydrofrac_policy(REPO_POLICY_DIR, tmp_path).set_index('st')
+    existing = pd.read_csv(REPO_POLICY_DIR / 'hydrofrac_policy.csv', index_col='st')
+    states = dev.index.union(existing.index)
+    pd.testing.assert_frame_equal(
+        dev.reindex(states, fill_value=0.0), existing.reindex(states, fill_value=0.0))
+
+
+@pytest.fixture
+def fraction_dirs(tmp_path):
+    """Copy of the state policy defaults and fraction CSVs, plus an empty inputs_case"""
+    policy_dir = tmp_path / 'inputs' / 'state_policies'
+    (policy_dir / 'scenarios').mkdir(parents=True)
+    for name in ['defaults.yaml', 'rps_fraction.csv', 'ces_fraction.csv']:
+        shutil.copy(REPO_POLICY_DIR / name, policy_dir / name)
+    (tmp_path / 'inputs' / 'zones').mkdir()
+    shutil.copy(
+        REPO_POLICY_DIR.parent / 'zones' / 'state_groups.csv',
+        tmp_path / 'inputs' / 'zones' / 'state_groups.csv')
+    inputs_case = tmp_path / 'inputs_case'
+    inputs_case.mkdir()
+    return policy_dir, inputs_case
+
+
+def get_fractions(policy_dir, inputs_case, override=None):
+    if override is not None:
+        write_override(policy_dir, 'a', override)
+    state_policies.write_run_policies(policy_dir, 'a' if override else 'default', inputs_case)
+    return (
+        state_policies.get_rps_fraction(policy_dir, inputs_case).set_index(['t', 'st']),
+        state_policies.get_ces_fraction(policy_dir, inputs_case).set_index(['*t', 'st']),
+    )
+
+
+def test_fractions_default_to_existing_inputs(fraction_dirs):
+    rps, ces = get_fractions(*fraction_dirs)
+    pd.testing.assert_frame_equal(
+        rps, pd.read_csv(REPO_POLICY_DIR / 'rps_fraction.csv').set_index(['t', 'st']))
+    pd.testing.assert_frame_equal(
+        ces, pd.read_csv(REPO_POLICY_DIR / 'ces_fraction.csv').set_index(['*t', 'st']))
+
+
+def test_fraction_maps_interpolate(fraction_dirs):
+    existing = pd.read_csv(REPO_POLICY_DIR / 'rps_fraction.csv').set_index(['t', 'st'])
+    rps, ces = get_fractions(*fraction_dirs, {'rps_ces': {
+        'rps_fraction': {'NY': {'rps_all': {2025: 0.49, 2030: 0.7}}, 'AL': {'rps_solar': {2030: 0.1}}},
+        'ces_fraction': {'VA': {2030: 0.5, 2045: 1}},
+    }})
+    # Existing values before the first year, linear between years, held after the last
+    assert rps.loc[(2024, 'NY'), 'rps_all'] == existing.loc[(2024, 'NY'), 'rps_all']
+    assert rps.loc[(2027, 'NY'), 'rps_all'] == pytest.approx(0.574)
+    assert rps.loc[(2050, 'NY'), 'rps_all'] == 0.7
+    assert rps.loc[(2050, 'NY'), 'rps_solar'] == existing.loc[(2050, 'NY'), 'rps_solar']
+    # A state without an existing requirement starts from 0
+    assert rps.loc[(2029, 'AL'), 'rps_solar'] == 0 and rps.loc[(2040, 'AL'), 'rps_solar'] == 0.1
+    assert (rps.xs('AL', level='st').rps_all == 0).all()
+    assert ces.loc[(2035, 'VA'), 'Value'] == pytest.approx(2 / 3, abs=1e-6)
+    # Other states are unchanged
+    pd.testing.assert_frame_equal(
+        rps.drop(index=['NY', 'AL'], level='st'), existing.drop(index='NY', level='st'))
+
+
+def test_fraction_files_are_copied_and_interpolated(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    (policy_dir / 'trajectories').mkdir()
+    pd.DataFrame({'t': [2030, 2040], 'st': 'NY', 'rps_all': [0.6, 0.8]}).to_csv(
+        policy_dir / 'trajectories' / 'ny.csv', index=False)
+    rps, _ = get_fractions(
+        policy_dir, inputs_case, {'rps_ces': {'rps_fraction': {'NY': {'rps_all': 'trajectories/ny.csv'}}}})
+    assert rps.loc[(2035, 'NY'), 'rps_all'] == pytest.approx(0.7)
+    # The run reads its own copy, so later edits to the file don't change it
+    pd.DataFrame({'t': [2030], 'st': 'NY', 'rps_all': [0.1]}).to_csv(
+        policy_dir / 'trajectories' / 'ny.csv', index=False)
+    rps = state_policies.get_rps_fraction(policy_dir, inputs_case).set_index(['t', 'st'])
+    assert rps.loc[(2035, 'NY'), 'rps_all'] == pytest.approx(0.7)
+
+
+def test_default_file_replaces_whole_csv(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    (policy_dir / 'goals').mkdir()
+    years = list(range(2010, 2051))
+    pd.DataFrame({'t': years, 'st': 'NY', 'rps_all': 0.5, 'rps_solar': 0.0, 'rps_wind': 0.0}).to_csv(
+        policy_dir / 'goals' / 'rps.csv', index=False)
+    pd.DataFrame({'*t': years, 'st': 'AZ', 'Value': 0.9}).to_csv(
+        policy_dir / 'goals' / 'ces.csv', index=False)
+    rps, ces = get_fractions(policy_dir, inputs_case, {'rps_ces': {
+        'rps_fraction': {'default_file': 'goals/rps.csv', 'NY': {'rps_all': {2030: 0.7}}},
+        'ces_fraction': {'default_file': 'goals/ces.csv'},
+    }})
+    # States not in the file have no requirement; listed states are replaced on top of it
+    assert set(rps.index.get_level_values('st')) == {'NY'}
+    assert rps.loc[(2029, 'NY'), 'rps_all'] == 0.5 and rps.loc[(2030, 'NY'), 'rps_all'] == 0.7
+    assert set(ces.index.get_level_values('st')) == {'AZ'}
+    assert (ces.Value == 0.9).all()
+    # Both files are copied into the run
+    assert (inputs_case / state_policies.RUN_FILES_DIR / 'goals' / 'rps.csv').is_file()
+    assert (inputs_case / state_policies.RUN_FILES_DIR / 'goals' / 'ces.csv').is_file()
+
+
+def test_default_file_is_required(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    shutil.copy(policy_dir / 'ces_fraction.csv', policy_dir / 'goals.csv')
+    write_override(policy_dir, 'a', {'rps_ces': {'ces_fraction': {'default_file': 'goals.csv'}}})
+    write_override(policy_dir, 'b', {'rps_ces': {'ces_fraction': {'default_file': None}}})
+    with pytest.raises(ValueError, match='ces_fraction:default_file must be a file name'):
+        state_policies.get_policies(policy_dir, 'a.b')
+    # Naming the repo file again restores the defaults
+    write_override(
+        policy_dir, 'b', {'rps_ces': {'ces_fraction': {'default_file': 'ces_fraction.csv'}}})
+    assert (
+        state_policies.get_policies(policy_dir, 'a.b')['rps_ces']['ces_fraction']
+        == state_policies.get_policies(policy_dir)['rps_ces']['ces_fraction']
+    )
+
+
+@pytest.mark.parametrize('rows, match', [
+    ({'*t': [2030], 'st': ['VA'], 'ces': [0.5]}, 'must have the columns of ces_fraction.csv'),
+    ({'*t': [2030, 2030], 'st': ['VA', 'VA'], 'Value': [0.5, 0.6]}, 'more than once'),
+    ({'*t': [2030], 'st': ['VA'], 'Value': [1.5]}, r'^ces_fraction:default_file:Value must be between'),
+    ({'*t': [2030], 'st': ['XX'], 'Value': [0.5]}, 'unknown states'),
+])
+def test_invalid_default_files_raise(fraction_dirs, rows, match):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame(rows).to_csv(policy_dir / 'goals.csv', index=False)
+    with pytest.raises(ValueError, match=match):
+        get_fractions(
+            policy_dir, inputs_case, {'rps_ces': {'ces_fraction': {'default_file': 'goals.csv'}}})
+
+
+def test_default_file_must_be_a_file_name(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    with pytest.raises(ValueError, match='must be a file name'):
+        get_fractions(
+            policy_dir, inputs_case, {'rps_ces': {'rps_fraction': {'default_file': {2030: 0.5}}}})
+
+
+def test_fraction_override_file_wins_for_its_states(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    existing = pd.read_csv(REPO_POLICY_DIR / 'rps_fraction.csv').set_index(['t', 'st'])
+    (policy_dir / 'goals').mkdir()
+    pd.DataFrame({'t': [2030, 2040], 'st': 'NY', 'rps_all': [0.6, 0.8], 'rps_solar': 0.0, 'rps_wind': 0.0}).to_csv(
+        policy_dir / 'goals' / 'rps.csv', index=False)
+    pd.DataFrame({'*t': [2030], 'st': 'AL', 'Value': [0.4]}).to_csv(
+        policy_dir / 'goals' / 'ces.csv', index=False)
+    write_override(policy_dir, 'a', {'rps_ces': {
+        'rps_fraction': {'override_file': 'goals/rps.csv', 'NY': {'rps_all': {2030: 0.7}}},
+        'ces_fraction': {'override_file': 'goals/ces.csv'},
+    }})
+    # A state entry in a later override still loses to the file
+    write_override(policy_dir, 'b', {'rps_ces': {'rps_fraction': {'NY': {'rps_all': {2030: 0.9}}}}})
+    state_policies.write_run_policies(policy_dir, 'a.b', inputs_case)
+    rps = state_policies.get_rps_fraction(policy_dir, inputs_case).set_index(['t', 'st'])
+    ces = state_policies.get_ces_fraction(policy_dir, inputs_case).set_index(['*t', 'st'])
+    assert rps.loc[(2035, 'NY'), 'rps_all'] == pytest.approx(0.7)
+    assert rps.loc[(2029, 'NY'), 'rps_all'] == existing.loc[(2029, 'NY'), 'rps_all']
+    pd.testing.assert_frame_equal(
+        rps.drop(index='NY', level='st'), existing.drop(index='NY', level='st'))
+    assert ces.loc[(2029, 'AL'), 'Value'] == 0 and ces.loc[(2050, 'AL'), 'Value'] == 0.4
+    assert (inputs_case / state_policies.RUN_FILES_DIR / 'goals' / 'rps.csv').is_file()
+    assert (inputs_case / state_policies.RUN_FILES_DIR / 'goals' / 'ces.csv').is_file()
+
+
+def test_fraction_override_file_applies_on_top_of_default_file(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame({'*t': range(2010, 2051), 'st': 'AZ', 'Value': 0.9}).to_csv(
+        policy_dir / 'base.csv', index=False)
+    pd.DataFrame({'*t': [2040], 'st': 'AZ', 'Value': [0.95]}).to_csv(
+        policy_dir / 'goals.csv', index=False)
+    _, ces = get_fractions(policy_dir, inputs_case, {'rps_ces': {'ces_fraction': {
+        'default_file': 'base.csv', 'override_file': 'goals.csv'}}})
+    assert ces.loc[(2039, 'AZ'), 'Value'] == 0.9 and ces.loc[(2040, 'AZ'), 'Value'] == 0.95
+
+
+def test_ces_override_below_rps_warns(fraction_dirs):
+    # VA's RPS_All is above 0.1 from 2030 on, so a CES of 0.1 would have no effect
+    with pytest.warns(UserWarning, match=r'below RPS_All.*VA \(2030-2050\)'):
+        get_fractions(*fraction_dirs, {'rps_ces': {'ces_fraction': {'VA': {2030: 0.1}}}})
+
+
+def test_fraction_errors_name_yaml_path(fraction_dirs):
+    # CES has no category level in the YAML, so messages name only the state
+    policy_dir, inputs_case = fraction_dirs
+    with pytest.raises(ValueError, match=r'^ces_fraction:VA must be between'):
+        get_fractions(policy_dir, inputs_case, {'rps_ces': {'ces_fraction': {'VA': {2030: 1.2}}}})
+    (policy_dir / 'trajectories').mkdir()
+    pd.DataFrame({'*t': [2030], 'st': 'VA', 'ces': [0.5]}).to_csv(
+        policy_dir / 'trajectories' / 'va.csv', index=False)
+    with pytest.raises(ValueError, match=r'^ces_fraction:VA: .* \(the header used in ces_fraction.csv\)'):
+        get_fractions(
+            policy_dir, inputs_case, {'rps_ces': {'ces_fraction': {'VA': 'trajectories/va.csv'}}})
+
+
+def test_fractions_without_overrides_do_not_warn(fraction_dirs):
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        get_fractions(*fraction_dirs)
+
+
+def test_null_restores_existing_fractions(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    write_override(policy_dir, 'a', {'rps_ces': {'ces_fraction': {'VA': {2030: 0.5}}}})
+    write_override(policy_dir, 'b', {'rps_ces': {'ces_fraction': {'VA': None}}})
+    assert state_policies.get_policies(policy_dir, 'a.b')['rps_ces']['ces_fraction'] == {
+        'fill_missing_values': 'linear_interpolation', 'default_file': 'ces_fraction.csv'}
+
+
+@pytest.mark.parametrize('name, error', [
+    ('trajectories/missing.csv', FileNotFoundError),
+    ('../zones/state_groups.csv', ValueError),
+    (str(REPO_POLICY_DIR / 'ces_fraction.csv'), ValueError),
+])
+def test_bad_fraction_file_names_raise_at_launch(fraction_dirs, name, error):
+    policy_dir, _ = fraction_dirs
+    write_override(policy_dir, 'a', {'rps_ces': {'ces_fraction': {'VA': name}}})
+    with pytest.raises(error):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('override', [
+    {'rps_fraction': {'NY': {'rps_all': {2030: 1.5}}}},
+    {'rps_fraction': {'NY': {'rps_geo': {2030: 0.5}}}},
+    {'rps_fraction': {'NY': {2030: 0.5}}},
+    {'rps_fraction': {'NY': {'rps_all': [0.5]}}},
+    {'rps_fraction': {'XX': {'rps_all': {2030: 0.5}}}},
+    {'ces_fraction': {'VA': {2030: -0.1}}},
+    {'ces_fraction': {'VA': 'ces_fraction.csv', 'NY': 'rps_fraction.csv'}},
+])
+def test_invalid_fractions_raise(fraction_dirs, override):
+    policy_dir, inputs_case = fraction_dirs
+    with pytest.raises(ValueError):
+        get_fractions(policy_dir, inputs_case, {'rps_ces': override})
+
+
+def get_storage(policy_dir, inputs_case, override=None):
+    if override is not None:
+        write_override(policy_dir, 'a', {'storage_mandates': {'storage_mandates': override}})
+    state_policies.write_run_policies(policy_dir, 'a' if override else 'default', inputs_case)
+    return state_policies.get_storage_mandates(policy_dir, inputs_case).set_index(['*st', 't']).MW
+
+
+def test_storage_override_file_wins_for_its_states(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    default = get_storage(policy_dir, inputs_case)
+    (policy_dir / 'goals').mkdir()
+    pd.DataFrame({'*st': ['MA', 'CT'], 't': 2030, 'MW': [5000, 1000]}).to_csv(
+        policy_dir / 'goals' / 'storage.csv', index=False)
+    storage = get_storage(
+        policy_dir, inputs_case, {'override_file': 'goals/storage.csv', 'MA': {2030: 9000}})
+    # The file replaces each listed state's whole map, and wins over its state entry
+    assert storage[('MA', 2030)] == 5000 and ('MA', 2029) not in storage.index
+    assert storage[('CT', 2050)] == 1000 and ('CT', 2029) not in storage.index
+    pd.testing.assert_series_equal(
+        storage.drop(index=['MA', 'CT'], level='*st'), default.drop(index='MA', level='*st'))
+    assert (inputs_case / state_policies.RUN_FILES_DIR / 'goals' / 'storage.csv').is_file()
+
+
+def test_repo_example_storage_targets(tmp_path):
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'example_storage_targets', tmp_path)
+    storage = state_policies.get_storage_mandates(REPO_POLICY_DIR, tmp_path).set_index(['*st', 't']).MW
+    existing = pd.read_csv(REPO_POLICY_DIR / 'storage_mandates.csv').set_index(['*st', 't']).MW
+    targets = pd.read_csv(REPO_POLICY_DIR / 'scenarios' / 'example_storage_targets.csv')
+    for row in targets.itertuples():
+        assert storage[(row[1], 2050)] == row.MW and (row[1], row.t - 1) not in storage.index
+    others = ~storage.index.get_level_values('*st').isin(targets['*st'])
+    pd.testing.assert_series_equal(
+        storage[others], existing[~existing.index.get_level_values('*st').isin(targets['*st'])],
+        check_dtype=False)
+
+
+def test_storage_override_file_can_reproduce_existing_input(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    shutil.copy(REPO_POLICY_DIR / 'storage_mandates.csv', policy_dir / 'all.csv')
+    pd.testing.assert_series_equal(
+        get_storage(policy_dir, inputs_case, {'override_file': 'all.csv'}),
+        get_storage(policy_dir, inputs_case))
+
+
+@pytest.mark.parametrize('rows, match', [
+    ({'st': ['MA'], 't': [2030], 'MW': [5000]}, 'must have the columns of storage_mandates.csv'),
+    ({'*st': ['MA', 'MA'], 't': [2030, 2030], 'MW': [1, 2]}, 'more than once'),
+    ({'*st': ['XX'], 't': [2030], 'MW': [5000]}, 'unknown states'),
+    ({'*st': ['MA'], 't': [2030], 'MW': [-1]}, 'negative MW'),
+    ({'*st': ['MA'], 't': [2060], 'MW': [5000]}, 'lists years after'),
+])
+def test_invalid_storage_override_files_raise(fraction_dirs, rows, match):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame(rows).to_csv(policy_dir / 'goals.csv', index=False)
+    with pytest.raises(ValueError, match=match):
+        get_storage(policy_dir, inputs_case, {'override_file': 'goals.csv'})
+
+
+@pytest.mark.parametrize('override, match', [
+    ({'override_file': {2030: 5000}}, 'must be a file name'),
+    ({'XX': {2030: 5000}}, 'unknown states'),
+])
+def test_invalid_storage_entries_raise(fraction_dirs, override, match):
+    with pytest.raises(ValueError, match=match):
+        get_storage(*fraction_dirs, override)
+
+
+def test_forced_retirements_one_year_per_tech_and_state(tmp_path):
+    # A state's {year: [techs]} map must not list a tech in two years
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['forced_retirements']['forced_retirements']['VA'][2050] = ['biopower']
+    with open(tmp_path / state_policies.RUN_FILE, 'w') as f:
+        yaml.safe_dump(policies, f)
+    with pytest.raises(ValueError):
+        state_policies.get_forced_retirements(REPO_POLICY_DIR, tmp_path)
+
+
+def test_forced_retirements_override_replaces_state(policy_dir):
+    # A {year: [techs]} map is a trajectory, so an override replaces the state's whole map
+    base = {'forced_retirements': {'enabled': True, 'forced_retirements': {
+        'VA': {2024: ['coal-new'], 2028: ['biopower']}}}}
+    override = {'forced_retirements': {'forced_retirements': {'VA': {2030: ['coal-new']}}}}
+    merged = state_policies.merge_policies(base, override, 'test')
+    assert merged['forced_retirements']['forced_retirements']['VA'] == {2030: ['coal-new']}
+
+
+def test_offshore_req_zero_before_first_year(tmp_path):
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
+    df = state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path).set_index('st')
+    first = min(state_policies.read_run_policies(tmp_path)
+                ['offshore_wind_mandates']['offshore_req']['CA'])
+    assert (df.loc['CA', [c for c in df.columns if int(c) < first]] == 0).all()
+    assert df.loc['CA', str(first)] > 0
+
+
+def test_fraction_step_fill(fraction_dirs):
+    rps, ces = get_fractions(*fraction_dirs, {'rps_ces': {
+        'rps_fraction': {
+            'fill_missing_values': 'step_fill', 'NY': {'rps_all': {2025: 0.49, 2030: 0.7}}},
+        'ces_fraction': {'fill_missing_values': 'step_fill', 'VA': {2030: 0.5, 2045: 1}},
+    }})
+    assert rps.loc[(2029, 'NY'), 'rps_all'] == 0.49 and rps.loc[(2030, 'NY'), 'rps_all'] == 0.7
+    assert ces.loc[(2044, 'VA'), 'Value'] == 0.5 and ces.loc[(2045, 'VA'), 'Value'] == 1
+
+
+def test_storage_linear_interpolation(fraction_dirs):
+    default = get_storage(*fraction_dirs)
+    storage = get_storage(*fraction_dirs, {'fill_missing_values': 'linear_interpolation'})
+    # CA lists 2020: 1325 and 2028: 2325
+    assert default[('CA', 2024)] == 1325 and storage[('CA', 2024)] == pytest.approx(1825)
+    assert ('CA', 2018) not in storage.index and storage[('CA', 2050)] == 2325
+
+
+@pytest.mark.parametrize('policy, param, entries, st, year, expected', [
+    ('rps_ces', 'acp_prices', {}, 'MA', 2014, 57.5),
+    ('rps_ces', 'unbundled_limit_rps', {'CA': {2010: 0.1, 2020: 0.3}}, 'CA', 2015, 0.2),
+    ('offshore_wind_mandates', 'offshore_req', {}, 'CT', 2028, 784),
+])
+def test_linear_interpolation_of_step_filled_defaults(
+    fraction_dirs, policy, param, entries, st, year, expected,
+):
+    policy_dir, inputs_case = fraction_dirs
+    write_override(policy_dir, 'a', {
+        policy: {param: {'fill_missing_values': 'linear_interpolation', **entries}}})
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    df = getattr(state_policies, f'get_{param}')(policy_dir, inputs_case).set_index('st')
+    assert df.loc[st, str(year)] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('value', ['linear', None])
+def test_invalid_fill_methods_raise(fraction_dirs, value):
+    policy_dir, _ = fraction_dirs
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {'fill_missing_values': value}}})
+    with pytest.raises(ValueError, match='acp_prices:fill_missing_values'):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+def test_repo_example_rps_ces_fractions(tmp_path):
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'example_rps_ces_fractions', tmp_path)
+    rps = state_policies.get_rps_fraction(REPO_POLICY_DIR, tmp_path).set_index(['t', 'st'])
+    with warnings.catch_warnings():
+        # VA's CES is below its RPS_All in some years
+        warnings.simplefilter('ignore')
+        ces = state_policies.get_ces_fraction(REPO_POLICY_DIR, tmp_path).set_index(['*t', 'st'])
+    # NY's RPS is interpolated; VA's CES is held until the next listed year
+    assert rps.loc[(2035, 'NY'), 'rps_all'] == pytest.approx(0.8)
+    assert ces.loc[(2044, 'VA'), 'Value'] == 0.5 and ces.loc[(2045, 'VA'), 'Value'] == 1
+
+
+def test_requirements_follow_run_fractions(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    for param, year_col in [('rps_fraction', 't'), ('ces_fraction', '*t')]:
+        df = pd.read_csv(policy_dir / f'{param}.csv')
+        df.loc[df[year_col] <= 2045].to_csv(policy_dir / f'{param}_2045.csv', index=False)
+    write_override(policy_dir, 'a', {'rps_ces': {
+        'rps_fraction': {'default_file': 'rps_fraction_2045.csv', 'AL': {'rps_solar': {2030: 0.1}}},
+        'ces_fraction': {'default_file': 'ces_fraction_2045.csv'},
+    }})
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    acp_prices = state_policies.get_acp_prices(policy_dir, inputs_case).set_index('st')
+    # AL has a requirement only from the override, so it gets the default price
+    assert acp_prices.loc['AL'].eq(200).all()
+    # Years end with the run's fractions, not the repo CSVs
+    assert acp_prices.columns[-1] == '2045'
+    storage = state_policies.get_storage_mandates(policy_dir, inputs_case)
+    assert storage.t.max() == 2045
+
+
+def test_requirement_years_with_rps_ces_disabled(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    write_override(policy_dir, 'a', {
+        'rps_ces': {'enabled': False}, 'offshore_wind_mandates': {'enabled': False}})
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    assert state_policies.get_rps_fraction(policy_dir, inputs_case).empty
+    # Storage mandates don't depend on rps_ces being enabled
+    storage = state_policies.get_storage_mandates(policy_dir, inputs_case)
+    assert not storage.empty and storage.t.max() == 2050
+
+
+def test_stale_acp_prices_are_dropped_with_a_warning(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    state_policies.write_run_policies(policy_dir, 'default', inputs_case)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        default = state_policies.get_acp_prices(policy_dir, inputs_case).set_index('st')
+    assert 'CA' in default.index
+    # A default_file without CA leaves its listed price with no requirement
+    df = pd.read_csv(policy_dir / 'rps_fraction.csv')
+    df.loc[df.st != 'CA'].to_csv(policy_dir / 'rps_no_ca.csv', index=False)
+    df = pd.read_csv(policy_dir / 'ces_fraction.csv')
+    df.loc[df.st != 'CA'].to_csv(policy_dir / 'ces_no_ca.csv', index=False)
+    write_override(policy_dir, 'a', {'rps_ces': {
+        'rps_fraction': {'default_file': 'rps_no_ca.csv'},
+        'ces_fraction': {'default_file': 'ces_no_ca.csv'},
+    }})
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    with pytest.warns(UserWarning, match=r"no RPS or CES, which are dropped: \['CA'\]"):
+        acp_prices = state_policies.get_acp_prices(policy_dir, inputs_case).set_index('st')
+    pd.testing.assert_frame_equal(acp_prices, default.drop(index='CA'))
+
+
+@pytest.mark.parametrize('default, expected', [
+    # One style for every category; RI and VT keep busbar for the categories they list
+    ('generation', {('AL', 'RPS_All'): 2, ('AL', 'CES'): 2, ('RI', 'RPS_All'): 1, ('RI', 'RPS_Wind'): 2}),
+    # A map changes only its categories
+    ({'RPS_All': 'generation'}, {('AL', 'RPS_All'): 2, ('AL', 'CES'): None, ('RI', 'CES'): 1}),
+])
+def test_recstyle_default_applies_to_every_state(fraction_dirs, default, expected):
+    policy_dir, inputs_case = fraction_dirs
+    shutil.copytree(REPO_POLICY_DIR.parent / 'sets', policy_dir.parent / 'sets')
+    write_override(policy_dir, 'a', {'rps_ces': {'recstyle': {'default': default}}})
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    recstyle = state_policies.get_recstyle(policy_dir, inputs_case).set_index(['*st', 'RPSCat'])['style']
+    for key, style in expected.items():
+        # end_use is left out of the file
+        assert recstyle.get(key) == style, key
+
+
+@pytest.mark.parametrize('default', [True, {'CES': True}])
+def test_acp_disallowed_default_applies_to_every_state(fraction_dirs, default):
+    policy_dir, inputs_case = fraction_dirs
+    shutil.copytree(REPO_POLICY_DIR.parent / 'sets', policy_dir.parent / 'sets')
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_disallowed': {'default': default}}})
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    df = state_policies.get_acp_disallowed(policy_dir, inputs_case)
+    rows = set(zip(df.st, df.RPSCat))
+    us_states = pd.read_csv(REPO_POLICY_DIR.parent / 'zones' / 'state_groups.csv').st
+    categories = {'CES'} if isinstance(default, dict) else {
+        'RPS_All', 'RPS_Wind', 'RPS_Solar', 'CES'}
+    # NY lists RPS_All: false in the defaults
+    assert rows == {(st, c) for st in us_states for c in categories} - {('NY', 'RPS_All')}
+    assert not df.duplicated(['st', 'RPSCat']).any()
+
+
+def test_acp_disallowed_rps_all_leaves_carveouts_allowed(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    shutil.copytree(REPO_POLICY_DIR.parent / 'sets', policy_dir.parent / 'sets')
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_disallowed': {
+        'default': {'RPS_All': True}, 'NY': {'RPS_All': True}}}})
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    df = state_policies.get_acp_disallowed(policy_dir, inputs_case)
+    assert set(df.RPSCat) == {'RPS_All', 'CES'}
+    assert set(df.loc[df.RPSCat == 'CES', 'st']) == {'NY'}
+
+
+def test_acp_disallowed_listed_state_replaces_default(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    shutil.copytree(REPO_POLICY_DIR.parent / 'sets', policy_dir.parent / 'sets')
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_disallowed': {
+        'default': True, 'NY': {'CES': False}, 'MA': False, 'CT': {'RPS_All': False}}}})
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    df = state_policies.get_acp_disallowed(policy_dir, inputs_case)
+    rows = set(zip(df.st, df.RPSCat))
+    # NY: RPS_All false from the defaults and CES false from the override; the carve-outs
+    # follow the default. MA: false for every key.
+    assert {r for r in rows if r[0] == 'NY'} == {('NY', 'RPS_Wind'), ('NY', 'RPS_Solar')}
+    assert not any(st == 'MA' for st, _ in rows)
+    # CT: RPS_All allowed; the carve-outs and CES follow the default
+    assert {r for r in rows if r[0] == 'CT'} == {
+        ('CT', 'RPS_Wind'), ('CT', 'RPS_Solar'), ('CT', 'CES')}
+    assert not any(c in state_policies.ACP_UNWRITTEN for _, c in rows)

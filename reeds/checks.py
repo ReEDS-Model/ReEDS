@@ -481,6 +481,34 @@ def check_GSw_StateRPS_Stress(sw):
         )
 
 
+def check_GSw_StatePolicies(sw):
+    """
+    Make sure the override files named by GSw_StatePolicies exist and merge onto
+    defaults.yaml with valid settings, and note any switches that disagree with them
+    """
+    from reeds.input_processing import state_policies
+    policies = state_policies.get_policies(
+        Path(reeds.io.reeds_path, 'inputs', 'state_policies'), sw['GSw_StatePolicies'])
+    # GAMS turns off the storage mandate when storage is banned
+    if policies['storage_mandates']['enabled'] and int(sw['GSw_Storage']) == 0:
+        warn(f'{sw.name}: storage_mandates:enabled = true has no effect with GSw_Storage=0')
+    # GAMS bans offshore wind, and with it the mandates, when GSw_OfsWind=0
+    if policies['offshore_wind_mandates']['enabled'] and int(sw['GSw_OfsWind']) == 0:
+        warn(
+            f'{sw.name}: offshore_wind_mandates:enabled = true has no effect with GSw_OfsWind=0')
+    switches = state_policies.compare_switches(policies, sw)
+    mismatched = switches.loc[~switches.match]
+    if len(mismatched):
+        # Not an error while the state policy YAML runs in parallel with the existing switches
+        print(
+            f"NOTE: {sw.name}: GSw_StatePolicies={sw['GSw_StatePolicies']} implies "
+            + ', '.join(f'{r.switch}={r.from_state_policies}' for r in mismatched.itertuples())
+            + ', but the run uses '
+            + ', '.join(f'{r.switch}={r.from_cases}' for r in mismatched.itertuples())
+            + ' from the cases file. Only the *_dev.csv files follow GSw_StatePolicies.'
+        )
+
+
 def estimate_numperiods(sw):
     """
     Estimate the number of representative periods for the supplied switch settings.
@@ -682,3 +710,4 @@ def check_switches(dfcases:pd.DataFrame, force=0):
             check_dr_data(sw)
             check_GSw_LoadSiteReg(sw)
             check_GSw_StateRPS_Stress(sw)
+            check_GSw_StatePolicies(sw)
