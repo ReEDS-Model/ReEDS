@@ -62,6 +62,7 @@ This script creates a powerpoint file comparing the results of the cases provide
 The list of cases to compare can be provided in one of two ways: as a space-delimited list of filepaths, or as a single filepath to a .csv file in the format of postprocessing/example.csv.
 The first case in the list is treated as the base case, and other cases are all compared to that same case.
 `compare_cases.py` accepts command line arguments to modify the figures:
+
 - `--casenames` or `-n`: comma-delimited list of shorter case names to use in plots
 - `--titleshorten` or `-s`: characters to cut from start of case name (only used if no casenames)
 - `--startyear` or `-t`: First year to show

@@ -224,6 +224,7 @@ rggi_quant(t),metric tons,annual CO2 cap for the regional greenhouse gas initiat
 "tran_out(r,rr,trtype,t)",MW,"total transmission capacity for energy trading, averaging over forward and reverse directions",1,,
 "tran_prm_out(r,rr,trtype,t)",MW,"total transmission capacity for PRM trading, averaging over forward and reverse directions",,,
 "captrade(s,r,rr,trtype,ccseason,t)",MW,planning reserve margin capacity traded from r to rr,,,
+"units_added(i,v,r,t)",integer,Number of generation units added (only used with GSw_UnitInvTechs),,,
 "gasshare_ba(s,r,cendiv,t)",unitless,share of natural gas consumption in BA relative to corresponding cendiv consumption,,,
 "gasshare_techba(s,i,r,cendiv,t)",unitless,share of natural gas consumption in tech-BA combination relative to corresponding cendiv consumption,,,
 "gasshare_cendiv(s,cendiv,t)",unitless,share of natural gas consumption in cendiv relative to national consumption,,,
