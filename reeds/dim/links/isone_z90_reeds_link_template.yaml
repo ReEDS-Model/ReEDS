@@ -1,0 +1,43 @@
+model_year: 2030
+credit_hours: rep_stress
+dispatch: lp
+ramp_cost_method: per_mw
+mip_rel_gap: 0.01
+sizing: minimum_then_linear
+time:
+  mode: rep
+  hourly_type: day
+  chunk_hours_rep: 3
+  chunk_hours_stress: 3
+invest:
+  enabled: true
+  transmission: true
+  dpv: false
+  load_addition_mw: 0
+  load_node_min_mw: 0
+  load_node_max_mw: 0
+settings:
+  solver: xpress
+  voll_usd_per_mwh: 100000
+  candidate_costs: candidate_file
+  incentives: none
+  prm_constraint: 0
+name: ISONE
+days_from: MA
+drop_ties: [RI_Ll46]
+tie_match_km: 0.6
+drop_stubs: [MA_Ll313, MA_Ll314, MA_Ll606, ME_Ll81, VT_Ll131, MA_Ll853, MA_Ll858, RI_Ll91, RI_Ll92, MA_Ll449, ME_Ll227]
+border_trade:
+  series: ../../../../DIM-Make/joined/ISONE/border_trade/20261218T224947Z/export_series_mw.csv
+  bus_shares: ../../../../DIM-Make/joined/ISONE/border_trade/20261218T224947Z/export_bus_shares.csv
+interfaces:
+  - {name: maine_new_hampshire, from: [ME], to: [NH], forward_mw: 2200}
+  - {name: north_south, from: [NH, VT], to: [MA], forward_mw: 2725}
+  - {name: connecticut_import, from: [MA, RI], to: [CT], forward_mw: 3400}
+parts:
+  CT: {system: ../../../../DIM-Make/inputs/CT/ct_isone_v2}
+  MA: {system: ../../../../DIM-Make/inputs/MA/ma_isone_v2}
+  ME: {system: ../../../../DIM-Make/inputs/ME/me_isone_v1}
+  NH: {system: ../../../../DIM-Make/inputs/NH/nh_isone_v2}
+  RI: {system: ../../../../DIM-Make/inputs/RI/ri_isone_v2}
+  VT: {system: ../../../../DIM-Make/inputs/VT/vt_isone_v1}

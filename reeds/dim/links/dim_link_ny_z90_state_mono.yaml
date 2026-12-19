@@ -1,0 +1,27 @@
+dim_repo: ../../../../DIM-v2
+conda_env: dim
+runner: run_county_steps.py
+runner_args: ['--transmission', 'on', '--free-by', 'rank', '--rank-share-percent', '1', '--rank-steps', 'off', '--rank-final-step', 'all', '--rank-final-step-seconds', '172800', '--rank-final-step-start', 'plan_in_hand', '--round-lines-at', '0.1', '--round-units-at', '0.25', '--stop-gain-percent', '0.1', '--stop-after-steps', '5', '--step-gap-percent', '0.01', '--step-seconds', '7200', '--start-check-seconds', '43200', '--step-lp-method', 'auto', '--solver-log', 'on', '--step-tree-threads', '8', '--step-reuse-basis', 'on', '--step-min-gain-percent', '0.05', '--step-reduce-rings', 'none', '--step-reduce-recheck', 'none', '--max-steps', '300', '--max-seconds', '172800']
+config_template: ny_z90_state_reeds_link_template.yaml
+run_folder_glob: runs/NY/{year}/ranked_steps_tx_on/*
+trade_script: input_processing/reeds_neighbour_trade.py
+trade_script_args:
+  system: ../../../../DIM-Make/inputs/NY/ny_years_z90_v4
+  county-shapes: ../../../../DIM-Make/raw/NY/cb_2023_us_county_500k.zip
+  county-zones: ../../../inputs/zones/z90/county2zone.csv
+  stress-flows: reeds
+zone_trade_script_args:
+  NY_W:
+    dc-neighbours: none
+    canada-landing: p36063=border,p36089=border:p36089+p36033
+  NY_E:
+    dc-neighbours: none
+  NY_NYC:
+    dc-neighbours: none
+    canada-landing: p36081=dc_line:dc3
+  NY_LI:
+    dc-neighbours: dc0=NJ:LCC,dc1=CT:LCC
+    no-trade-border-counties: p36103
+reeds_zones: [NY_W, NY_E, NY_NYC, NY_LI]
+case_zones: [[NY_W, NY_E, NY_NYC, NY_LI]]
+tech_names: ../../../../DIM-v2/input_processing/reeds_method/reeds_tech_names.csv

@@ -1,0 +1,12 @@
+dim_repo: ../../../../DIM-v2-conductor
+conda_env: dim
+runner: run_county_steps.py
+runner_args: ['--transmission', 'on', '--round-lines-at', '0.1', '--round-units-at', '1.0', '--county-order', 'unserved_then_full_line', '--unserved-order-above-mwh', '1000', '--revisits', 'after_first_visits', '--stop-counts', 'first_visits', '--stop-gain-percent', '0.1', '--stop-after-steps', '3', '--step-start', 'none', '--step-gap-percent', '0.5', '--step-seconds', '3600', '--step-lp-method', 'auto', '--solver-log', 'on', '--step-reduce-rings', 'none', '--step-reduce-recheck', 'none', '--max-steps', '3', '--max-seconds', '10800']
+config_template: isone_z90_reeds_link_template_quick.yaml
+run_folder_glob: runs/ISONE/{year}/county_steps_tx_on/*
+neighbour_trade: border_trade_in_template
+trade_script_args:
+  county-shapes: ../../../../DIM-Make/raw/MA/cb_2023_us_county_500k.zip
+reeds_zones: [CT, MA, ME, NH, RI, VT]
+case_zones: [[CT, MA, ME, NH, RI, VT]]
+tech_names: ../../../../DIM-v2/input_processing/reeds_method/reeds_tech_names.csv

@@ -32,14 +32,46 @@ def read_tech_groups(tech_names_path: Path) -> pd.Series:
     return tech_names.set_index('tech')[GROUP_COLUMN]
 
 
-def read_bus_zones(dim_run: Path) -> pd.Series:
-    system_dir = Path(dim_run, 'inputs_case', 'system')
+def read_system_bus_zones(system_dir: Path) -> pd.Series:
     buses = pd.read_csv(Path(system_dir, 'buses.csv'), usecols=['bus', 'unit'], dtype=str)
     hierarchy = pd.read_csv(Path(system_dir, 'hierarchy.csv'), usecols=['unit', 'zone'], dtype=str)
     merged = buses.merge(hierarchy, on='unit', how='left')
     if merged['zone'].isna().any():
         raise ValueError(f'Some buses in {system_dir} have a unit with no zone in hierarchy.csv')
     return merged.set_index('bus')['zone']
+
+
+def read_bus_zones(dim_run: Path) -> pd.Series:
+    system_dir = Path(dim_run, 'inputs_case', 'system')
+    parts_dir = Path(dim_run, 'parts')
+    if system_dir.is_dir() and parts_dir.is_dir():
+        raise ValueError(
+            f'{dim_run} has both {system_dir} (a single-system run) and {parts_dir} (a joined '
+            'run); expected one of them'
+        )
+    if system_dir.is_dir():
+        return read_system_bus_zones(system_dir)
+    if not parts_dir.is_dir():
+        raise FileNotFoundError(
+            f'{dim_run} has neither {system_dir} (a single-system run) nor {parts_dir} (a '
+            'joined run)'
+        )
+    regions = sorted(folder.name for folder in parts_dir.iterdir() if folder.is_dir())
+    if not regions:
+        raise FileNotFoundError(f'{parts_dir} has no part folders')
+    part_zones = []
+    for region in regions:
+        zones = read_system_bus_zones(Path(parts_dir, region, 'inputs_case', 'system'))
+        zones.index = f'{region}_' + zones.index
+        part_zones.append(zones)
+    bus_zones = pd.concat(part_zones)
+    repeated = sorted(set(bus_zones.index[bus_zones.index.duplicated()]))
+    if repeated:
+        raise ValueError(
+            f'{len(repeated)} bus names are in more than one part of {parts_dir}, for example '
+            f'{repeated[:5]}'
+        )
+    return bus_zones
 
 
 def read_fleet(dim_run: Path) -> pd.DataFrame:
