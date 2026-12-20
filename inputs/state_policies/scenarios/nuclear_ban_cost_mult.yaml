@@ -1,0 +1,4 @@
+# Multiply the capital cost of new nuclear in zones with a nuclear ban instead of fully
+# banning it; use the default multiplier, GSw_NukeStateBanCostMult, in defaults.yaml
+tech_bans:
+  GSw_NukeStateBan: 2
