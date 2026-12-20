@@ -1,6 +1,6 @@
 """
 Build state policy inputs from inputs/state_policies/defaults.yaml and the override files
-named by GSw_StatePolicies.
+named by statepolicyscen.
 
 runreeds.py merges the overrides onto defaults.yaml and records the result in
 inputs_case/state_policies.yaml. Each `get_` function reads that record and returns a
@@ -24,16 +24,17 @@ import reeds
 
 
 #%% Constants
-### Settings within each policy and their allowed values
+### Settings within each policy and their allowed values; settings named after a GAMS switch
+### take that switch's values and set it for the run
 SETTINGS = {
-    'rps_ces': {'enabled': [True, False], 'carveouts': [True, False]},
+    'rps_ces': {'GSw_StateRPS': [0, 1], 'GSw_StateRPS_Carveouts': [0, 1]},
     'tech_bans': {
         'enabled': [True, False],
-        'nuclear_ban_mode': ['none', 'full', 'cost_mult'],
-        'nuclear_ban_cost_mult': (int, float),
+        'GSw_NukeStateBan': [0, 1, 2],
+        'GSw_NukeStateBanCostMult': (int, float),
     },
-    'storage_mandates': {'enabled': [True, False]},
-    'offshore_wind_mandates': {'enabled': [True, False]},
+    'storage_mandates': {'GSw_BatteryMandate': [0, 1]},
+    'offshore_wind_mandates': {'GSw_OfsWindMandate': [0, 1]},
     'forced_retirements': {'enabled': [True, False]},
     'nuclear_subsidies': {'enabled': [True, False]},
 }
@@ -74,9 +75,7 @@ ACP_CATEGORIES = {
 }
 ### GAMS has no independent bundled RPS/CES requirement equation, so ACP flags for these are not written
 ACP_UNWRITTEN = ['RPS_Bundled', 'CES_Bundled']
-### Values of GSw_NukeStateBan for each nuclear_ban_mode
-NUCLEAR_BAN_MODES = {'none': 0, 'full': 1, 'cost_mult': 2}
-### techs_banned tech group whose bans follow nuclear_ban_mode, and the techs_banned row it
+### techs_banned tech group whose bans follow GSw_NukeStateBan, and the techs_banned row it
 ### is written as (all zeros, to match the existing techs_banned.csv)
 NUCLEAR_BAN_GROUP = 'NUCLEAR'
 NUCLEAR_BAN = 'nuclear'
@@ -100,24 +99,28 @@ RUN_FILES_DIR = 'state_policy_files'
 RPS_FRACTION_COLUMNS = ['rps_all', 'rps_solar', 'rps_wind']
 # Key under rps_fraction and ces_fraction that names a file to use in place of the CSV
 DEFAULT_FILE = 'default_file'
-# Key under rps_fraction, ces_fraction, and storage_mandates that names a file applied after
-# the state entries, replacing the states it lists
+# Key that names a file applied after the state entries, replacing the states it lists
 OVERRIDE_FILE = 'override_file'
+# Parameters whose override_file has a st column and one column per year, as {param}.csv does
+WIDE_OVERRIDE_PARAMETERS = {
+    'rps_ces': ['acp_prices', 'unbundled_limit_ces', 'unbundled_limit_rps'],
+    'offshore_wind_mandates': ['offshore_req'],
+}
 ### Switches implied by the merged policies, next to the values the run uses
 SWITCH_FILE = 'state_policy_switches_dev.csv'
 
 
 #%% Merging defaults and overrides
-def get_override_paths(policy_dir, GSw_StatePolicies):
-    """Override files named by GSw_StatePolicies ('default' means no overrides)"""
-    if GSw_StatePolicies == 'default':
+def get_override_paths(policy_dir, statepolicyscen):
+    """Override files named by statepolicyscen ('default' means no overrides)"""
+    if statepolicyscen == 'default':
         return []
     paths = [
-        Path(policy_dir, 'scenarios', f'{name}.yaml') for name in GSw_StatePolicies.split('.')
+        Path(policy_dir, 'scenarios', f'{name}.yaml') for name in statepolicyscen.split('.')
     ]
     missing = [str(p) for p in paths if not p.is_file()]
     if missing:
-        raise FileNotFoundError(f'GSw_StatePolicies={GSw_StatePolicies} but missing: {missing}')
+        raise FileNotFoundError(f'statepolicyscen={statepolicyscen} but missing: {missing}')
     return paths
 
 
@@ -184,10 +187,19 @@ def check_settings(policies, source):
                 raise ValueError(
                     f'{source}: {name} = {value!r} but must be one of {allowed}{hint}')
     # GAMS applies these only with the state RPS/CES on
-    for policy, setting in [('rps_ces', 'carveouts'), ('offshore_wind_mandates', 'enabled')]:
-        if policies[policy][setting] and not policies['rps_ces']['enabled']:
+    for policy, setting in [
+        ('rps_ces', 'GSw_StateRPS_Carveouts'), ('offshore_wind_mandates', 'GSw_OfsWindMandate')
+    ]:
+        if policies[policy][setting] and not policies['rps_ces']['GSw_StateRPS']:
             warnings.warn(
-                f'{source}: {policy}:{setting} = true has no effect with rps_ces:enabled = false')
+                f'{source}: {policy}:{setting} = {policies[policy][setting]} has no effect '
+                'with rps_ces:GSw_StateRPS = 0')
+    # The switch is still passed to GAMS, but the YAML then bans nuclear in no zone
+    if (not policies['tech_bans']['enabled']) and policies['tech_bans']['GSw_NukeStateBan']:
+        warnings.warn(
+            f"{source}: tech_bans:GSw_NukeStateBan = {policies['tech_bans']['GSw_NukeStateBan']} "
+            'with tech_bans:enabled = false bans nuclear in no zone in the YAML-built inputs '
+            '(GAMS still reads the existing nuclear_ba_ban_list.csv until cutover)')
     for policy, params in FILL_PARAMETERS.items():
         for param in params:
             if param in policies.get(policy, {}):
@@ -224,14 +236,14 @@ def fill_years(points, years, method):
     return values.where(years >= points.index[0])
 
 
-def get_policies(policy_dir, GSw_StatePolicies='default'):
-    """Merge the override files named by GSw_StatePolicies onto defaults.yaml"""
+def get_policies(policy_dir, statepolicyscen='default'):
+    """Merge the override files named by statepolicyscen onto defaults.yaml"""
     defaults_path = Path(policy_dir, 'defaults.yaml')
     with open(defaults_path) as f:
         policies = yaml.safe_load(f)
     check_policies(policies, defaults_path.name)
     sources = [defaults_path.name]
-    for path in get_override_paths(policy_dir, GSw_StatePolicies):
+    for path in get_override_paths(policy_dir, statepolicyscen):
         with open(path) as f:
             override = yaml.safe_load(f) or {}
         check_policies(override, path.name)
@@ -260,6 +272,10 @@ def get_policy_files(policies):
         rps_fraction.get(OVERRIDE_FILE),
         policies.get('storage_mandates', {}).get('storage_mandates', {}).get(OVERRIDE_FILE),
     ]
+    specs += [
+        policies.get(policy, {}).get(param, {}).get(OVERRIDE_FILE)
+        for policy, params in WIDE_OVERRIDE_PARAMETERS.items() for param in params
+    ]
     return sorted({spec for spec in specs if isinstance(spec, str)})
 
 
@@ -275,16 +291,11 @@ def check_policy_files(policy_dir, policies):
 
 
 def derive_switches(policies):
-    """Values of the existing switches implied by the policy settings"""
-    tech_bans = policies['tech_bans']
+    """Values of the GAMS switches set in the policies"""
     return {
-        'GSw_StateRPS': int(policies['rps_ces']['enabled']),
-        'GSw_StateRPS_Carveouts': int(policies['rps_ces']['carveouts']),
-        'GSw_BatteryMandate': int(policies['storage_mandates']['enabled']),
-        # Disabling tech bans also removes the nuclear ban
-        'GSw_NukeStateBan': (
-            NUCLEAR_BAN_MODES[tech_bans['nuclear_ban_mode']] if tech_bans['enabled'] else 0),
-        'GSw_NukeStateBanCostMult': tech_bans['nuclear_ban_cost_mult'],
+        setting: policies[policy][setting]
+        for policy, settings in SETTINGS.items() for setting in settings
+        if setting.startswith('GSw_')
     }
 
 
@@ -307,15 +318,15 @@ def write_switch_record(inputs_case, sw):
     return df
 
 
-def write_run_policies(policy_dir, GSw_StatePolicies, inputs_case):
+def write_run_policies(policy_dir, statepolicyscen, inputs_case):
     """Record the merged policies for a run in inputs_case"""
-    policies = get_policies(policy_dir, GSw_StatePolicies)
+    policies = get_policies(policy_dir, statepolicyscen)
     sources = ['defaults.yaml'] + [
-        f'scenarios/{p.name}' for p in get_override_paths(policy_dir, GSw_StatePolicies)]
+        f'scenarios/{p.name}' for p in get_override_paths(policy_dir, statepolicyscen)]
     with open(Path(inputs_case, RUN_FILE), 'w') as f:
         f.write(
             f'# Merged from inputs/state_policies/: {", ".join(sources)} '
-            f'(GSw_StatePolicies={GSw_StatePolicies})\n'
+            f'(statepolicyscen={statepolicyscen})\n'
         )
         yaml.safe_dump(policies, f, sort_keys=False, default_flow_style=None, width=100)
     # Copy named files so later edits to them don't change what the run used
@@ -378,7 +389,7 @@ def get_acp_disallowed(policy_dir, inputs_case):
             (st, rpscat, 1) for rpscat in rpscats
             if rpscat in disallowed and rpscat not in ACP_UNWRITTEN)
     df = pd.DataFrame(rows, columns=['st', 'RPSCat', 'val'])
-    if not rps_ces['enabled']:
+    if not rps_ces['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df
 
@@ -397,6 +408,41 @@ def read_requirements(policy_dir, inputs_case):
     return rps, ces, years
 
 
+def read_wide_override(entries, inputs_case, param, states=None):
+    """
+    Apply the file named by an override_file entry (a st column and one column per year) after
+    the state entries, so the file's {year: value} maps win for the states it lists
+    """
+    entries = dict(entries)
+    spec = entries.pop(OVERRIDE_FILE, None)
+    if spec is None:
+        return entries
+    name = f'{param}:{OVERRIDE_FILE}'
+    if not isinstance(spec, str):
+        raise ValueError(f'{name} must be a file name; got {spec!r}')
+    df = pd.read_csv(Path(inputs_case, RUN_FILES_DIR, spec), dtype={'st': str})
+    if (df.columns[0] != 'st') or not all(c.isdigit() for c in df.columns[1:]):
+        raise ValueError(
+            f'{name}: {spec} must have a st column and one column per year, as {param}.csv '
+            f'does; got {list(df.columns)}')
+    duplicates = sorted(df.loc[df.st.duplicated(), 'st'])
+    if duplicates:
+        raise ValueError(f'{name}: {spec} lists a state more than once: {duplicates}')
+    unknown = sorted(set(df.st) - set(states)) if states is not None else []
+    if unknown:
+        raise ValueError(f'{name}: {spec} has unknown states: {unknown}')
+    # Blank cells are years without a value, as before a state's first year
+    overrides = {
+        st: {int(y): float(v) for y, v in row.dropna().items()}
+        for st, row in df.set_index('st').iterrows()
+    }
+    empty = sorted(st for st, values in overrides.items() if not values)
+    if empty:
+        raise ValueError(f'{name}: {spec} has no values for {empty}')
+    entries.update(overrides)
+    return entries
+
+
 def get_acp_prices(policy_dir, inputs_case):
     """
     ACP prices by state (rows) and year (columns) for every state with an RPS or CES,
@@ -405,6 +451,8 @@ def get_acp_prices(policy_dir, inputs_case):
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, acp_prices = split_fill_method(rps_ces['acp_prices'], 'rps_ces:acp_prices')
     default = float(acp_prices.pop('default'))
+    # States without a requirement are dropped below, so the file's states aren't checked here
+    acp_prices = read_wide_override(acp_prices, inputs_case, 'acp_prices')
     rps, ces, years = read_requirements(policy_dir, inputs_case)
     # A state has a requirement if any of its RPS or CES fractions is nonzero in any year
     policy_st = sorted(
@@ -430,7 +478,7 @@ def get_acp_prices(policy_dir, inputs_case):
             df.loc[st] = float(prices)
     df.columns = df.columns.astype(str)
     # Validated above either way, so a disabled policy still has well-formed data
-    if not rps_ces['enabled']:
+    if not rps_ces['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df.reset_index()
 
@@ -451,7 +499,7 @@ def get_oosfrac(policy_dir, inputs_case):
     check_fractions(rps_ces['oosfrac'], 'oosfrac')
     df = pd.DataFrame(
         [(st, float(v)) for st, v in rps_ces['oosfrac'].items()], columns=['*st', 'value'])
-    if not rps_ces['enabled']:
+    if not rps_ces['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df
 
@@ -477,7 +525,7 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
         [[st] + [float(hydrofrac.get(st, {}).get(c, 0)) for c in rpscats] for st in us_states],
         columns=['st'] + rpscats,
     )
-    if not rps_ces['enabled']:
+    if not rps_ces['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df
 
@@ -588,14 +636,14 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
 
 def get_rps_fraction(policy_dir, inputs_case):
     df = get_fraction_overrides(policy_dir, inputs_case, 'rps_fraction', RPS_FRACTION_COLUMNS)
-    if not read_run_policies(inputs_case)['rps_ces']['enabled']:
+    if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df
 
 
 def get_ces_fraction(policy_dir, inputs_case):
     df = get_fraction_overrides(policy_dir, inputs_case, 'ces_fraction', ['Value'])
-    if not read_run_policies(inputs_case)['rps_ces']['enabled']:
+    if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
         return df.iloc[0:0]
     # GAMS raises each CES requirement to at least RPS_All, so a lower override has no effect
     existing = pd.read_csv(Path(policy_dir, 'ces_fraction.csv'))
@@ -654,7 +702,7 @@ def get_recstyle(policy_dir, inputs_case):
             if styles.get(rpscat, 'end_use') != 'end_use'
         )
     df = pd.DataFrame(rows, columns=['*st', 'RPSCat', 'style'])
-    if not rps_ces['enabled']:
+    if not rps_ces['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df
 
@@ -667,6 +715,8 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, entries = split_fill_method(rps_ces[param], f'rps_ces:{param}')
+    us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
+    entries = read_wide_override(entries, inputs_case, param, us_states)
     _, _, years = read_requirements(policy_dir, inputs_case)
     rows = {}
     for st, limits in entries.items():
@@ -682,7 +732,7 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
                 'list a nonzero limit in at least one year')
     df = pd.DataFrame(rows, index=years, dtype=float).T.rename_axis('st')
     df.columns = df.columns.astype(str)
-    if not rps_ces['enabled']:
+    if not rps_ces['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df.reset_index()
 
@@ -739,7 +789,7 @@ def get_ng_crf_penalty_st(inputs_case, financials_sys, modeled_years, sys_eval_y
             # Write whole numbers as integers, as in the existing input
             rows.append((t, st, int(value) if value % 1 == 0 else value))
     df = pd.DataFrame(rows, columns=['*t', 'st', 'value (CRF_X / CRF_30)'], dtype=object)
-    if not rps_ces['enabled']:
+    if not rps_ces['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df
 
@@ -806,7 +856,7 @@ def get_rectable(policy_dir, inputs_case):
         .fillna(0).astype(int)
         .rename_axis('st')
     )
-    if not rps_ces['enabled']:
+    if not rps_ces['GSw_StateRPS']:
         df = df.iloc[0:0]
     return df.reset_index()
 
@@ -841,7 +891,7 @@ def expand_techs(kinds, techs, tech_groups, name):
 def get_rps_ces_techs_banned(policy_dir, inputs_case, param):
     """1 for techs (rows) that are banned from the given policy in each state (columns)"""
     rps_ces = read_run_policies(inputs_case)['rps_ces']
-    techs_banned = rps_ces[param] if rps_ces['enabled'] else {}
+    techs_banned = rps_ces[param] if rps_ces['GSw_StateRPS'] else {}
     techs, tech_groups = read_techs(policy_dir)
     us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
     unknown = sorted(set(techs_banned) - set(us_states))
@@ -879,6 +929,8 @@ def get_offshore_req(policy_dir, inputs_case):
     offshore = read_run_policies(inputs_case)['offshore_wind_mandates']
     method, offshore_req = split_fill_method(
         offshore['offshore_req'], 'offshore_wind_mandates:offshore_req')
+    us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
+    offshore_req = read_wide_override(offshore_req, inputs_case, 'offshore_req', us_states)
     _, _, requirement_years = read_requirements(policy_dir, inputs_case)
     years = range(min(min(req) for req in offshore_req.values()), requirement_years[-1] + 1)
     late = {st: max(req) for st, req in offshore_req.items() if max(req) > years[-1]}
@@ -892,10 +944,12 @@ def get_offshore_req(policy_dir, inputs_case):
     # Write whole-number years as integers, as pandas does when reading the existing input
     df = df.astype({y: int for y in years if (df[y] % 1 == 0).all()})
     df.columns = df.columns.astype(str)
-    # GAMS applies the mandates only with the state RPS/CES on, but would still allow offshore
-    # wind before its first year in mandate states
-    if not (offshore['enabled'] and read_run_policies(inputs_case)['rps_ces']['enabled']):
-        df = df.iloc[0:0]
+    # Written whatever the switches, as on main: GAMS gates the mandate with Sw_StateRPS, but
+    # still uses the data to allow offshore wind before its first year in mandate states.
+    # TODO: restore once GAMS no longer reads the data outside the mandate
+    # if not (offshore['GSw_OfsWindMandate']
+    #         and read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']):
+    #     df = df.iloc[0:0]
     return df.reset_index()
 
 
@@ -938,8 +992,11 @@ def get_storage_mandates(policy_dir, inputs_case):
         mw = fill_years(mandate, years, method)
         rows.extend(zip([st] * len(years), years, mw.values))
     df = pd.DataFrame(rows, columns=['*st', 't', 'MW'])
-    if not storage['enabled']:
-        df = df.iloc[0:0]
+    # Written whatever the switch, as on main: GAMS gates the mandate with Sw_BatteryMandate, but
+    # still uses the data to allow batteries before their first year in mandate states.
+    # TODO: restore once GAMS no longer reads the data outside the mandate
+    # if not storage['GSw_BatteryMandate']:
+    #     df = df.iloc[0:0]
     return df
 
 
@@ -1005,14 +1062,14 @@ def get_techs_banned(policy_dir, inputs_case, r_county):
     for scope, regions in techs_banned.items():
         for region, kinds in regions.items():
             name = f'techs_banned:{scope}:{region}'
-            # The NUCLEAR group follows nuclear_ban_mode for every nuclear tech, while Nuclear or
+            # The NUCLEAR group follows GSw_NukeStateBan for every nuclear tech, while Nuclear or
             # Nuclear-SMR listed by name get a ban on new investment in that tech only
             ambiguous = [
                 i for i in kinds.get('techs', []) if i.lower() == 'nuclear' and i != 'Nuclear']
             if ambiguous:
                 raise ValueError(
                     f'{name} has {ambiguous} in techs; use tech_groups: [{NUCLEAR_BAN_GROUP}] '
-                    '(every nuclear tech, following nuclear_ban_mode) or techs: [Nuclear] (only '
+                    '(every nuclear tech, following GSw_NukeStateBan) or techs: [Nuclear] (only '
                     'Nuclear, always banned)')
             groups = kinds.get('tech_groups', [])
             kinds = {**kinds, 'tech_groups': [g for g in groups if g != NUCLEAR_BAN_GROUP]}
@@ -1027,8 +1084,10 @@ def get_techs_banned(policy_dir, inputs_case, r_county):
     for tech, scopes in scopes_by_tech.items():
         ban_regions = get_ban_regions(scopes, hierarchy, r_county, f'techs_banned:{tech}')
         if tech == NUCLEAR_BAN:
-            if tech_bans['nuclear_ban_mode'] != 'none':
-                nuclear_ban_regions['*r'] = ban_regions
+            # Written whatever the switch, as on main; GAMS uses the list only if
+            # Sw_NukeStateBan is 1 or 2. TODO: restore to leave the list empty when it's 0
+            # if tech_bans['GSw_NukeStateBan']:
+            nuclear_ban_regions['*r'] = ban_regions
         else:
             df.loc[tech, ban_regions] = 1
     return df.reset_index(names=['i']), nuclear_ban_regions

@@ -14,8 +14,8 @@ from reeds.input_processing import state_policies
 def policy_dir(tmp_path):
     defaults = {
         'rps_ces': {
-            'enabled': True,
-            'carveouts': False,
+            'GSw_StateRPS': 1,
+            'GSw_StateRPS_Carveouts': 0,
             'acp_disallowed': {'default': False, 'NY': {'RPS_All': False, 'CES': True}},
             'acp_prices': {
                 'fill_missing_values': 'step_fill', 'default': 200, 'CA': 50,
@@ -24,15 +24,15 @@ def policy_dir(tmp_path):
         },
         'tech_bans': {
             'enabled': True,
-            'nuclear_ban_mode': 'full',
-            'nuclear_ban_cost_mult': 1.5,
+            'GSw_NukeStateBan': 1,
+            'GSw_NukeStateBanCostMult': 1.5,
             'techs_banned': {
                 'st': {'OR': {'techs': ['Gas-CC']}, 'CA': {'tech_groups': ['NUCLEAR']}},
                 'county': {36059: {'tech_groups': ['NUCLEAR']}},
             },
         },
-        'storage_mandates': {'enabled': True},
-        'offshore_wind_mandates': {'enabled': True},
+        'storage_mandates': {'GSw_BatteryMandate': 1},
+        'offshore_wind_mandates': {'GSw_OfsWindMandate': 1},
         'forced_retirements': {'enabled': True},
         'nuclear_subsidies': {'enabled': True},
     }
@@ -120,12 +120,13 @@ def test_run_record_round_trips(policy_dir, tmp_path_factory):
 
 
 @pytest.mark.parametrize('override', [
-    {'tech_bans': {'nuclear_ban_mode': 'partial'}},
-    # Unquoted off is read as false
-    {'tech_bans': {'nuclear_ban_mode': False}},
-    {'tech_bans': {'nuclear_ban_cost_mult': 'high'}},
-    {'rps_ces': {'enabled': 1}},
-    {'rps_ces': {'enabled': None}},
+    {'tech_bans': {'GSw_NukeStateBan': 3}},
+    {'tech_bans': {'GSw_NukeStateBan': 'full'}},
+    {'tech_bans': {'GSw_NukeStateBanCostMult': 'high'}},
+    # bool is a subclass of int, but true/false aren't switch values
+    {'rps_ces': {'GSw_StateRPS': True}},
+    {'rps_ces': {'GSw_StateRPS': None}},
+    {'tech_bans': {'enabled': 1}},
 ])
 def test_invalid_settings_raise(policy_dir, override):
     write_override(policy_dir, 'a', override)
@@ -134,30 +135,38 @@ def test_invalid_settings_raise(policy_dir, override):
 
 
 @pytest.mark.parametrize('override, match', [
-    ({'rps_ces': {'carveouts': True}, 'offshore_wind_mandates': {'enabled': False}},
-     'rps_ces:carveouts'),
-    # offshore_wind_mandates is enabled in the defaults
-    ({}, 'offshore_wind_mandates:enabled'),
+    ({'rps_ces': {'GSw_StateRPS_Carveouts': 1},
+      'offshore_wind_mandates': {'GSw_OfsWindMandate': 0}},
+     'rps_ces:GSw_StateRPS_Carveouts'),
+    # offshore_wind_mandates is on in the defaults
+    ({}, 'offshore_wind_mandates:GSw_OfsWindMandate'),
 ])
 def test_settings_without_rps_ces_warn(policy_dir, override, match):
     write_override(policy_dir, 'a', {**override, 'rps_ces': {
-        'enabled': False, **override.get('rps_ces', {})}})
+        'GSw_StateRPS': 0, **override.get('rps_ces', {})}})
     with pytest.warns(UserWarning, match=match):
         policies = state_policies.get_policies(policy_dir, 'a')
     assert state_policies.derive_switches(policies)['GSw_StateRPS'] == 0
+
+
+def test_nuclear_ban_without_tech_bans_warns(policy_dir):
+    write_override(policy_dir, 'a', {'tech_bans': {'enabled': False}})
+    with pytest.warns(UserWarning, match='tech_bans:GSw_NukeStateBan'):
+        policies = state_policies.get_policies(policy_dir, 'a')
+    # The YAML value is still the value the run gets
+    assert state_policies.derive_switches(policies)['GSw_NukeStateBan'] == 1
 
 
 def test_derived_switches(policy_dir):
     derived = state_policies.derive_switches(state_policies.get_policies(policy_dir))
     assert derived == {
         'GSw_StateRPS': 1, 'GSw_StateRPS_Carveouts': 0, 'GSw_BatteryMandate': 1,
-        'GSw_NukeStateBan': 1, 'GSw_NukeStateBanCostMult': 1.5,
+        'GSw_NukeStateBan': 1, 'GSw_NukeStateBanCostMult': 1.5, 'GSw_OfsWindMandate': 1,
     }
-    write_override(policy_dir, 'a', {'tech_bans': {'nuclear_ban_mode': 'cost_mult'}})
-    write_override(policy_dir, 'b', {'tech_bans': {'enabled': False}})
+    write_override(policy_dir, 'a', {'tech_bans': {'GSw_NukeStateBan': 2}})
+    write_override(policy_dir, 'b', {'tech_bans': {'enabled': False, 'GSw_NukeStateBan': 0}})
     assert state_policies.derive_switches(
         state_policies.get_policies(policy_dir, 'a'))['GSw_NukeStateBan'] == 2
-    # Disabling tech bans removes the nuclear ban too
     assert state_policies.derive_switches(
         state_policies.get_policies(policy_dir, 'a.b'))['GSw_NukeStateBan'] == 0
 
@@ -165,9 +174,9 @@ def test_derived_switches(policy_dir):
 def test_compare_switches_flags_mismatches(policy_dir):
     sw = pd.Series({
         'GSw_StateRPS': '1', 'GSw_StateRPS_Carveouts': '0', 'GSw_BatteryMandate': '1',
-        'GSw_NukeStateBan': '1', 'GSw_NukeStateBanCostMult': '1.5',
+        'GSw_NukeStateBan': '1', 'GSw_NukeStateBanCostMult': '1.5', 'GSw_OfsWindMandate': '1',
     })
-    write_override(policy_dir, 'a', {'tech_bans': {'nuclear_ban_mode': 'none'}})
+    write_override(policy_dir, 'a', {'tech_bans': {'GSw_NukeStateBan': 0}})
     assert state_policies.compare_switches(state_policies.get_policies(policy_dir), sw).match.all()
     switches = state_policies.compare_switches(state_policies.get_policies(policy_dir, 'a'), sw)
     assert switches.loc[~switches.match, 'switch'].tolist() == ['GSw_NukeStateBan']
@@ -189,14 +198,17 @@ def test_repo_defaults_match_cases_defaults():
     assert switches.match.all(), switches
 
 
-def test_offshore_req_needs_rps_ces(tmp_path):
+def test_offshore_req_written_without_rps_ces(tmp_path):
+    # As on main, the data is kept with the state RPS/CES off, since GAMS still reads it
     state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
-    assert len(state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path))
+    default = state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path)
+    assert len(default)
     policies = yaml.safe_load((tmp_path / state_policies.RUN_FILE).read_text())
-    policies['rps_ces']['enabled'] = False
+    policies['rps_ces']['GSw_StateRPS'] = 0
     with open(tmp_path / state_policies.RUN_FILE, 'w') as f:
         yaml.safe_dump(policies, f)
-    assert state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path).empty
+    pd.testing.assert_frame_equal(
+        state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path), default)
 
 
 @pytest.mark.parametrize('switch, policy', [
@@ -209,25 +221,32 @@ def test_mandates_without_techs_warn(switch, policy, value, warns, recwarn):
     cases = pd.read_csv(Path(reeds.io.reeds_path, 'cases.csv'), index_col=0)['Default Value']
     sw = cases.copy().rename('test')
     sw[switch] = value
-    checks.check_GSw_StatePolicies(sw)
+    checks.check_statepolicyscen(sw)
     messages = [str(w.message) for w in recwarn if policy in str(w.message)]
     assert bool(messages) == warns
 
 
 def test_repo_none_scenario(tmp_path):
     policies = state_policies.get_policies(REPO_POLICY_DIR, 'none')
-    assert not any(policy['enabled'] for policy in policies.values())
+    assert not any(
+        value for policy in policies.values() for setting, value in policy.items()
+        if setting == 'enabled' or (
+            setting.startswith('GSw_') and setting != 'GSw_NukeStateBanCostMult'))
     assert set(state_policies.derive_switches(policies).values()) <= {0, 1.5}
+    default_dir = tmp_path / 'default'
+    default_dir.mkdir()
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', default_dir)
     state_policies.write_run_policies(REPO_POLICY_DIR, 'none', tmp_path)
     # Disabled policies keep their columns but have no rows
     acp_prices = state_policies.get_acp_prices(REPO_POLICY_DIR, tmp_path)
     acp_disallowed = state_policies.get_acp_disallowed(REPO_POLICY_DIR, tmp_path)
-    offshore_req = state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path)
     assert acp_prices.empty and acp_prices.columns[0] == 'st' and len(acp_prices.columns) > 1
     assert acp_disallowed.empty and list(acp_disallowed.columns) == ['st', 'RPSCat', 'val']
-    assert offshore_req.empty and offshore_req.columns[0] == 'st' and len(offshore_req.columns) > 1
-    storage_mandates = state_policies.get_storage_mandates(REPO_POLICY_DIR, tmp_path)
-    assert storage_mandates.empty and list(storage_mandates.columns) == ['*st', 't', 'MW']
+    # As on main, the mandate data is kept, since GAMS still reads it with the mandates off
+    for param in ['offshore_req', 'storage_mandates']:
+        getter = getattr(state_policies, f'get_{param}')
+        pd.testing.assert_frame_equal(
+            getter(REPO_POLICY_DIR, tmp_path), getter(REPO_POLICY_DIR, default_dir))
     forced_retirements = state_policies.get_forced_retirements(REPO_POLICY_DIR, tmp_path)
     assert forced_retirements.empty and list(forced_retirements.columns) == ['i', 'st', 't']
     nuclear_subsidies = state_policies.get_nuclear_subsidies(REPO_POLICY_DIR, tmp_path)
@@ -468,7 +487,7 @@ def test_techs_banned_matches_existing_input(tmp_path):
     assert sorted(dev_nuclear['*r']) == sorted(existing_nuclear['*r'])
 
 
-@pytest.mark.parametrize('nuclear_ban_mode', ['none', 'full', 'cost_mult'])
+@pytest.mark.parametrize('GSw_NukeStateBan', [0, 1, 2])
 @pytest.mark.parametrize('kinds, mode_ban, full_bans', [
     ({'tech_groups': ['NUCLEAR']}, True, []),
     ({'techs': ['Nuclear']}, False, ['Nuclear']),
@@ -476,15 +495,16 @@ def test_techs_banned_matches_existing_input(tmp_path):
     ({'techs': ['Nuclear', 'Nuclear-SMR']}, False, ['Nuclear', 'Nuclear-SMR']),
     ({'techs': ['Nuclear'], 'tech_groups': ['NUCLEAR']}, True, ['Nuclear']),
 ])
-def test_nuclear_bans(tmp_path, nuclear_ban_mode, kinds, mode_ban, full_bans):
+def test_nuclear_bans(tmp_path, GSw_NukeStateBan, kinds, mode_ban, full_bans):
     policies = state_policies.get_policies(REPO_POLICY_DIR)
-    policies['tech_bans']['nuclear_ban_mode'] = nuclear_ban_mode
+    policies['tech_bans']['GSw_NukeStateBan'] = GSw_NukeStateBan
     policies['tech_bans']['techs_banned'] = {'st': {'CA': kinds}}
     df, nuclear, _ = get_techs_banned(tmp_path, policies)
     df = df.set_index('i')
     ca_zones = pd.read_csv(tmp_path / 'hierarchy.csv').query("st == 'CA'")['*r']
-    # NUCLEAR bans follow the mode, and techs listed by name are banned in every mode
-    expected = sorted(ca_zones) if mode_ban and nuclear_ban_mode != 'none' else []
+    # NUCLEAR bans are listed in every mode, as on main (GAMS uses the list only in modes 1
+    # and 2), and techs listed by name are banned in every mode
+    expected = sorted(ca_zones) if mode_ban else []
     assert sorted(nuclear['*r']) == expected
     assert sorted(df.index[df.sum(axis=1) > 0]) == sorted(full_bans)
     for tech in full_bans:
@@ -810,6 +830,77 @@ def test_invalid_storage_entries_raise(fraction_dirs, override, match):
         get_storage(*fraction_dirs, override)
 
 
+WIDE_OVERRIDES = [
+    ('rps_ces', 'acp_prices', 'acp_prices.csv'),
+    ('rps_ces', 'unbundled_limit_rps', 'unbundled_limit_rps.csv'),
+    ('rps_ces', 'unbundled_limit_ces', 'unbundled_limit_ces.csv'),
+    ('offshore_wind_mandates', 'offshore_req', 'offshore_req_default.csv'),
+]
+
+
+def get_wide(policy_dir, inputs_case, policy, param, override=None):
+    if override is not None:
+        write_override(policy_dir, 'a', {policy: {param: override}})
+    state_policies.write_run_policies(policy_dir, 'a' if override else 'default', inputs_case)
+    return getattr(state_policies, f'get_{param}')(policy_dir, inputs_case).set_index('st')
+
+
+@pytest.mark.parametrize('policy, param, csv', WIDE_OVERRIDES)
+def test_wide_override_file_can_reproduce_existing_input(fraction_dirs, policy, param, csv):
+    policy_dir, inputs_case = fraction_dirs
+    shutil.copy(REPO_POLICY_DIR / csv, policy_dir / 'all.csv')
+    pd.testing.assert_frame_equal(
+        get_wide(policy_dir, inputs_case, policy, param, {'override_file': 'all.csv'}),
+        get_wide(policy_dir, inputs_case, policy, param))
+    assert (inputs_case / state_policies.RUN_FILES_DIR / 'all.csv').is_file()
+
+
+def test_wide_override_file_wins_for_its_states(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    default = get_wide(policy_dir, inputs_case, 'rps_ces', 'unbundled_limit_rps')
+    pd.DataFrame({'st': ['MI'], '2030': [0.2], '2040': [0.1]}).to_csv(
+        policy_dir / 'limits.csv', index=False)
+    df = get_wide(
+        policy_dir, inputs_case, 'rps_ces', 'unbundled_limit_rps',
+        {'override_file': 'limits.csv', 'MI': {2024: 0.5}})
+    # The file replaces MI's whole map, so it wins over MI's entry and is blank before 2030
+    assert df.loc['MI', '2029':'2030'].isna().tolist() == [True, False]
+    assert df.loc['MI', '2030'] == 0.2 and df.loc['MI', '2050'] == 0.1
+    pd.testing.assert_frame_equal(df.drop(index='MI'), default.drop(index='MI'))
+
+
+def test_acp_prices_override_file_keeps_default(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    default = get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices')
+    pd.DataFrame({'st': ['MA'], '2010': [70]}).to_csv(policy_dir / 'acp.csv', index=False)
+    df = get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices', {'override_file': 'acp.csv'})
+    assert (df.loc['MA'] == 70).all()
+    pd.testing.assert_frame_equal(df.drop(index='MA'), default.drop(index='MA'))
+
+
+@pytest.mark.parametrize('rows, match', [
+    ({'*st': ['MI'], '2030': [0.2]}, 'a st column and one column per year'),
+    ({'st': ['MI'], 'y2030': [0.2]}, 'a st column and one column per year'),
+    ({'st': ['MI', 'MI'], '2030': [0.2, 0.3]}, 'more than once'),
+    ({'st': ['XX'], '2030': [0.2]}, 'unknown states'),
+    ({'st': ['MI', 'CA'], '2030': [None, 0.2]}, r"no values for \['MI'\]"),
+    ({'st': ['MI'], '2030': [1.5]}, 'between 0 and 1'),
+])
+def test_invalid_wide_override_files_raise(fraction_dirs, rows, match):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame(rows).to_csv(policy_dir / 'limits.csv', index=False)
+    with pytest.raises(ValueError, match=match):
+        get_wide(
+            policy_dir, inputs_case, 'rps_ces', 'unbundled_limit_rps',
+            {'override_file': 'limits.csv'})
+
+
+@pytest.mark.parametrize('policy, param, csv', WIDE_OVERRIDES)
+def test_wide_override_file_must_be_a_file_name(fraction_dirs, policy, param, csv):
+    with pytest.raises(ValueError, match='must be a file name'):
+        get_wide(*fraction_dirs, policy, param, {'override_file': {2030: 1}})
+
+
 def test_forced_retirements_one_year_per_tech_and_state(tmp_path):
     # A state's {year: [techs]} map must not list a tech in two years
     policies = state_policies.get_policies(REPO_POLICY_DIR)
@@ -914,10 +1005,10 @@ def test_requirements_follow_run_fractions(fraction_dirs):
 def test_requirement_years_with_rps_ces_disabled(fraction_dirs):
     policy_dir, inputs_case = fraction_dirs
     write_override(policy_dir, 'a', {
-        'rps_ces': {'enabled': False}, 'offshore_wind_mandates': {'enabled': False}})
+        'rps_ces': {'GSw_StateRPS': 0}, 'offshore_wind_mandates': {'GSw_OfsWindMandate': 0}})
     state_policies.write_run_policies(policy_dir, 'a', inputs_case)
     assert state_policies.get_rps_fraction(policy_dir, inputs_case).empty
-    # Storage mandates don't depend on rps_ces being enabled
+    # Storage mandates don't depend on GSw_StateRPS
     storage = state_policies.get_storage_mandates(policy_dir, inputs_case)
     assert not storage.empty and storage.t.max() == 2050
 
