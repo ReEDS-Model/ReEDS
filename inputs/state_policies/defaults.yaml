@@ -204,6 +204,9 @@ rps_ces:
       NB: {unbundled: [NFI, NL, QC]}
       NS: {unbundled: [NB, NL, NS, QC]}
       voluntary: {unbundled: [country/USA, MEX, BC, MB, 'ON', SK, eastern_canada]}
+  # Remove CCS techs from CES eligibility (0 off, 1 on)
+  #TODO: Implement logic to handle CCS techs not being recognized for CES eligibility
+  # GSw_CCS_NotRecTech: 0
   # Techs whose generation can't count toward a state's policy:
   # {state: {tech_groups: [groups from inputs/tech-subset-table.csv], techs: [names from
   # inputs/sets/i.csv]}}; either key can be left out
