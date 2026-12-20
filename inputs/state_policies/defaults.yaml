@@ -318,8 +318,9 @@ tech_bans:
       36059: {tech_groups: [NUCLEAR]}
       36103: {tech_groups: [NUCLEAR]}
 offshore_wind_mandates:
-  # Requires `rps_ces: enabled: true` (above) and `GSw_OfsWind` in `cases_{suffix}.csv`
-  enabled: true
+  # Offshore wind mandates: 0 off, 1 on; requires `rps_ces: GSw_StateRPS: 1` (above) and
+  # `GSw_OfsWind` in `cases_{suffix}.csv`
+  GSw_OfsWindMandate: 1
   offshore_req:
     # Cumulative offshore wind capacity [MW] required by state, as a {year: MW} map; the
     # requirement is 0 before the first listed year. `override_file` names a file (columns st
