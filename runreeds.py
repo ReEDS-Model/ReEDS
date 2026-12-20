@@ -7,6 +7,7 @@ import reeds.input_processing.state_policies
 import os
 import git
 import queue
+import re
 import threading
 import time
 import shutil
@@ -870,6 +871,23 @@ def write_batch_script(
         options += f" --{switchname}={caseSwitches[switchname]}"
     options += f' --reeds_path={reeds_path}{os.sep} --casedir={casedir}'
 
+    ## State policy switches come from defaults.yaml plus statepolicyscen overrides,
+    ## replacing the cases file values in the switch files and the GAMS options
+    derived = reeds.input_processing.state_policies.derive_switches(
+        reeds.input_processing.state_policies.get_policies(
+            os.path.join(reeds_path, 'inputs', 'state_policies'),
+            caseSwitches['statepolicyscen'],
+        )
+    )
+    cases_file_switches = {switchname: caseSwitches[switchname] for switchname in derived}
+    for switchname, value in derived.items():
+        caseSwitches[switchname] = value
+        option = f' --{switchname}={value}'
+        options, count = re.subn(
+            rf' --{switchname}=\S*', lambda _match: option, options)
+        if not count:
+            options += option
+
     #%% Record the switches for this run
     reeds.io.write_gswitches(pd.Series(caseSwitches), inputs_case)
 
@@ -882,8 +900,9 @@ def write_batch_script(
         statepolicyscen=caseSwitches['statepolicyscen'],
         inputs_case=inputs_case,
     )
-    ## Record the switches those policies imply, for comparison (the run uses caseSwitches)
-    reeds.input_processing.state_policies.write_switch_record(inputs_case, caseSwitches)
+    ## Record the switches those policies imply next to the cases file values they replace
+    reeds.input_processing.state_policies.write_switch_record(
+        inputs_case, {**caseSwitches, **cases_file_switches})
 
     solveyears = reeds.inputs.parse_yearset(caseSwitches['yearset'])
 
