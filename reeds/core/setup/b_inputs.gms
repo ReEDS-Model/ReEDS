@@ -1297,6 +1297,9 @@ $onlisting
 ;
 $offempty
 
+* Without the mandate, the above inputs should not allow offshore wind before its first year
+offshore_cap_req(st,allt)$[not Sw_OfsWindMandate] = 0 ;
+
 parameter r_offshore(r,t) "regions where offshore wind is required by a mandate" ;
 r_offshore(r,t)$[sum{st$r_st(r,st), offshore_cap_req(st,t) }] = 1 ;
 
