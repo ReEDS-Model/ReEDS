@@ -1,6 +1,6 @@
 ## State Policy Override Files
 
-Each `{name}.yaml` file here changes the state policies in `../defaults.yaml` for a scenario. Set `GSw_StatePolicies` in a cases file to `default` (no overrides) or to a period-delimited list of names (e.g. `none` or `no_nuclear_ban`); files are applied in that order, so a later file wins where two change the same entry.
+Each `{name}.yaml` file here changes the state policies in `../defaults.yaml` for a scenario. Set `statepolicyscen` in a cases file to `default` (no overrides) or to a period-delimited list of names (e.g. `none` or `nuclear_ban_off`); files are applied in that order, so a later file wins where two change the same entry.
 
 An override file uses the same layout as `defaults.yaml` and lists only what it changes:
 - Maps merge key by key (e.g. adding one state to `techs_banned: st` keeps the others)
@@ -11,13 +11,13 @@ An override file uses the same layout as `defaults.yaml` and lists only what it 
 - `acp_disallowed: {default: true}` disallows ACP purchases for every state and RPS/CES category (or `{default: {CES: true}}` for CES only; `{default: {RPS_All: true}}` still allows ACPs for the wind and solar carve-outs); a state's own values replace it for the ones they list, e.g. `NY: {CES: false}` to allow ACPs for NY's CES
 - `recstyle: {default: ...}` changes every state's style at once; states listed in `defaults.yaml` (RI and VT) keep their listed categories unless they are also changed or set to `null`
 - `fill_missing_values` (in `acp_prices`, `unbundled_limit_ces`, `unbundled_limit_rps`, `rps_fraction`, `ces_fraction`, `offshore_req`, and `storage_mandates`) is a single value, so an override replaces it, e.g. `storage_mandates: {storage_mandates: {fill_missing_values: linear_interpolation}}` to ramp mandates between listed years instead of holding each value; setting it to `null` raises an error
-- `rps_fraction`, `ces_fraction`, and `storage_mandates` can also name files relative to `inputs/state_policies` (see `../README.md`): `default_file` (fractions only; required, and `rps_fraction.csv` or `ces_fraction.csv` in the defaults) names the file the requirements start from, and `override_file` replaces the states it lists after all state entries, including those in later override files
+- `rps_fraction`, `ces_fraction`, `acp_prices`, `unbundled_limit_rps`, `unbundled_limit_ces`, `offshore_req`, and `storage_mandates` can also name files relative to `inputs/state_policies` (see `../README.md`): `default_file` (fractions only; required, and `rps_fraction.csv` or `ces_fraction.csv` in the defaults) names the file the requirements start from, and `override_file` replaces the states it lists after all state entries, including those in later override files
 
-Each policy has an `enabled` setting; `rps_ces` and `tech_bans` have additional settings that correspond to existing switches (see the comments in `defaults.yaml`). Write `nuclear_ban_mode` values as `none`, `full`, or `cost_mult`: YAML reads unquoted `off`, `on`, `yes`, and `no` as true/false.
+Each policy is turned on or off by a setting (`GSw_StateRPS` for `rps_ces`, `GSw_BatteryMandate` for `storage_mandates`, `GSw_OfsWindMandate` for `offshore_wind_mandates`, and `enabled` for the others). Settings that share their names with GAMS switches accept the same values as the switch's `Choices` in `cases.csv` (e.g. `GSw_NukeStateBan: 0`, `1`, or `2`; see the comments in `defaults.yaml`), and when a run is launched they set the switch, replacing any value given in a cases file. Setting `tech_bans: enabled: false` while `GSw_NukeStateBan` is 1 or 2 raises a warning, because with tech bans off the YAML lists no zones for the nuclear ban to apply to.
 
-The merged result for each run is recorded in `inputs_case/state_policies.yaml`, and the switch values it implies are listed next to the ones the run uses in `inputs_case/state_policy_switches_dev.csv`.
+The merged result for each run is recorded in `inputs_case/state_policies.yaml`, and the switch values it sets (which replace the cases file values) are listed next to the cases file values in `inputs_case/state_policy_switches_dev.csv`.
 
-Offshore wind mandate scenarios (selected by `GSw_OfsWindForceScen` in the existing approach) are written as override files. For example, an override that changes one state's trajectory lists only that state, and its `{year: MW}` map replaces the default trajectory for that state:
+Offshore wind mandate scenarios are written as override files. For example, an override that changes one state's trajectory lists only that state, and its `{year: MW}` map replaces the default trajectory for that state:
 
 ```yaml
 offshore_wind_mandates:
@@ -25,9 +25,10 @@ offshore_wind_mandates:
     NJ: {2032: 1222.6, 2035: 5936.8, 2040: 7500}
 ```
 
-- `example_long_island_nuclear.yaml`: Example of banning new large nuclear (`Nuclear`) in the Long Island, NY, counties while multiplying the capital cost of `Nuclear-SMR` there by 1.25. Since `nuclear_ban_mode` applies to every `NUCLEAR` group ban, the other states' nuclear bans in `../defaults.yaml` also become a 1.25 cost multiplier on both nuclear techs
+- `example_long_island_nuclear.yaml`: Example of banning new large nuclear (`Nuclear`) in the Long Island, NY, counties while multiplying the capital cost of `Nuclear-SMR` there by 1.25. Since `GSw_NukeStateBan` applies to every `NUCLEAR` group ban, the other states' nuclear bans in `../defaults.yaml` also become a 1.25 cost multiplier on both nuclear techs
 - `example_rps_ces_fractions.yaml`: Example of replacing states' RPS and CES fractions with `{year: fraction}` maps, interpolated linearly for the RPS and held with `fill_missing_values: step_fill` for the CES (illustrative values, not a policy scenario)
 - `example_storage_targets.yaml`: Example of adding storage targets for some states with an `override_file` (`example_storage_targets.csv`; illustrative values, not a policy scenario)
-- `no_nuclear_ban.yaml`: Removes state and county bans on new nuclear
+- `nuclear_ban_off.yaml`: Removes state and county bans on new nuclear
+- `nuclear_ban_cost_mult.yaml`: Multiplies the capital cost of nuclear in zones with a nuclear ban instead of banning it (`GSw_NukeStateBan: 2`, with `GSw_NukeStateBanCostMult` from `defaults.yaml`)
 - `nuclear_ban_only.yaml`: Keeps the state and county bans on new nuclear and removes the other state tech bans (in NY, OR, and VT)
 - `none.yaml`: Disables every policy in `../defaults.yaml` (state CO2 caps and RGGI have their own switches, `GSw_StateCap` and `GSw_RGGI`)
