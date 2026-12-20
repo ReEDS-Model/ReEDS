@@ -1284,6 +1284,9 @@ $onlisting
 / ;
 $offempty
 
+* Without the mandate, the above inputs should not allow batteries before their first year
+batterymandate(st,allt)$[not Sw_BatteryMandate] = 0 ;
+
 scalar firstyear_battery "--year-- the first year battery technologies can be built, used to enforce storage mandate" ;
 firstyear_battery = smin(i$battery(i),firstyear(i)) ;
 
