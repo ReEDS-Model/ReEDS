@@ -20,16 +20,20 @@ rps_ces:
   # layout of rps_fraction.csv or ces_fraction.csv. The defaults list no states.
   rps_fraction:
     # {default_file: file name,
+    #  fill_missing_values: step_fill | linear_interpolation,
     #  state: {rps_all | rps_solar | rps_wind: {year: fraction} or file name},
     #  override_file: file name}
     default_file: rps_fraction.csv
     fill_missing_values: linear_interpolation
+    # override_file: scenarios/custom_rps_fraction.csv
   ces_fraction:
     # {default_file: file name, 
+    #  fill_missing_values: step_fill | linear_interpolation,
     #  state: {year: fraction} or file name,
     #  override_file: file name}
     default_file: ces_fraction.csv
     fill_missing_values: linear_interpolation
+    # override_file: scenarios/custom_ces_fraction.csv
   acp_disallowed:
     # Whether ACP purchases are disallowed, by state:
     # {state: {RPS_All | RPS_Wind | RPS_Solar | CES: true/false}} or {state: true/false} for all
@@ -42,7 +46,10 @@ rps_ces:
   acp_prices:
     # $/REC (2004$) by state: a single value for all years or a {year: value} map. States with an
     # RPS or CES that are not listed get the default; listed states without one are dropped.
+    # `override_file` names a file (columns st plus one per year) whose states replace the
+    # listed ones; the default still applies to other states.
     fill_missing_values: step_fill
+    # override_file: scenarios/custom_acp_prices.csv
     default: 200
     CA: 50
     MT: 10
@@ -121,7 +128,10 @@ rps_ces:
     # one year, since the model reads a limit of 0 in every year as no limit.
     # To set a limit of 0 in all years, a temporary workaround is to set a pre-`firstyear_RPS`
     # entry to a nonzero value, e.g., `MI: {2010: 0.01, 2024: 0}`.
+    # `override_file` names a file (columns st plus one per year) whose states replace the
+    # listed ones.
     fill_missing_values: step_fill
+    # override_file: scenarios/custom_unbundled_limit_rps.csv
     CA: {2010: 0.1}
     MI: {2024: 0.05, 2036: 0}
   unbundled_limit_ces:
@@ -129,7 +139,10 @@ rps_ces:
     # {year: fraction} map. States not listed have no limit. A listed state's limit is 0 (no
     # unbundled credits) in years before the first listed year, and must be nonzero in at least
     # one year, since the model reads a limit of 0 in every year as no limit.
+    # `override_file` names a file (columns st plus one per year) whose states replace the
+    # listed ones.
     fill_missing_values: step_fill
+    # override_file: scenarios/custom_unbundled_limit_ces.csv
     MI: {2024: 0.019823789, 2025: 0.025, 2026: 0.029304029, 2027: 0.032939189, 2028: 0.036050157,
         2029: 0.03874269, 2030: 0.04109589, 2031: 0.040206186, 2032: 0.039416058,
         2033: 0.038709677, 2034: 0.038074398, 2035: 0.0375, 2036: 0}
@@ -309,8 +322,10 @@ offshore_wind_mandates:
   enabled: true
   offshore_req:
     # Cumulative offshore wind capacity [MW] required by state, as a {year: MW} map; the
-    # requirement is 0 before the first listed year.
+    # requirement is 0 before the first listed year. `override_file` names a file (columns st
+    # plus one per year) whose states replace the listed ones.
     fill_missing_values: step_fill
+    # override_file: scenarios/custom_offshore_req.csv
     CA: {2034: 1800, 2035: 3600, 2036: 4775, 2037: 7600}
     CT: {2026: 304, 2031: 1504, 2035: 2000}
     MA: {2026: 806, 2029: 1597, 2030: 2829, 2033: 3916, 2035: 5600}
@@ -348,6 +363,7 @@ storage_mandates:
         2030: 4260, 2031: 5112, 2032: 5964, 2033: 6816, 2034: 7668, 2035: 8520, 2036: 9372,
         2037: 10224, 2038: 11076, 2039: 11928, 2040: 12780, 2041: 13580, 2042: 14380, 2043: 15180,
         2044: 15980, 2045: 16780}
+    # override_file: scenarios/example_storage_targets.csv
 forced_retirements:
   enabled: true
   forced_retirements:
