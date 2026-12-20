@@ -1,14 +1,14 @@
-# Top-level keys are state policies. Each policy starts with its settings (including `enabled`);
-# each parameter's comment describes its layout. Parameters with {year: value} maps set
-# fill_missing_values, which fills the years between listed years: `step_fill` holds each value
-# until the next listed year, and `linear_interpolation` interpolates linearly between them. Both
-# hold the last value after the last listed year.
+# Top-level keys are state policies. Each policy starts with its settings (`enabled` or a GAMS
+# switch name such as `GSw_StateRPS`; each parameter's comment describes its layout. Parameters 
+# with {year: value} maps set fill_missing_values, which fills the years between listed years: 
+# `step_fill` holds each value until the next listed year, and `linear_interpolation` interpolates 
+# linearly between them. Both methods hold the last value after the last listed year.
 rps_ces:
-  # `enabled: true` becomes `Sw_StateRPS=1` in GAMS
-  enabled: true
-  # RPS wind and solar carve-outs (`rps_solar` and `rps_wind`); requires `rps_ces: enabled: true`
-  # `carveouts: true` becomes `Sw_StateRPS_Carveouts=1` in GAMS
-  carveouts: false
+  # State RPS/CES requirements: 0 off, 1 on
+  GSw_StateRPS: 1
+  # RPS wind and solar carve-outs (`rps_solar` and `rps_wind`): 0 off, 1 on;
+  # requires `GSw_StateRPS: 1`
+  GSw_StateRPS_Carveouts: 0
   # Required fractions of each state's sales (or generation; see `recstyle`) come from the file
   # named by `default_file`, relative to inputs/state_policies (by default rps_fraction.csv and
   # ces_fraction.csv, which are generated in ReEDS_Input_Processing); states not in it have no
@@ -281,20 +281,21 @@ rps_ces:
     WA: {RPS_All: 0.013332, CES: 0.013332}
     WI: {RPS_All: 0.004606, CES: 0.004606}
 tech_bans:
+  # `enabled: false` removes every tech ban; a nonzero `GSw_NukeStateBan` then raises a warning because
+  # it will not be enforced in the model.
   enabled: true
-  # `nuclear_ban_mode` options are: 
-  #  - `none`: no nuclear ban (becomes `Sw_NukeStateBan=0` in GAMS)
-  #  - `full`: no new nuclear in banned zones (becomes `Sw_NukeStateBan=1` in GAMS)
-  #  - `cost_mult`: the capital cost of nuclear in banned zones is multiplied by 
-  #    `nuclear_ban_cost_mult` (becomes `Sw_NukeStateBan=2` in GAMS)
-  nuclear_ban_mode: full
-  nuclear_ban_cost_mult: 1.5
+  # `GSw_NukeStateBan` options are:
+  #  - 0: no nuclear ban
+  #  - 1: no new nuclear in banned zones
+  #  - 2: the capital cost of nuclear in banned zones is multiplied by `GSw_NukeStateBanCostMult`
+  GSw_NukeStateBan: 1
+  GSw_NukeStateBanCostMult: 1.5
   techs_banned:
     # Techs that can't be built in each state (`st`) or county (`FIPS`), as `tech_groups` (from
     # inputs/tech-subset-table.csv) and `techs` (from inputs/sets/i.csv); either key can be left out.
     # Note: technology groups are case sensitive.
     # A county ban applies to a zone only if all of the zone's counties ban the tech. A ban on
-    # the `NUCLEAR` tech group follows `nuclear_ban_mode` for every nuclear tech. Other techs,
+    # the `NUCLEAR` tech group follows `GSw_NukeStateBan` for every nuclear tech. Other techs,
     # including `Nuclear` or `Nuclear-SMR` listed by name, always get a ban on new investment.
     # source: https://www.ncsl.org/environment-and-natural-resources/states-restrictions-on-new-nuclear-power-facility-construction
     st:
@@ -338,9 +339,8 @@ offshore_wind_mandates:
     RI: {2019: 30, 2026: 430, 2033: 630, 2035: 1430}
     VA: {2020: 12, 2026: 2599, 2031: 3949.7, 2034: 5200}
 storage_mandates:
-  # Requires `rps_ces: enabled: true` (above) and `GSw_Storage=1` in `cases_{suffix}.csv`
-  # `enabled: true` becomes `Sw_BatteryMandate=1` in GAMS
-  enabled: true
+  # Battery storage mandates: 0 off, 1 on; requires `GSw_Storage=1` in `cases_{suffix}.csv`
+  GSw_BatteryMandate: 1
   storage_mandates:
     # Cumulative battery storage mandate [MW] by state, as a {year: MW} map; there is no
     # mandate before the first listed year. `override_file` names a file (columns *st,t,MW)
