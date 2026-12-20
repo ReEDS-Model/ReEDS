@@ -1,8 +1,8 @@
 # Example: ban new large nuclear (Nuclear) on Long Island, NY, and multiply the capital cost of
 # Nuclear-SMR there by 1.25. 
 tech_bans:
-  nuclear_ban_mode: cost_mult
-  nuclear_ban_cost_mult: 1.25
+  GSw_NukeStateBan: 2
+  GSw_NukeStateBanCostMult: 1.25
   techs_banned:
     county:
       # Nuclear is banned by name; the NUCLEAR group gives Nuclear-SMR the cost multiplier
