@@ -434,7 +434,7 @@ def subset_to_valid_regions(
         if not os.path.isfile(os.path.join(inputs_case, state_policies.RUN_FILE)):
             # Runs set up before runreeds.py recorded the merged policies
             state_policies.write_run_policies(
-                policy_dir, sw.get('GSw_StatePolicies', 'default'), inputs_case)
+                policy_dir, sw.get('statepolicyscen', 'default'), inputs_case)
         param = filename.removesuffix('_dev.csv')
         if param == 'techs_banned':
             df, nuclear_ban_regions = state_policies.get_techs_banned(
