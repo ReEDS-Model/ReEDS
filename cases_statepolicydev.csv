@@ -98,7 +98,7 @@ FINITO_case,,,,,,,,,,,,,
 GSw_H2_Demand_Case,,,,,,,,,,,,,
 GSw_H2_SMR,,,,,,,,,,,,,
 GSw_GasPriceAdjMethod,,,,,,,,,,,,,
-statepolicyscen,,,,,,,none,no_nuclear_ban,example_rps_ces_fractions,nuclear_ban_only,example_long_island_nuclear,example_storage_targets,no_nuclear_ban.example_rps_ces_fractions
+statepolicyscen,,,,,,,none,nuclear_ban_off,example_rps_ces_fractions,nuclear_ban_only,example_long_island_nuclear,example_storage_targets,nuclear_ban_off.example_rps_ces_fractions
 GSw_NukeStateBan,,,,,,,0,0,,,2,,0
 GSw_NukeStateBanCostMult,,,,,,,,,,,1.25,,
 input_processing_only,0,,,,,,,,1,1,1,1,1

@@ -52,7 +52,6 @@ GSw_HourlyChunkLengthRep,,,,
 GSw_HourlyChunkLengthStress,,,,
 GSw_LfillGas,,,,
 GSw_Nuclear,1,,,
-GSw_NukeStateBan,1,1,2,0
-GSw_NukeStateBanCostMult,1.5,,1.5,
+statepolicyscen,,,nuclear_ban_cost_mult,nuclear_ban_off
 GSw_StateCap,,,,
 GSw_StateRPS,,,,
