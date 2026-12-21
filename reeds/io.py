@@ -1871,7 +1871,7 @@ def write_to_inputs_h5(
     df:pd.DataFrame|pd.Series,
     key:str,
     case:str|Path,
-    gamstype:Literal['set','parameter'],
+    gamstype:Literal['set','parameter','none'],
     comment:str='',
     units:str='',
     verbose:int|bool=1,
@@ -1895,7 +1895,8 @@ def write_to_inputs_h5(
             - {absolute_casepath}/inputs_case
             - {absolute_casepath}/inputs_case/inputs.h5
             - {absolute_casepath}/inputs_case/{periodtype}.h5 (e.g. rep.h5)
-        gamstype (str): 'set' or 'parameter', indicating the kind of data to write
+        gamstype (str): 'set' or 'parameter', indicating the kind of data to write,
+            or 'none' for a table that is only used in Python (skipped by h5_to_gdx.py)
         comment (str): Comment assigned to the data in GAMS.
             If the `units` input is provided, the comment is written as,
             "[{units}] {comment} (written by {script that called this function})".

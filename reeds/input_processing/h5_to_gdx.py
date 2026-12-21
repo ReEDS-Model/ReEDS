@@ -122,8 +122,9 @@ def main(
     Args:
         case: Path to a ReEDS case
         overwrite: If True, overwrite gdxpath if it already exists
-        h5path: .h5 file to read (e.g {case}/inputs_case/inputs.h5)
-        gdxpath: .gdx file to write (e.g. inputs_case/rep.h5 -> inputs_case/rep.gdx)
+        h5path: .h5 file to read (default: {case}/inputs_case/inputs.h5)
+        gdxpath: .gdx file to write (default: inputs_0.gdx for inputs.h5; otherwise
+            the .h5 file name with .gdx, e.g. inputs_case/rep.h5 -> inputs_case/rep.gdx)
         write_autocode: If True, write {case}/autocode/b_declare_load_{sets,parameters}.gms
             to declare and load every set and parameter in the .h5 file.
             If None (default), only write them when converting inputs.h5; other .h5 files

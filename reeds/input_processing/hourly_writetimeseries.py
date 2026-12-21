@@ -25,6 +25,58 @@ decimals = 3
 interactive = False
 ### Indicate whether to save the old h17 inputs for comparison
 debug = True
+### Tables loaded by GAMS from {periodtype}.h5 (via {periodtype}.gdx):
+### Tables that are not listed here are only used in Python and are written with
+### gamstype 'none'.
+GAMS_KEYS = {
+    ## Sets
+    'set_h': ('set_h', 'set', ['allh']),
+    'set_szn': ('set_szn', 'set', ['allszn']),
+    'h_preh': ('h_preh', 'set', ['allh', 'allhh']),
+    'h_szn': ('h_szn', 'set', ['allh', 'allszn']),
+    'h_szn_start': ('h_szn_start', 'set', ['allszn', 'allh']),
+    'h_szn_end': ('h_szn_end', 'set', ['allszn', 'allh']),
+    'nexth': ('nexth', 'set', ['allh', 'allhh']),
+    'h_actualszn': ('h_actualszn', 'set', ['allh', 'allszn']),
+    'szn_actualszn': ('szn_actualszn', 'set', ['allszn', 'allsznn']),
+    'nexth_actualszn': ('nexth_actualszn', 'set', ['allszn', 'allh', 'allsznn', 'allhh']),
+    'nextpartition': ('nextpartition', 'set', ['allszn', 'allsznn']),
+    'opres_periods': ('opres_periods', 'set', ['allszn']),
+    'hour_szn_group': ('hour_szn_group', 'set', ['allh', 'allhh']),
+    'h_ccseason_prm': ('h_ccseason_prm', 'set', ['allh', 'ccseason']),
+    ## Parameters
+    'numhours': ('hours', 'parameter', ['allh', 'Value']),
+    'numpartitions': ('numpartitions', 'parameter', ['allszn', 'Value']),
+    'numhours_nexth': ('numhours_nexth', 'parameter', ['allh', 'allhh', 'Value']),
+    'frac_h_quarter_weights': ('frac_h_quarter_weights', 'parameter', ['allh', 'quarter', 'Value']),
+    'frac_h_ccseason_weights': (
+        'frac_h_ccseason_weights', 'parameter', ['allh', 'ccseason', 'Value']),
+    'cf_hyd': ('cf_hyd', 'parameter', ['i', 'allszn', 'r', 'allt', 'Value']),
+    'cap_hyd_szn_adj': ('cap_hyd_szn_adj', 'parameter', ['i', 'allszn', 'r', 'Value']),
+    'load_allyear': ('load_allyear', 'parameter', ['r', 'allh', 'allt', 'Value']),
+    'peak_ccseason': ('peak_ccseason', 'parameter', ['r', 'ccseason', 'allt', 'Value']),
+    'peak_h': ('peak_h', 'parameter', ['r', 'allh', 'allt', 'Value']),
+    'cf_vre': ('cf_in', 'parameter', ['i', 'c', 'r', 'allh', 'Value']),
+    'can_exports_h_frac': ('can_exports_h_frac', 'parameter', ['allh', 'Value']),
+    'can_imports_szn_frac': ('can_imports_szn_frac', 'parameter', ['allszn', 'Value']),
+    'canmexload': ('canmexload', 'parameter', ['r', 'allh', 'Value']),
+    'outage_forced_h': ('outage_forced_h', 'parameter', ['i', 'r', 'allh', 'Value']),
+    'outage_scheduled_h': ('outage_scheduled_h', 'parameter', ['i', 'allh', 'Value']),
+    'dr_shed_out': ('dr_shed_out', 'parameter', ['i', 'r', 'allh', 'Value']),
+    'dr_shape_generation': ('dr_shape_gen', 'parameter', ['i', 'r', 'allh', 'allt', 'Value']),
+    'dr_shape_load': ('dr_shape_load', 'parameter', ['i', 'r', 'allh', 'allt', 'Value']),
+    'dr_shift_discharge': (
+        'dr_shift_discharge_frac', 'parameter', ['i', 'r', 'allh', 'allt', 'Value']),
+    'dr_shift_charge': ('dr_shift_charge_frac', 'parameter', ['i', 'r', 'allh', 'allt', 'Value']),
+    'dr_shift_profile_energy': (
+        'dr_shift_energy_hours', 'parameter', ['i', 'r', 'allh', 'allt', 'Value']),
+    'flex_frac_all': ('flex_frac_load', 'parameter', ['flex_type', 'r', 'allh', 'allt', 'Value']),
+    'daily_gasprice_multipliers_r': ('gasprice_adj_r', 'parameter', ['r', 'allh', 'Value']),
+    'daily_gasprice_multipliers_cendiv': (
+        'gasprice_adj_cendiv', 'parameter', ['cendiv', 'allh', 'Value']),
+    'climate_UnappWaterSeaAnnDistr': (
+        'watsa_climate', 'parameter', ['wst', 'r', 'allszn', 'allt', 'Value']),
+}
 
 
 # %% ===========================================================================
@@ -382,6 +434,54 @@ def get_yearly_flexibility(
         return shape_out["decrease"], shape_out["increase"]
 
 
+def format_for_h5(name:str, df:pd.DataFrame|pd.Series, index:bool) -> tuple:
+    """
+    Format one table from the write dictionary in main() for {periodtype}.h5
+
+    Args:
+        name: Name of the table (the old .csv file name)
+        df: Table to write
+        index: If True, the index of df is part of the table
+
+    Returns:
+        tuple of (h5 key, gamstype, formatted pd.DataFrame)
+    """
+    ## Climate tables are wide (one column per year), so make them long.
+    ## Drop missing years because GAMS would read them as NA.
+    if name.startswith('climate_'):
+        dfout = df.stack().dropna().rename('Value').reset_index()
+    elif index:
+        dfout = df.reset_index()
+    else:
+        dfout = df.copy()
+    if isinstance(dfout, pd.Series):
+        dfout = dfout.to_frame()
+
+    if name in GAMS_KEYS:
+        key, gamstype, columns = GAMS_KEYS[name]
+        if len(dfout.columns) == len(columns):
+            dfout.columns = columns
+        elif not len(dfout):
+            dfout = pd.DataFrame(columns=columns)
+        else:
+            raise ValueError(
+                f"{name} has columns {dfout.columns.tolist()} but {key} expects {columns}"
+            )
+    else:
+        key, gamstype = name, 'none'
+        dfout.columns = [str(c).lstrip('*') for c in dfout.columns]
+
+    ## Mixed-type columns and missing strings can't be written to .h5, so write them
+    ## as strings, with missing values as '' (e.g. hours outside the modeled years)
+    for col in dfout:
+        if (col != 'Value') and (
+            (dfout[col].dtype == object) or pd.api.types.is_string_dtype(dfout[col])
+        ):
+            dfout[col] = dfout[col].astype(object).fillna('').astype(str)
+
+    return key, gamstype, dfout
+
+
 # %% ===========================================================================
 ### --- MAIN FUNCTION ---
 ### ===========================================================================
@@ -403,9 +503,8 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         )
 
     #%% Process inputs
-    ## Make outputs path
-    outpath = os.path.join(inputs_case, periodtype)
-    os.makedirs(outpath, exist_ok=True)
+    ## All tables for this set of periods are written to one .h5 file
+    h5path = os.path.join(inputs_case, f'{periodtype}.h5')
     ## Designate prefix for timestamps
     tprefix = 's' if periodtype.startswith('stress') else ''
 
@@ -427,9 +526,11 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
     ).columns.tolist()
 
     #%%### Load period-szn map, get representative and stress periods
-    period_szn = pd.read_csv(os.path.join(outpath, 'period_szn.csv'))
+    ## Read from {periodtype}.h5 (or the old {periodtype}/*.csv files until the scripts
+    ## that write them are updated)
+    period_szn = reeds.io.read_input(inputs_case, (periodtype, 'period_szn'))
     try:
-        forceperiods = pd.read_csv(os.path.join(outpath, 'forceperiods.csv'))
+        forceperiods = reeds.io.read_input(inputs_case, (periodtype, 'forceperiods'))
     except FileNotFoundError:
         forceperiods = pd.DataFrame(
             columns=["property", "region", "reason", "year", "yperiod", "szn"]
@@ -488,9 +589,11 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             'daily_gasprice_multipliers_r': ['*r','h','multiplier'],
             'daily_gasprice_multipliers_cendiv': ['*cendiv','h','multiplier'],
         }
+        ## Tables loaded by GAMS get their GAMS columns in format_for_h5()
         for f, columns in write.items():
-            pd.DataFrame(columns=columns).to_csv(
-                os.path.join(outpath, f+'.csv'), index=False)
+            key, gamstype, dfout = format_for_h5(f, pd.DataFrame(columns=columns), False)
+            reeds.io.write_to_inputs_h5(
+                dfout, key, h5path, gamstype=gamstype, comment=f, verbose=0)
 
         return write
 
@@ -1545,15 +1648,10 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         ## Climate-adjusted time-varying fractional seasonal allocation of water
         write['climate_UnappWaterSeaAnnDistr'] = [climate_files['temp_UnappWaterSeaAnnDistr'], True, True]
 
-    #%% Write output csv files
+    #%% Write outputs to {periodtype}.h5
+    ### If the file already exists and we're creating representative period data,
+    ### add a '_h17' to the filename and save it as a backup
     for f in write:
-        ### Rename first column so GAMS reads it as a comment
-        if not write[f][1]:
-            write[f][0] = write[f][0].rename(
-                columns={write[f][0].columns[0]: "*" + str(write[f][0].columns[0])}
-            )
-        ### If the file already exists and we're creating representative period data,
-        ### add a '_h17' to the filename and save it as a backup
         if (debug
             and os.path.isfile(os.path.join(inputs_case, f+'.csv'))
             and (not periodtype.startswith('stress'))):
@@ -1562,10 +1660,9 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 os.path.join(inputs_case, f + "_h17.csv"),
             )
         ### Write the new hourly parameters
-        write[f][0].to_csv(
-            os.path.join(outpath, f+'.csv'),
-            index=write[f][2],
-        )
+        key, gamstype, dfout = format_for_h5(f, write[f][0], write[f][2])
+        reeds.io.write_to_inputs_h5(
+            dfout, key, h5path, gamstype=gamstype, comment=f, verbose=0)
 
     #%% Map weighted average profile values and difference from full-resolution mean
     if make_plots:
