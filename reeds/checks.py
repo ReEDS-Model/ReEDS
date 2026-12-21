@@ -293,6 +293,22 @@ def check_compatibility(sw):
             err = f"GSw_Region: {', '.join(invalid_regions)} need to be in {hierarchy[level].unique()}"
             raise Exception(err)
 
+    ## Make sure discrete-investment techs have unit sizes
+    unitsize = reeds.inputs.get_unitsizes(pras_unitsize_source=sw['pras_unitsize_source'])
+    discrete_techs = reeds.inputs.parse_discrete_techs(sw['GSw_UnitInvTechs'])
+    _fpath = Path(reeds.io.reeds_path, 'inputs', 'sets', 'i.csv')
+    techs = pd.read_csv(_fpath, header=None).squeeze().str.lower()
+    valid_techs = [i for i in unitsize.index if i in techs.values]
+    wrong = [i for i in discrete_techs if i not in valid_techs]
+    if len(wrong):
+        err = (
+            f"{sw['GSw_UnitInvTechs']=} includes {wrong}, which are not in the unit size table "
+            f"specified by {sw['pras_unitsize_source']=} or inputs/sets/i.csv"
+        )
+        raise ValueError(err)
+    if len(discrete_techs) and int(sw['GSw_WaterMain']):
+        raise NotImplementedError('GSw_UnitInvTechs is incompatible with GSw_WaterMain')
+
     ### Compatible switch combinations
     if sw['GSw_LoadProfiles'] == 'historic':
         if ('demand_' + sw['demandscen'] +'.csv') not in os.listdir(os.path.join(reeds.io.reeds_path, 'inputs','load')) :
@@ -659,8 +675,9 @@ def warn_experimental(sw, force=0):
         'GSw_UnitInvTechs': '\n'.join([
             ('  - Investments for specified technologies are discretized to the unit capacities '
              'in the file specified by `pras_unitsize_source`, but retirements and upgrades '
-             'are not. Consider using a reduced `yearset` or setting `GSw_Retire = 0` to avoid '
-             'partial retirement of endogenously added units.'),
+             'are not. Consider setting `GSw_Retire = 0`, or modifying `yearset` to specify a '
+             'single future year (e.g. `2010..2025..5_2040`), to avoid partial retirement '
+             'of endogenously added units.'),
             ('  - The default CPLEX solver options have not been optimized for MILP problems. '
              'If solve times are slow, consider creating a new reeds/solver/cplex.op* file with '
              'different settings.'),

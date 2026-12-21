@@ -162,7 +162,7 @@ cc_scale(i,r,ccseason,t) = round(cc_scale(i,r,ccseason,t), 4) ;
 * --- Solve Supply Side ---
 *==============================
 
-solve ReEDSmodel using lp minimizing z ;
+solve ReEDSmodel using %GSw_ModelType% minimizing z ;
 
 * record objective function values 
 z_rep_inv(t)$tmodel(t) = Z_inv.l(t) ;
