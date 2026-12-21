@@ -257,6 +257,42 @@ def test_repo_none_scenario(tmp_path):
     ]:
         df = getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path)
         assert df.empty and len(df.columns) > 1, param
+    for param in ['techs_banned_rps', 'techs_banned_ces', 'techs_banned_imports_rps']:
+        assert getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path).empty, param
+
+
+# Leading columns of each input built from defaults.yaml (rectable and techs_banned need the
+# run's zones and are checked with their own fixtures)
+DEFAULT_INPUT_COLUMNS = {
+    'acp_disallowed': ['st', 'RPSCat', 'val'],
+    'acp_prices': ['st'],
+    'ces_fraction': ['*t', 'st'],
+    'forced_retirements': ['i', 'st', 't'],
+    'hydrofrac_policy': ['st', 'RPS_All', 'CES'],
+    'nuclear_subsidies': ['st', 'year'],
+    'offshore_req': ['st'],
+    'oosfrac': ['*st', 'value'],
+    'recstyle': ['*st', 'RPSCat', 'style'],
+    'rps_fraction': ['t', 'st'],
+    'storage_mandates': ['*st', 't', 'MW'],
+    'techs_banned_ces': ['i'],
+    'techs_banned_imports_rps': ['i'],
+    'techs_banned_rps': ['i'],
+    'unbundled_limit_ces': ['st'],
+    'unbundled_limit_rps': ['st'],
+}
+
+
+def test_default_input_columns_cover_policy_inputs():
+    expected = set(state_policies.POLICY_INPUTS) - {'rectable', 'techs_banned'}
+    assert set(DEFAULT_INPUT_COLUMNS) == expected
+
+
+@pytest.mark.parametrize('param, columns', DEFAULT_INPUT_COLUMNS.items())
+def test_repo_defaults_write_every_input(tmp_path, param, columns):
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
+    df = getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path)
+    assert len(df) and list(df.columns[:len(columns)]) == columns
 
 
 @pytest.mark.parametrize('param, value', [
@@ -310,14 +346,6 @@ def get_rectable(inputs_case, GSw_ZoneSet='z90', scenario='default', policies=No
     return state_policies.get_rectable(REPO_POLICY_DIR, inputs_case).set_index('st')
 
 
-def test_rectable_matches_existing_input(tmp_path):
-    # Regions such as transreg/PJM reproduce the existing input with the default zones (z90)
-    dev = get_rectable(tmp_path)
-    existing = pd.read_csv(REPO_POLICY_DIR / 'rectable.csv', index_col='st')
-    assert set(dev.index) == set(existing.index)
-    assert set(dev.columns) == set(existing.columns)
-    pd.testing.assert_frame_equal(dev.loc[existing.index, existing.columns], existing)
-
 
 @pytest.mark.parametrize('GSw_ZoneSet', ['z48', 'z54', 'z70', 'z132', 'z134'])
 def test_rectable_same_for_zone_sets(tmp_path, GSw_ZoneSet):
@@ -348,41 +376,6 @@ def test_invalid_rectable_raises(tmp_path, trade):
         get_rectable(tmp_path, policies=policies)
 
 
-@pytest.mark.parametrize('param, csv, keys', [
-    ('acp_disallowed', 'acp_disallowed.csv', ['st', 'RPSCat']),
-    ('acp_prices', 'acp_prices.csv', ['st']),
-    ('offshore_req', 'offshore_req_default.csv', ['st']),
-    ('storage_mandates', 'storage_mandates.csv', ['*st', 't']),
-    ('forced_retirements', 'forced_retirements.csv', ['i', 'st']),
-    ('nuclear_subsidies', 'nuclear_subsidies.csv', ['st']),
-    ('oosfrac', 'oosfrac.csv', ['*st']),
-    ('recstyle', 'recstyle.csv', ['*st', 'RPSCat']),
-    ('unbundled_limit_ces', 'unbundled_limit_ces.csv', ['st']),
-    ('unbundled_limit_rps', 'unbundled_limit_rps.csv', ['st']),
-])
-def test_repo_defaults_match_existing_inputs(tmp_path, param, csv, keys):
-    # While both approaches run in parallel, the YAML must reproduce the existing inputs
-    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
-    dev = getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path)
-    existing = pd.read_csv(REPO_POLICY_DIR / csv)
-    pd.testing.assert_frame_equal(
-        dev.sort_values(keys).reset_index(drop=True),
-        existing.sort_values(keys).reset_index(drop=True),
-    )
-
-
-@pytest.mark.parametrize('param', [
-    'techs_banned_rps', 'techs_banned_ces', 'techs_banned_imports_rps',
-])
-def test_rps_ces_techs_banned_match_existing_inputs(tmp_path, param):
-    # Tech groups such as GEO_EGS reproduce the existing lists of techs
-    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
-    dev = getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path).set_index('i')
-    existing = pd.read_csv(REPO_POLICY_DIR / f'{param}.csv', index_col='i')
-    pd.testing.assert_frame_equal(
-        dev.fillna(0).astype(int).sort_index(), existing.fillna(0).astype(int).sort_index())
-    state_policies.write_run_policies(REPO_POLICY_DIR, 'none', tmp_path)
-    assert getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path).empty
 
 
 @pytest.mark.parametrize('value', [
@@ -444,15 +437,6 @@ def test_repo_long_island_nuclear_scenario(tmp_path):
     pd.testing.assert_frame_equal(dev.drop('Nuclear').sort_index(), default.sort_index())
 
 
-def test_techs_banned_matches_existing_input(tmp_path):
-    from reeds.input_processing import copy_files
-    dev, dev_nuclear, r_county = get_techs_banned(tmp_path)
-    existing, existing_nuclear = copy_files.read_banned_tech_file(
-        str(REPO_POLICY_DIR / 'techs_banned.yaml'), 'techs_banned.yaml', str(tmp_path), r_county)
-    pd.testing.assert_frame_equal(
-        dev.set_index('i').sort_index(), existing.set_index('i').sort_index())
-    assert sorted(dev_nuclear['*r']) == sorted(existing_nuclear['*r'])
-
 
 @pytest.mark.parametrize('GSw_NukeStateBan', [0, 1, 2])
 @pytest.mark.parametrize('kinds, mode_ban, full_bans', [
@@ -493,15 +477,6 @@ def test_invalid_techs_banned_raise(tmp_path, techs_banned):
     with pytest.raises((ValueError, NotImplementedError)):
         get_techs_banned(tmp_path, policies)
 
-
-def test_hydrofrac_policy_matches_existing_input(tmp_path):
-    # States missing from either file are 0, which is also what GAMS reads for them
-    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
-    dev = state_policies.get_hydrofrac_policy(REPO_POLICY_DIR, tmp_path).set_index('st')
-    existing = pd.read_csv(REPO_POLICY_DIR / 'hydrofrac_policy.csv', index_col='st')
-    states = dev.index.union(existing.index)
-    pd.testing.assert_frame_equal(
-        dev.reindex(states, fill_value=0.0), existing.reindex(states, fill_value=0.0))
 
 
 @pytest.fixture
@@ -612,7 +587,8 @@ def test_default_file_is_required(fraction_dirs):
 
 
 @pytest.mark.parametrize('rows, match', [
-    ({'*t': [2030], 'st': ['VA'], 'ces': [0.5]}, 'must have the columns of ces_fraction.csv'),
+    ({'*t': [2030], 'st': ['VA'], 'ces': [0.5]},
+     r"must have the columns \['\*t', 'st', 'Value'\]"),
     ({'*t': [2030, 2030], 'st': ['VA', 'VA'], 'Value': [0.5, 0.6]}, 'more than once'),
     ({'*t': [2030], 'st': ['VA'], 'Value': [1.5]}, r'^ces_fraction:default_file:Value must be between'),
     ({'*t': [2030], 'st': ['XX'], 'Value': [0.5]}, 'unknown states'),
@@ -755,7 +731,10 @@ def test_storage_override_file_wins_for_its_states(fraction_dirs):
 def test_repo_example_storage_targets(tmp_path):
     state_policies.write_run_policies(REPO_POLICY_DIR, 'example_storage_targets', tmp_path)
     storage = state_policies.get_storage_mandates(REPO_POLICY_DIR, tmp_path).set_index(['*st', 't']).MW
-    existing = pd.read_csv(REPO_POLICY_DIR / 'storage_mandates.csv').set_index(['*st', 't']).MW
+    (tmp_path / 'default').mkdir()
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path / 'default')
+    existing = state_policies.get_storage_mandates(
+        REPO_POLICY_DIR, tmp_path / 'default').set_index(['*st', 't']).MW
     targets = pd.read_csv(REPO_POLICY_DIR / 'scenarios' / 'example_storage_targets.csv')
     for row in targets.itertuples():
         assert storage[(row[1], 2050)] == row.MW and (row[1], row.t - 1) not in storage.index
@@ -765,16 +744,16 @@ def test_repo_example_storage_targets(tmp_path):
         check_dtype=False)
 
 
-def test_storage_override_file_can_reproduce_existing_input(fraction_dirs):
+def test_storage_override_file_can_reproduce_defaults(fraction_dirs):
     policy_dir, inputs_case = fraction_dirs
-    shutil.copy(REPO_POLICY_DIR / 'storage_mandates.csv', policy_dir / 'all.csv')
+    default = get_storage(policy_dir, inputs_case)
+    default.reset_index().to_csv(policy_dir / 'all.csv', index=False)
     pd.testing.assert_series_equal(
-        get_storage(policy_dir, inputs_case, {'override_file': 'all.csv'}),
-        get_storage(policy_dir, inputs_case))
+        get_storage(policy_dir, inputs_case, {'override_file': 'all.csv'}), default)
 
 
 @pytest.mark.parametrize('rows, match', [
-    ({'st': ['MA'], 't': [2030], 'MW': [5000]}, 'must have the columns of storage_mandates.csv'),
+    ({'st': ['MA'], 't': [2030], 'MW': [5000]}, r"must have the columns \['\*st', 't', 'MW'\]"),
     ({'*st': ['MA', 'MA'], 't': [2030, 2030], 'MW': [1, 2]}, 'more than once'),
     ({'*st': ['XX'], 't': [2030], 'MW': [5000]}, 'unknown states'),
     ({'*st': ['MA'], 't': [2030], 'MW': [-1]}, 'negative MW'),
@@ -797,10 +776,10 @@ def test_invalid_storage_entries_raise(fraction_dirs, override, match):
 
 
 WIDE_OVERRIDES = [
-    ('rps_ces', 'acp_prices', 'acp_prices.csv'),
-    ('rps_ces', 'unbundled_limit_rps', 'unbundled_limit_rps.csv'),
-    ('rps_ces', 'unbundled_limit_ces', 'unbundled_limit_ces.csv'),
-    ('offshore_wind_mandates', 'offshore_req', 'offshore_req_default.csv'),
+    ('rps_ces', 'acp_prices'),
+    ('rps_ces', 'unbundled_limit_rps'),
+    ('rps_ces', 'unbundled_limit_ces'),
+    ('offshore_wind_mandates', 'offshore_req'),
 ]
 
 
@@ -811,13 +790,13 @@ def get_wide(policy_dir, inputs_case, policy, param, override=None):
     return getattr(state_policies, f'get_{param}')(policy_dir, inputs_case).set_index('st')
 
 
-@pytest.mark.parametrize('policy, param, csv', WIDE_OVERRIDES)
-def test_wide_override_file_can_reproduce_existing_input(fraction_dirs, policy, param, csv):
+@pytest.mark.parametrize('policy, param', WIDE_OVERRIDES)
+def test_wide_override_file_can_reproduce_defaults(fraction_dirs, policy, param):
     policy_dir, inputs_case = fraction_dirs
-    shutil.copy(REPO_POLICY_DIR / csv, policy_dir / 'all.csv')
+    default = get_wide(policy_dir, inputs_case, policy, param)
+    default.reset_index().to_csv(policy_dir / 'all.csv', index=False)
     pd.testing.assert_frame_equal(
-        get_wide(policy_dir, inputs_case, policy, param, {'override_file': 'all.csv'}),
-        get_wide(policy_dir, inputs_case, policy, param))
+        get_wide(policy_dir, inputs_case, policy, param, {'override_file': 'all.csv'}), default)
     assert (inputs_case / state_policies.RUN_FILES_DIR / 'all.csv').is_file()
 
 
@@ -861,8 +840,8 @@ def test_invalid_wide_override_files_raise(fraction_dirs, rows, match):
             {'override_file': 'limits.csv'})
 
 
-@pytest.mark.parametrize('policy, param, csv', WIDE_OVERRIDES)
-def test_wide_override_file_must_be_a_file_name(fraction_dirs, policy, param, csv):
+@pytest.mark.parametrize('policy, param', WIDE_OVERRIDES)
+def test_wide_override_file_must_be_a_file_name(fraction_dirs, policy, param):
     with pytest.raises(ValueError, match='must be a file name'):
         get_wide(*fraction_dirs, policy, param, {'override_file': {2030: 1}})
 

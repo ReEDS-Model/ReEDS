@@ -74,11 +74,11 @@ ACP_CATEGORIES = {
 ### GAMS has no independent bundled RPS/CES requirement equation, so ACP flags for these are not written
 ACP_UNWRITTEN = ['RPS_Bundled', 'CES_Bundled']
 ### techs_banned tech group whose bans follow GSw_NukeStateBan, and the techs_banned row it
-### is written as (all zeros, to match the existing techs_banned.csv)
+### is written as (all zeros, since the nuclear ban is applied with the zone list)
 NUCLEAR_BAN_GROUP = 'NUCLEAR'
 NUCLEAR_BAN = 'nuclear'
 ### Inputs (runfiles.csv filename stems) built from the YAML
-DEV_INPUTS = [
+POLICY_INPUTS = [
     'acp_disallowed', 'acp_prices', 'ces_fraction', 'forced_retirements', 'hydrofrac_policy',
     'nuclear_subsidies', 'offshore_req',
     'oosfrac', 'recstyle', 'rectable', 'rps_fraction', 'storage_mandates', 'techs_banned',
@@ -410,8 +410,8 @@ def read_wide_override(entries, inputs_case, param, states=None):
     df = pd.read_csv(Path(inputs_case, RUN_FILES_DIR, spec), dtype={'st': str})
     if (df.columns[0] != 'st') or not all(c.isdigit() for c in df.columns[1:]):
         raise ValueError(
-            f'{name}: {spec} must have a st column and one column per year, as {param}.csv '
-            f'does; got {list(df.columns)}')
+            f'{name}: {spec} must have a st column and one column per year; '
+            f'got {list(df.columns)}')
     duplicates = sorted(df.loc[df.st.duplicated(), 'st'])
     if duplicates:
         raise ValueError(f'{name}: {spec} lists a state more than once: {duplicates}')
@@ -546,15 +546,14 @@ def fill_fractions(years, values, points, method):
 
 
 def read_policy_file(spec, inputs_case, param, key, columns, keys):
-    """The file named by a default_file or override_file key, in the layout of {param}.csv"""
+    """The file named by a default_file or override_file key, with the given columns"""
     name = f'{param}:{key}'
     if not isinstance(spec, str):
         raise ValueError(f'{name} must be a file name; got {spec!r}')
     df = pd.read_csv(Path(inputs_case, RUN_FILES_DIR, spec))
     if list(df.columns) != list(columns):
         raise ValueError(
-            f'{name}: {spec} must have the columns of {param}.csv '
-            f'({list(columns)}); got {list(df.columns)}')
+            f'{name}: {spec} must have the columns {list(columns)}; got {list(df.columns)}')
     duplicates = df.loc[df.duplicated(keys), keys]
     if not duplicates.empty:
         raise ValueError(
@@ -698,7 +697,7 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
     """
     Largest fraction of each state's requirement that can be met with unbundled credits, by
     state (rows) and year (columns) over the RPS/CES years; years before a state's first
-    listed year are left blank, as in the existing inputs
+    listed year are left blank
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, entries = split_fill_method(rps_ces[param], f'rps_ces:{param}')
@@ -879,7 +878,7 @@ def get_offshore_req(policy_dir, inputs_case):
     df = pd.DataFrame(
         {st: fill_years(req, years, method).fillna(0) for st, req in offshore_req.items()}
     ).T.rename_axis('st')
-    # Write whole-number years as integers, as pandas does when reading the existing input
+    # Write whole-number requirements without decimals
     df = df.astype({y: int for y in years if (df[y] % 1 == 0).all()})
     df.columns = df.columns.astype(str)
     if not offshore['GSw_OfsWindMandate']:
