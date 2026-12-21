@@ -182,14 +182,12 @@ def check_settings(policies, source):
                 )
                 raise ValueError(
                     f'{source}: {name} = {value!r} but must be one of {allowed}{hint}')
-    # GAMS applies these only with the state RPS/CES on
-    for policy, setting in [
-        ('rps_ces', 'GSw_StateRPS_Carveouts'), ('offshore_wind_mandates', 'GSw_OfsWindMandate')
-    ]:
-        if policies[policy][setting] and not policies['rps_ces']['GSw_StateRPS']:
-            warnings.warn(
-                f'{source}: {policy}:{setting} = {policies[policy][setting]} has no effect '
-                'with rps_ces:GSw_StateRPS = 0')
+    # GAMS applies the carveouts only with the state RPS/CES on
+    if policies['rps_ces']['GSw_StateRPS_Carveouts'] and not policies['rps_ces']['GSw_StateRPS']:
+        warnings.warn(
+            f'{source}: rps_ces:GSw_StateRPS_Carveouts = '
+            f"{policies['rps_ces']['GSw_StateRPS_Carveouts']} has no effect "
+            'with rps_ces:GSw_StateRPS = 0')
     # The switch is still passed to GAMS, but the YAML then bans nuclear in no zone
     if (not policies['tech_bans']['enabled']) and policies['tech_bans']['GSw_NukeStateBan']:
         warnings.warn(
@@ -905,12 +903,8 @@ def get_offshore_req(policy_dir, inputs_case):
     # Write whole-number years as integers, as pandas does when reading the existing input
     df = df.astype({y: int for y in years if (df[y] % 1 == 0).all()})
     df.columns = df.columns.astype(str)
-    # Written whatever the switches, as on main: GAMS gates the mandate with Sw_StateRPS, but
-    # still uses the data to allow offshore wind before its first year in mandate states.
-    # TODO: restore once GAMS no longer reads the data outside the mandate
-    # if not (offshore['GSw_OfsWindMandate']
-    #         and read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']):
-    #     df = df.iloc[0:0]
+    if not offshore['GSw_OfsWindMandate']:
+        df = df.iloc[0:0]
     return df.reset_index()
 
 

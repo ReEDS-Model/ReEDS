@@ -306,8 +306,7 @@ tech_bans:
       36059: {tech_groups: [NUCLEAR]}
       36103: {tech_groups: [NUCLEAR]}
 offshore_wind_mandates:
-  # Offshore wind mandates: 0 off, 1 on; requires `rps_ces: GSw_StateRPS: 1` (above) and
-  # `GSw_OfsWind` in `cases_{suffix}.csv`
+  # Offshore wind mandates: 0 off, 1 on; requires `GSw_OfsWind` in `cases_{suffix}.csv`
   GSw_OfsWindMandate: 1
   offshore_req:
     # Cumulative offshore wind capacity [MW] required by state, as a {year: MW} map; the

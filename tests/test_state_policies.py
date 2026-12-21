@@ -134,19 +134,19 @@ def test_invalid_settings_raise(policy_dir, override):
         state_policies.get_policies(policy_dir, 'a')
 
 
-@pytest.mark.parametrize('override, match', [
-    ({'rps_ces': {'GSw_StateRPS_Carveouts': 1},
-      'offshore_wind_mandates': {'GSw_OfsWindMandate': 0}},
-     'rps_ces:GSw_StateRPS_Carveouts'),
-    # offshore_wind_mandates is on in the defaults
-    ({}, 'offshore_wind_mandates:GSw_OfsWindMandate'),
-])
-def test_settings_without_rps_ces_warn(policy_dir, override, match):
-    write_override(policy_dir, 'a', {**override, 'rps_ces': {
-        'GSw_StateRPS': 0, **override.get('rps_ces', {})}})
-    with pytest.warns(UserWarning, match=match):
+def test_carveouts_without_rps_ces_warn(policy_dir):
+    write_override(policy_dir, 'a', {'rps_ces': {'GSw_StateRPS': 0, 'GSw_StateRPS_Carveouts': 1}})
+    with pytest.warns(UserWarning, match='rps_ces:GSw_StateRPS_Carveouts'):
         policies = state_policies.get_policies(policy_dir, 'a')
     assert state_policies.derive_switches(policies)['GSw_StateRPS'] == 0
+
+
+def test_offshore_mandate_without_rps_ces_does_not_warn(policy_dir, recwarn):
+    # GAMS applies the offshore mandate whatever GSw_StateRPS is
+    write_override(policy_dir, 'a', {'rps_ces': {'GSw_StateRPS': 0}})
+    policies = state_policies.get_policies(policy_dir, 'a')
+    assert not [w for w in recwarn if 'GSw_OfsWindMandate' in str(w.message)]
+    assert state_policies.derive_switches(policies)['GSw_OfsWindMandate'] == 1
 
 
 def test_nuclear_ban_without_tech_bans_warns(policy_dir):
@@ -199,7 +199,7 @@ def test_repo_defaults_match_cases_defaults():
 
 
 def test_offshore_req_written_without_rps_ces(tmp_path):
-    # As on main, the data is kept with the state RPS/CES off, since GAMS still reads it
+    # The offshore wind mandate applies whether or not the state RPS/CES is on
     state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
     default = state_policies.get_offshore_req(REPO_POLICY_DIR, tmp_path)
     assert len(default)
