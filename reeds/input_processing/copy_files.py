@@ -1044,10 +1044,19 @@ def write_miscellaneous_files(
 
     ### Single column from input table ###
 
-    pd.read_csv(
-        os.path.join(reeds_path,'inputs','emission_constraints','ng_crf_penalty.csv'), index_col='t',
-    )[sw['GSw_NG_CRF_penalty']].rename_axis('*t').to_csv(
-        os.path.join(inputs_case,'ng_crf_penalty.csv')
+    ng_carb_lifetime_cost_adjust = (
+        pd.read_csv(
+            os.path.join(reeds_path, 'inputs', 'emission_constraints', 'ng_crf_penalty.csv'),
+            index_col='t',
+        )
+        [sw['GSw_NG_CRF_penalty']]
+        .rename_axis('allt')
+        .rename('value')
+    )
+    reeds.io.write_to_inputs_h5(
+        ng_carb_lifetime_cost_adjust, 'ng_carb_lifetime_cost_adjust', inputs_case,
+        gamstype='parameter', units='unitless',
+        comment='cost adjustment for NG with full-region zero-carbon policy',
     )
 
     gwp = pd.read_csv(
@@ -1221,23 +1230,17 @@ def write_miscellaneous_files(
         comment='scenario probability (for stochastic optimization)',
     )
 
-    ## Unit sizes for ReEDS2PRAS
-    fpath_out = os.path.join(inputs_case, 'unitsize.csv')
-    if sw['pras_unitsize_source'] == 'atb':
-        shutil.copy(
-            os.path.join(reeds_path, 'inputs', 'plant_characteristics', 'unitsize_atb.csv'),
-            fpath_out,
-        )
-    elif sw['pras_unitsize_source'] == 'r2x':
-        fpath_in = os.path.join(reeds_path, 'inputs', 'plant_characteristics', 'pcm_defaults.json')
-        with open(fpath_in) as f:
-            pcm_defaults = json.load(f)
-        unitsize = pd.Series(
-            index=pcm_defaults.keys(),
-            data=[pcm_defaults[tech]['avg_capacity_MW'] for tech in pcm_defaults.keys()],
-            name='MW',
-        ).rename_axis('tech').dropna().astype(int)
-        unitsize.to_csv(fpath_out)
+    ### Unit sizes
+    unitsize = reeds.inputs.get_unitsizes(inputs_case)
+    ## Write csv for all techs for ReEDS2PRAS
+    unitsize.to_csv(Path(inputs_case, 'unitsize.csv'))
+    ## Write for only the techs subject to the discrete unit investment constraint for ReEDS
+    discrete_techs = reeds.inputs.parse_discrete_techs(sw.GSw_UnitInvTechs)
+    unitsize = unitsize.loc[discrete_techs]
+    reeds.io.write_to_inputs_h5(
+        unitsize.rename_axis('i'), 'unitsize', inputs_case, gamstype='parameter', units='MW',
+        comment='Characteristic unit sizes for generation technologies',
+    )
 
     # Rewrite report_params as GAMS-readable definitions
     param_csv_to_txt(
