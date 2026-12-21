@@ -15,7 +15,7 @@ An override file uses the same layout as `defaults.yaml` and lists only what it 
 
 Each policy is turned on or off by a setting (`GSw_StateRPS` for `rps_ces`, `GSw_BatteryMandate` for `storage_mandates`, `GSw_OfsWindMandate` for `offshore_wind_mandates`, and `enabled` for the others). Settings that share their names with GAMS switches accept the same values as the switch's `Choices` in `cases.csv` (e.g. `GSw_NukeStateBan: 0`, `1`, or `2`; see the comments in `defaults.yaml`), and when a run is launched they set the switch, replacing any value given in a cases file. Setting `tech_bans: enabled: false` while `GSw_NukeStateBan` is 1 or 2 raises a warning, because with tech bans off the YAML lists no zones for the nuclear ban to apply to.
 
-The merged result for each run is recorded in `inputs_case/state_policies.yaml`, and the switch values it sets (which replace the cases file values) are listed next to the cases file values in `inputs_case/state_policy_switches_dev.csv`.
+The merged result for each run is recorded in `inputs_case/state_policies.yaml`, and the switch values it sets (which replace the cases file values) are recorded with the run's other switches in `inputs_case/switches.csv`.
 
 Offshore wind mandate scenarios are written as override files. For example, an override that changes one state's trajectory lists only that state, and its `{year: MW}` map replaces the default trajectory for that state:
 

@@ -879,7 +879,6 @@ def write_batch_script(
             caseSwitches['statepolicyscen'],
         )
     )
-    cases_file_switches = {switchname: caseSwitches[switchname] for switchname in derived}
     for switchname, value in derived.items():
         caseSwitches[switchname] = value
         option = f' --{switchname}={value}'
@@ -900,9 +899,6 @@ def write_batch_script(
         statepolicyscen=caseSwitches['statepolicyscen'],
         inputs_case=inputs_case,
     )
-    ## Record the switches those policies imply next to the cases file values they replace
-    reeds.input_processing.state_policies.write_switch_record(
-        inputs_case, {**caseSwitches, **cases_file_switches})
 
     solveyears = reeds.inputs.parse_yearset(caseSwitches['yearset'])
 

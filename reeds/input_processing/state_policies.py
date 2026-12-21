@@ -4,9 +4,8 @@ named by statepolicyscen.
 
 runreeds.py merges the overrides onto defaults.yaml and records the result in
 inputs_case/state_policies.yaml. Each `get_` function reads that record and returns a
-dataframe in the same format as the input file it replaces, so copy_files.py can filter and
-write it the same way. While both approaches run in parallel, copy_files.py writes these
-outputs to {filename}_dev.csv for comparison; GAMS does not read them.
+dataframe in the format of the run input it builds, so copy_files.py can filter and write
+it like any other region-indexed input.
 """
 
 #%% Imports
@@ -105,8 +104,6 @@ WIDE_OVERRIDE_PARAMETERS = {
     'rps_ces': ['acp_prices', 'unbundled_limit_ces', 'unbundled_limit_rps'],
     'offshore_wind_mandates': ['offshore_req'],
 }
-### Switches implied by the merged policies, next to the values the run uses
-SWITCH_FILE = 'state_policy_switches_dev.csv'
 
 
 #%% Merging defaults and overrides
@@ -310,13 +307,6 @@ def compare_switches(policies, sw):
     return df
 
 
-def write_switch_record(inputs_case, sw):
-    """Record the switches implied by the run's merged policies next to the ones it uses"""
-    df = compare_switches(read_run_policies(inputs_case), sw)
-    df.to_csv(Path(inputs_case, SWITCH_FILE), index=False)
-    return df
-
-
 def write_run_policies(policy_dir, statepolicyscen, inputs_case):
     """Record the merged policies for a run in inputs_case"""
     policies = get_policies(policy_dir, statepolicyscen)
@@ -388,8 +378,10 @@ def get_acp_disallowed(policy_dir, inputs_case):
             (st, rpscat, 1) for rpscat in rpscats
             if rpscat in disallowed and rpscat not in ACP_UNWRITTEN)
     df = pd.DataFrame(rows, columns=['st', 'RPSCat', 'val'])
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not rps_ces['GSw_StateRPS']:
+    #     df = df.iloc[0:0]
     return df
 
 
@@ -477,8 +469,10 @@ def get_acp_prices(policy_dir, inputs_case):
             df.loc[st] = float(prices)
     df.columns = df.columns.astype(str)
     # Validated above either way, so a disabled policy still has well-formed data
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not rps_ces['GSw_StateRPS']:
+    #     df = df.iloc[0:0]
     return df.reset_index()
 
 
@@ -498,8 +492,10 @@ def get_oosfrac(policy_dir, inputs_case):
     check_fractions(rps_ces['oosfrac'], 'oosfrac')
     df = pd.DataFrame(
         [(st, float(v)) for st, v in rps_ces['oosfrac'].items()], columns=['*st', 'value'])
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not rps_ces['GSw_StateRPS']:
+    #     df = df.iloc[0:0]
     return df
 
 
@@ -524,8 +520,10 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
         [[st] + [float(hydrofrac.get(st, {}).get(c, 0)) for c in rpscats] for st in us_states],
         columns=['st'] + rpscats,
     )
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not rps_ces['GSw_StateRPS']:
+    #     df = df.iloc[0:0]
     return df
 
 
@@ -635,15 +633,19 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
 
 def get_rps_fraction(policy_dir, inputs_case):
     df = get_fraction_overrides(policy_dir, inputs_case, 'rps_fraction', RPS_FRACTION_COLUMNS)
-    if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
-        df = df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
+    #     df = df.iloc[0:0]
     return df
 
 
 def get_ces_fraction(policy_dir, inputs_case):
     df = get_fraction_overrides(policy_dir, inputs_case, 'ces_fraction', ['Value'])
-    if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
-        return df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
+    #     return df.iloc[0:0]
     # GAMS raises each CES requirement to at least RPS_All, so a lower override has no effect
     existing = pd.read_csv(Path(policy_dir, 'ces_fraction.csv'))
     rps = get_rps_fraction(policy_dir, inputs_case).rename(columns={'t': '*t'})
@@ -701,8 +703,10 @@ def get_recstyle(policy_dir, inputs_case):
             if styles.get(rpscat, 'end_use') != 'end_use'
         )
     df = pd.DataFrame(rows, columns=['*st', 'RPSCat', 'style'])
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not rps_ces['GSw_StateRPS']:
+    #     df = df.iloc[0:0]
     return df
 
 
@@ -731,8 +735,10 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
                 'list a nonzero limit in at least one year')
     df = pd.DataFrame(rows, index=years, dtype=float).T.rename_axis('st')
     df.columns = df.columns.astype(str)
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not rps_ces['GSw_StateRPS']:
+    #     df = df.iloc[0:0]
     return df.reset_index()
 
 
@@ -806,8 +812,10 @@ def get_rectable(policy_dir, inputs_case):
         .fillna(0).astype(int)
         .rename_axis('st')
     )
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # if not rps_ces['GSw_StateRPS']:
+    #     df = df.iloc[0:0]
     return df.reset_index()
 
 
@@ -841,7 +849,10 @@ def expand_techs(kinds, techs, tech_groups, name):
 def get_rps_ces_techs_banned(policy_dir, inputs_case, param):
     """1 for techs (rows) that are banned from the given policy in each state (columns)"""
     rps_ces = read_run_policies(inputs_case)['rps_ces']
-    techs_banned = rps_ces[param] if rps_ces['GSw_StateRPS'] else {}
+    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
+    # data is written regardless, as with the existing inputs
+    # techs_banned = rps_ces[param] if rps_ces['GSw_StateRPS'] else {}
+    techs_banned = rps_ces[param]
     techs, tech_groups = read_techs(policy_dir)
     us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
     unknown = sorted(set(techs_banned) - set(us_states))
