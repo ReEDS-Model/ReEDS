@@ -12,7 +12,6 @@ import datetime
 from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
-from reeds.input_processing import state_policies
 
 
 #%% ===========================================================================
@@ -106,11 +105,6 @@ def calc_financial_inputs(inputs_case):
     # Calculate the natural gas CRF penalty for states
     reeds.financials.calc_ng_crf_penalty_st(
         inputs_case, modeled_years, financials_sys, sw, tech_groups)
-
-    # Build ng_crf_penalty_st from the state policy YAML, for comparison only (GAMS does not read it)
-    state_policies.get_ng_crf_penalty_st(
-        inputs_case, financials_sys, modeled_years, sw['sys_eval_years'],
-    ).to_csv(os.path.join(inputs_case, 'ng_crf_penalty_st_dev.csv'), index=False)
     df_ivt = df_ivt.merge(
         financials_sys[['t', 'pvf_capital', 'crf', 'crf_co2_incentive','crf_h2_incentive','d_real', 'd_nom', 'interest_rate_nom', 
                         'tax_rate', 'debt_fraction', 'rroe_nom']], 

@@ -7,7 +7,7 @@ An override file uses the same layout as `defaults.yaml` and lists only what it 
 - A `{year: value}` trajectory, a list (e.g. a state's `techs` under `techs_banned`), or a single value replaces the default entry as a whole
 - `null` removes an entry (e.g. `OR: null` under `techs_banned: st`); policies, settings, and parameters themselves cannot be removed
 - Unknown policies or parameters and invalid settings raise an error when the run is launched
-- Other problems, such as an unknown state or tech, a value out of range, or a bad file name, raise an error during input processing (in `copy_files.py`, or `calc_financial_inputs.py` for `ng_crf_penalty_st`)
+- Other problems, such as an unknown state or tech, a value out of range, or a bad file name, raise an error during input processing (in `copy_files.py`)
 - `acp_disallowed: {default: true}` disallows ACP purchases for every state and RPS/CES category (or `{default: {CES: true}}` for CES only; `{default: {RPS_All: true}}` still allows ACPs for the wind and solar carve-outs); a state's own values replace it for the ones they list, e.g. `NY: {CES: false}` to allow ACPs for NY's CES
 - `recstyle: {default: ...}` changes every state's style at once; states listed in `defaults.yaml` (RI and VT) keep their listed categories unless they are also changed or set to `null`
 - `fill_missing_values` (in `acp_prices`, `unbundled_limit_ces`, `unbundled_limit_rps`, `rps_fraction`, `ces_fraction`, `offshore_req`, and `storage_mandates`) is a single value, so an override replaces it, e.g. `storage_mandates: {storage_mandates: {fill_missing_values: linear_interpolation}}` to ramp mandates between listed years instead of holding each value; setting it to `null` raises an error

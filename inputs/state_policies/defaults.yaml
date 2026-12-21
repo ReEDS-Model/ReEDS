@@ -156,19 +156,6 @@ rps_ces:
         2035: 0.133333333, 2036: 0.12, 2037: 0.106666667, 2038: 0.093333333, 2039: 0.08,
         2040: 0.066666667, 2041: 0.053333333, 2042: 0.04, 2043: 0.026666667, 2044: 0.013333333,
         2045: 0}
-  ng_crf_penalty_st:
-    # Capital cost multiplier for new non-CCS gas in states that phase out gas, so new gas
-    # recovers its cost before the phaseout: 1 before `start`, `CRF(years left) / CRF(sys_eval_years)`
-    # at the run's real discount rate from `start` until `phaseout`, and `penalty_after_phaseout` from
-    # `phaseout` on
-    penalty_after_phaseout: 100
-    # Year the phaseout became law (`start`) and year by which all gas must be retired
-    # (`phaseout`), by state: {state: {start: year, phaseout: year}}
-    states:
-      DE: {start: 2024, phaseout: 2045}
-      IL: {start: 2021, phaseout: 2045}
-      NY: {start: 2019, phaseout: 2040}
-      VA: {start: 2020, phaseout: 2045}
   rectable:
     # Where each state's RPS/CES can get credits: {buyer: {unbundled: [sellers], bundled: [sellers]}}.
     # Bundled sellers can provide only credits bundled with their energy. Sellers are states,

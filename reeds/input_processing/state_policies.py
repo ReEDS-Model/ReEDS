@@ -6,8 +6,7 @@ runreeds.py merges the overrides onto defaults.yaml and records the result in
 inputs_case/state_policies.yaml. Each `get_` function reads that record and returns a
 dataframe in the same format as the input file it replaces, so copy_files.py can filter and
 write it the same way. While both approaches run in parallel, copy_files.py writes these
-outputs to {filename}_dev.csv for comparison; GAMS does not read them. ng_crf_penalty_st
-needs the run's financials, so calc_financial_inputs.py writes it instead.
+outputs to {filename}_dev.csv for comparison; GAMS does not read them.
 """
 
 #%% Imports
@@ -42,7 +41,7 @@ SETTINGS = {
 PARAMETERS = {
     'rps_ces': [
         'acp_disallowed', 'acp_prices', 'oosfrac', 'recstyle',
-        'unbundled_limit_ces', 'unbundled_limit_rps', 'ng_crf_penalty_st', 'rectable',
+        'unbundled_limit_ces', 'unbundled_limit_rps', 'rectable',
         'techs_banned_rps', 'techs_banned_ces', 'techs_banned_imports_rps', 'hydrofrac_policy',
         'rps_fraction', 'ces_fraction',
     ],
@@ -743,55 +742,6 @@ def get_unbundled_limit_ces(policy_dir, inputs_case):
 
 def get_unbundled_limit_rps(policy_dir, inputs_case):
     return get_unbundled_limit(policy_dir, inputs_case, 'unbundled_limit_rps')
-
-
-def get_ng_crf_penalty_st(inputs_case, financials_sys, modeled_years, sys_eval_years):
-    """
-    Capital cost multiplier for new non-CCS gas in modeled states that phase out gas, by
-    modeled year and state, from the run's real discount rate and CRF for each year
-    (financials_sys, as computed in calc_financial_inputs.py)
-    """
-    rps_ces = read_run_policies(inputs_case)['rps_ces']
-    penalty = rps_ces['ng_crf_penalty_st']
-    after_phaseout = float(penalty['penalty_after_phaseout'])
-    if after_phaseout < 1:
-        raise ValueError('ng_crf_penalty_st:penalty_after_phaseout must be at least 1')
-    for st, dates in penalty['states'].items():
-        if (
-            set(dates) != {'start', 'phaseout'}
-            or not all(isinstance(y, int) for y in dates.values())
-            or dates['start'] >= dates['phaseout']
-        ):
-            raise ValueError(
-                f'ng_crf_penalty_st:states:{st} must be {{start: year, phaseout: year}} with '
-                f'start before phaseout, but is {dates}')
-    modeled_st = set(pd.read_csv(Path(inputs_case, 'hierarchy.csv')).st)
-    fin = financials_sys.set_index('t')
-    rows = []
-    for st, dates in sorted(penalty['states'].items()):
-        if st not in modeled_st:
-            continue
-        start, phaseout = dates['start'], dates['phaseout']
-        for t in modeled_years:
-            t = int(t)
-            if t < start:
-                value = 1
-            elif t < phaseout:
-                # New gas recovers its cost over the years left, or the full period if longer
-                value = round(
-                    reeds.financials.calc_crf(
-                        fin.d_real[t], min(phaseout - t, sys_eval_years))
-                    / fin.crf[t],
-                    2,
-                )
-            else:
-                value = after_phaseout
-            # Write whole numbers as integers, as in the existing input
-            rows.append((t, st, int(value) if value % 1 == 0 else value))
-    df = pd.DataFrame(rows, columns=['*t', 'st', 'value (CRF_X / CRF_30)'], dtype=object)
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df
 
 
 def get_rectable(policy_dir, inputs_case):

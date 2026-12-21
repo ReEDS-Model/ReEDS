@@ -299,16 +299,6 @@ def test_invalid_rps_ces_inputs_raise(tmp_path, param, value):
         getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path)
 
 
-def get_ng_crf_penalty_st(inputs_case, states, d_real=1.0558, scenario='default'):
-    """ng_crf_penalty_st for 2010-2050 at a constant real discount rate (including 1)"""
-    state_policies.write_run_policies(REPO_POLICY_DIR, scenario, inputs_case)
-    pd.DataFrame({'st': states}).to_csv(inputs_case / 'hierarchy.csv', index=False)
-    years = list(range(2010, 2051))
-    financials_sys = pd.DataFrame(
-        {'t': years, 'd_real': d_real, 'crf': reeds.financials.calc_crf(d_real, 30)})
-    return state_policies.get_ng_crf_penalty_st(inputs_case, financials_sys, years, 30)
-
-
 def get_rectable(inputs_case, GSw_ZoneSet='z90', scenario='default', policies=None):
     reeds.io.assemble_hierarchy(extra=False, GSw_ZoneSet=GSw_ZoneSet).to_csv(
         inputs_case / 'hierarchy_original.csv', index=False)
@@ -356,29 +346,6 @@ def test_invalid_rectable_raises(tmp_path, trade):
     policies['rps_ces']['rectable']['trade'].update(trade)
     with pytest.raises(ValueError):
         get_rectable(tmp_path, policies=policies)
-
-
-def test_ng_crf_penalty_st_modeled_states_and_disabled(tmp_path):
-    assert set(get_ng_crf_penalty_st(tmp_path, ['NY', 'CA']).st) == {'NY'}
-    disabled = get_ng_crf_penalty_st(tmp_path, ['NY'], scenario='none')
-    assert disabled.empty and len(disabled.columns) == 3
-
-
-@pytest.mark.parametrize('value', [
-    {'penalty_after_phaseout': 0.5},
-    {'states': {'DE': {'start': 2024, 'phaseout': 2045.5}}},
-    {'states': {'DE': {'start': 2045, 'phaseout': 2045}}},
-    {'states': {'DE': {'phaseout': 2045}}},
-])
-def test_invalid_ng_crf_penalty_st_raises(tmp_path, value):
-    policies = state_policies.get_policies(REPO_POLICY_DIR)
-    policies['rps_ces']['ng_crf_penalty_st'].update(value)
-    with open(tmp_path / state_policies.RUN_FILE, 'w') as f:
-        yaml.safe_dump(policies, f)
-    pd.DataFrame({'st': ['DE']}).to_csv(tmp_path / 'hierarchy.csv', index=False)
-    financials_sys = pd.DataFrame({'t': [2030], 'd_real': 1.05, 'crf': 0.065})
-    with pytest.raises(ValueError):
-        state_policies.get_ng_crf_penalty_st(tmp_path, financials_sys, [2030], 30)
 
 
 @pytest.mark.parametrize('param, csv, keys', [
