@@ -2501,6 +2501,7 @@ $onlisting
 ;
 $offempty
 
+$onempty
 table acp_price(st,allt) "$/REC - alternative compliance payment price for RPS constraint"
 $offlisting
 $ondelim
@@ -2508,6 +2509,7 @@ $include inputs_case%ds%acp_prices.csv
 $offdelim
 $onlisting
 ;
+$offempty
 
 RecStates(RPSCat,st,t)$[sum{htype, RecPerc(RPSCat,st,htype,t) } or sum{ast, rectable(ast,st) }] = yes ;
 

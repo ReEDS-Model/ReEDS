@@ -376,10 +376,8 @@ def get_acp_disallowed(policy_dir, inputs_case):
             (st, rpscat, 1) for rpscat in rpscats
             if rpscat in disallowed and rpscat not in ACP_UNWRITTEN)
     df = pd.DataFrame(rows, columns=['st', 'RPSCat', 'val'])
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not rps_ces['GSw_StateRPS']:
-    #     df = df.iloc[0:0]
+    if not rps_ces['GSw_StateRPS']:
+        df = df.iloc[0:0]
     return df
 
 
@@ -467,10 +465,8 @@ def get_acp_prices(policy_dir, inputs_case):
             df.loc[st] = float(prices)
     df.columns = df.columns.astype(str)
     # Validated above either way, so a disabled policy still has well-formed data
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not rps_ces['GSw_StateRPS']:
-    #     df = df.iloc[0:0]
+    if not rps_ces['GSw_StateRPS']:
+        df = df.iloc[0:0]
     return df.reset_index()
 
 
@@ -490,10 +486,8 @@ def get_oosfrac(policy_dir, inputs_case):
     check_fractions(rps_ces['oosfrac'], 'oosfrac')
     df = pd.DataFrame(
         [(st, float(v)) for st, v in rps_ces['oosfrac'].items()], columns=['*st', 'value'])
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not rps_ces['GSw_StateRPS']:
-    #     df = df.iloc[0:0]
+    if not rps_ces['GSw_StateRPS']:
+        df = df.iloc[0:0]
     return df
 
 
@@ -518,10 +512,8 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
         [[st] + [float(hydrofrac.get(st, {}).get(c, 0)) for c in rpscats] for st in us_states],
         columns=['st'] + rpscats,
     )
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not rps_ces['GSw_StateRPS']:
-    #     df = df.iloc[0:0]
+    if not rps_ces['GSw_StateRPS']:
+        df = df.iloc[0:0]
     return df
 
 
@@ -631,19 +623,15 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
 
 def get_rps_fraction(policy_dir, inputs_case):
     df = get_fraction_overrides(policy_dir, inputs_case, 'rps_fraction', RPS_FRACTION_COLUMNS)
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
-    #     df = df.iloc[0:0]
+    if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
+        df = df.iloc[0:0]
     return df
 
 
 def get_ces_fraction(policy_dir, inputs_case):
     df = get_fraction_overrides(policy_dir, inputs_case, 'ces_fraction', ['Value'])
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
-    #     return df.iloc[0:0]
+    if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
+        return df.iloc[0:0]
     # GAMS raises each CES requirement to at least RPS_All, so a lower override has no effect
     existing = pd.read_csv(Path(policy_dir, 'ces_fraction.csv'))
     rps = get_rps_fraction(policy_dir, inputs_case).rename(columns={'t': '*t'})
@@ -701,10 +689,8 @@ def get_recstyle(policy_dir, inputs_case):
             if styles.get(rpscat, 'end_use') != 'end_use'
         )
     df = pd.DataFrame(rows, columns=['*st', 'RPSCat', 'style'])
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not rps_ces['GSw_StateRPS']:
-    #     df = df.iloc[0:0]
+    if not rps_ces['GSw_StateRPS']:
+        df = df.iloc[0:0]
     return df
 
 
@@ -733,10 +719,8 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
                 'list a nonzero limit in at least one year')
     df = pd.DataFrame(rows, index=years, dtype=float).T.rename_axis('st')
     df.columns = df.columns.astype(str)
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not rps_ces['GSw_StateRPS']:
-    #     df = df.iloc[0:0]
+    if not rps_ces['GSw_StateRPS']:
+        df = df.iloc[0:0]
     return df.reset_index()
 
 
@@ -810,10 +794,8 @@ def get_rectable(policy_dir, inputs_case):
         .fillna(0).astype(int)
         .rename_axis('st')
     )
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # if not rps_ces['GSw_StateRPS']:
-    #     df = df.iloc[0:0]
+    if not rps_ces['GSw_StateRPS']:
+        df = df.iloc[0:0]
     return df.reset_index()
 
 
@@ -847,10 +829,7 @@ def expand_techs(kinds, techs, tech_groups, name):
 def get_rps_ces_techs_banned(policy_dir, inputs_case, param):
     """1 for techs (rows) that are banned from the given policy in each state (columns)"""
     rps_ces = read_run_policies(inputs_case)['rps_ces']
-    # TODO: restore once it's confirmed GAMS gates every use with Sw_StateRPS; until then the
-    # data is written regardless, as with the existing inputs
-    # techs_banned = rps_ces[param] if rps_ces['GSw_StateRPS'] else {}
-    techs_banned = rps_ces[param]
+    techs_banned = rps_ces[param] if rps_ces['GSw_StateRPS'] else {}
     techs, tech_groups = read_techs(policy_dir)
     us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
     unknown = sorted(set(techs_banned) - set(us_states))
@@ -947,11 +926,8 @@ def get_storage_mandates(policy_dir, inputs_case):
         mw = fill_years(mandate, years, method)
         rows.extend(zip([st] * len(years), years, mw.values))
     df = pd.DataFrame(rows, columns=['*st', 't', 'MW'])
-    # Written whatever the switch, as on main: GAMS gates the mandate with Sw_BatteryMandate, but
-    # still uses the data to allow batteries before their first year in mandate states.
-    # TODO: restore once GAMS no longer reads the data outside the mandate
-    # if not storage['GSw_BatteryMandate']:
-    #     df = df.iloc[0:0]
+    if not storage['GSw_BatteryMandate']:
+        df = df.iloc[0:0]
     return df
 
 
@@ -1039,10 +1015,8 @@ def get_techs_banned(policy_dir, inputs_case, r_county):
     for tech, scopes in scopes_by_tech.items():
         ban_regions = get_ban_regions(scopes, hierarchy, r_county, f'techs_banned:{tech}')
         if tech == NUCLEAR_BAN:
-            # Written whatever the switch, as on main; GAMS uses the list only if
-            # Sw_NukeStateBan is 1 or 2. TODO: restore to leave the list empty when it's 0
-            # if tech_bans['GSw_NukeStateBan']:
-            nuclear_ban_regions['*r'] = ban_regions
+            if tech_bans['GSw_NukeStateBan']:
+                nuclear_ban_regions['*r'] = ban_regions
         else:
             df.loc[tech, ban_regions] = 1
     return df.reset_index(names=['i']), nuclear_ban_regions

@@ -237,22 +237,27 @@ def test_repo_none_scenario(tmp_path):
     default_dir.mkdir()
     state_policies.write_run_policies(REPO_POLICY_DIR, 'default', default_dir)
     state_policies.write_run_policies(REPO_POLICY_DIR, 'none', tmp_path)
-    # As with the existing inputs, the RPS/CES and mandate data is kept with their switches off,
-    # since GAMS applies the switches
-    for param in [
-        'acp_prices', 'acp_disallowed', 'oosfrac', 'recstyle', 'unbundled_limit_ces',
-        'unbundled_limit_rps', 'hydrofrac_policy', 'rps_fraction', 'ces_fraction',
-        'techs_banned_rps', 'techs_banned_ces', 'techs_banned_imports_rps',
-        'offshore_req', 'storage_mandates',
-    ]:
-        getter = getattr(state_policies, f'get_{param}')
-        pd.testing.assert_frame_equal(
-            getter(REPO_POLICY_DIR, tmp_path), getter(REPO_POLICY_DIR, default_dir), obj=param)
     # Disabled policies keep their columns but have no rows
+    acp_prices = state_policies.get_acp_prices(REPO_POLICY_DIR, tmp_path)
+    acp_disallowed = state_policies.get_acp_disallowed(REPO_POLICY_DIR, tmp_path)
+    assert acp_prices.empty and acp_prices.columns[0] == 'st' and len(acp_prices.columns) > 1
+    assert acp_disallowed.empty and list(acp_disallowed.columns) == ['st', 'RPSCat', 'val']
+    # The mandate switches are off, so the mandate data has no rows; the defaults have some
+    for param in ['offshore_req', 'storage_mandates']:
+        getter = getattr(state_policies, f'get_{param}')
+        assert getter(REPO_POLICY_DIR, tmp_path).empty, param
+        assert len(getter(REPO_POLICY_DIR, default_dir)), param
     forced_retirements = state_policies.get_forced_retirements(REPO_POLICY_DIR, tmp_path)
     assert forced_retirements.empty and list(forced_retirements.columns) == ['i', 'st', 't']
     nuclear_subsidies = state_policies.get_nuclear_subsidies(REPO_POLICY_DIR, tmp_path)
     assert nuclear_subsidies.empty and list(nuclear_subsidies.columns) == ['st', 'year']
+    for param in [
+        'oosfrac', 'recstyle', 'unbundled_limit_ces', 'unbundled_limit_rps', 'hydrofrac_policy',
+        'rps_fraction', 'ces_fraction',
+    ]:
+        df = getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path)
+        assert df.empty and len(df.columns) > 1, param
+
 
 @pytest.mark.parametrize('param, value', [
     ('oosfrac', {'CA': 1.5}),
@@ -322,12 +327,8 @@ def test_rectable_same_for_zone_sets(tmp_path, GSw_ZoneSet):
         get_rectable(tmp_path, GSw_ZoneSet), get_rectable(tmp_path / 'z90'))
 
 
-def test_rectable_kept_with_rps_ces_off(tmp_path):
-    # As with the existing input, the data is kept with GSw_StateRPS=0 (scenario none)
-    (tmp_path / 'default').mkdir()
-    (tmp_path / 'none').mkdir()
-    pd.testing.assert_frame_equal(
-        get_rectable(tmp_path / 'none', scenario='none'), get_rectable(tmp_path / 'default'))
+def test_rectable_disabled(tmp_path):
+    assert get_rectable(tmp_path, scenario='none').empty
 
 
 @pytest.mark.parametrize('trade', [
@@ -380,10 +381,8 @@ def test_rps_ces_techs_banned_match_existing_inputs(tmp_path, param):
     existing = pd.read_csv(REPO_POLICY_DIR / f'{param}.csv', index_col='i')
     pd.testing.assert_frame_equal(
         dev.fillna(0).astype(int).sort_index(), existing.fillna(0).astype(int).sort_index())
-    # The data is kept with GSw_StateRPS=0 (scenario none), as with the existing input
     state_policies.write_run_policies(REPO_POLICY_DIR, 'none', tmp_path)
-    pd.testing.assert_frame_equal(
-        getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path).set_index('i'), dev)
+    assert getattr(state_policies, f'get_{param}')(REPO_POLICY_DIR, tmp_path).empty
 
 
 @pytest.mark.parametrize('value', [
@@ -470,9 +469,8 @@ def test_nuclear_bans(tmp_path, GSw_NukeStateBan, kinds, mode_ban, full_bans):
     df, nuclear, _ = get_techs_banned(tmp_path, policies)
     df = df.set_index('i')
     ca_zones = pd.read_csv(tmp_path / 'hierarchy.csv').query("st == 'CA'")['*r']
-    # NUCLEAR bans are listed in every mode, as on main (GAMS uses the list only in modes 1
-    # and 2), and techs listed by name are banned in every mode
-    expected = sorted(ca_zones) if mode_ban else []
+    # NUCLEAR bans are listed only in modes 1 and 2; techs listed by name are banned in every mode
+    expected = sorted(ca_zones) if mode_ban and GSw_NukeStateBan else []
     assert sorted(nuclear['*r']) == expected
     assert sorted(df.index[df.sum(axis=1) > 0]) == sorted(full_bans)
     for tech in full_bans:
@@ -975,8 +973,7 @@ def test_requirement_years_with_rps_ces_disabled(fraction_dirs):
     write_override(policy_dir, 'a', {
         'rps_ces': {'GSw_StateRPS': 0}, 'offshore_wind_mandates': {'GSw_OfsWindMandate': 0}})
     state_policies.write_run_policies(policy_dir, 'a', inputs_case)
-    # The data is kept with GSw_StateRPS=0, as with the existing input
-    assert not state_policies.get_rps_fraction(policy_dir, inputs_case).empty
+    assert state_policies.get_rps_fraction(policy_dir, inputs_case).empty
     # Storage mandates don't depend on GSw_StateRPS
     storage = state_policies.get_storage_mandates(policy_dir, inputs_case)
     assert not storage.empty and storage.t.max() == 2050
