@@ -634,6 +634,25 @@ def check_cases_format(dfcases:pd.DataFrame):
         raise ValueError(err)
 
 
+def set_int_iterations(dfcases:pd.DataFrame) -> pd.DataFrame:
+    """
+    Intertemporal runs update stress periods once per GSw_Int_MaxIter iteration,
+    so GSw_PRM_StressIterateMax is raised to GSw_Int_MaxIter if it is smaller
+    """
+    for case in dfcases:
+        if dfcases.loc['timetype', case] != 'int':
+            continue
+        int_maxiter = int(dfcases.loc['GSw_Int_MaxIter', case])
+        stress_maxiter = int(dfcases.loc['GSw_PRM_StressIterateMax', case])
+        if int_maxiter > stress_maxiter:
+            warn(
+                f'{case}: GSw_Int_MaxIter={int_maxiter} > GSw_PRM_StressIterateMax='
+                f'{stress_maxiter}, so setting GSw_PRM_StressIterateMax={int_maxiter}'
+            )
+            dfcases.loc['GSw_PRM_StressIterateMax', case] = str(int_maxiter)
+    return dfcases
+
+
 def warn_experimental(sw, force=0):
     """Warn the user when experimental feature are turned on"""
     experimental_features = {
@@ -648,7 +667,8 @@ def warn_experimental(sw, force=0):
         ]),
         'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.',
         'timetype': '\n'.join([
-            ('  - Intertemporal mode does not run resource adequacy.'),
+            ('  - Stress periods and PRM are updated between iterations (GSw_Int_MaxIter), '
+             'but capacity credit (GSw_PRM_CapCredit=1) is not supported.'),
             ('  - State CO2 caps count imported power as zero emissions in the initial solve; '
              'set GSw_Int_MaxIter >= 1 to update import emission rates between iterations.'),
         ]),

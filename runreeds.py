@@ -309,7 +309,7 @@ def setup_sequential(
 
 
 def setup_intertemporal(
-        caseSwitches, startiter, hpc,
+        caseSwitches, startiter, reeds_path, hpc,
         solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
     ):
     ### first save file from e_solveprep is just the case name
@@ -349,11 +349,35 @@ def setup_intertemporal(
         OPATH.writelines(
             reeds.inputs.solvestring_intertemporal(
                 batch_case, caseSwitches, i, restartfile, toLogGamsString, hpc,
+                stress_year=f'alli{i}',
             )
         )
 
         ## check to see if the save file exists
         OPATH.writelines(writeerrorcheck(os.path.join("g00files",savefile + ".g*")))
+
+        ## Run resource adequacy calculations for each solve year
+        for t, tnext in zip(solveyears, solveyears[1:] + solveyears[-1:]):
+            if (tnext > int(caseSwitches['GSw_SkipRAyear'])) or (t == max(solveyears)):
+                OPATH.writelines(
+                    f"\npython {Path('reeds', 'resource_adequacy', 'ra_calcs.py')} "
+                    f"{tnext} {t} {casedir} --iteration={i}\n")
+                OPATH.writelines(writeerrorcheck(os.path.join(
+                    "handoff", "reeds_data", f"ccdata_{t}.gdx")))
+                ## Resource adequacy plots after the last iteration
+                if i == niter-1:
+                    OPATH.writelines(
+                        f"python {Path('reeds','resource_adequacy','diagnostic_plots.py')} "
+                        f"--reeds_path={reeds_path} --casedir={casedir} --t={t} "
+                        f"--iteration={i} &\n")
+
+        ## Combine the years' stress periods and PRM for the next iteration
+        if i < niter-1:
+            OPATH.writelines(
+                f"python {Path('reeds', 'resource_adequacy', 'stress_periods.py')} "
+                f"{casedir} --iteration={i}\n")
+            OPATH.writelines(writeerrorcheck(os.path.join(
+                "inputs_case", f"stressalli{i+1}", "set_h.csv")))
 
         ## Run resource adequacy calculations (no need to run for final iteration);
         ## the ccdata handoff only exists for the capacity credit formulation
@@ -534,6 +558,7 @@ def setupEnvironment(
     ## Propagate debug setting
     if debug:
         df_cases.loc['debug'] = str(debug)
+    df_cases = reeds.checks.set_int_iterations(df_cases)
 
     caseSwitches, casenames, caseList = create_case_lists(
         df_cases=df_cases,
@@ -990,7 +1015,7 @@ def write_batch_script(
             )
         elif caseSwitches['timetype'] == 'int':
             setup_intertemporal(
-                caseSwitches, startiter, hpc,
+                caseSwitches, startiter, reeds_path, hpc,
                 solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
             )
         elif caseSwitches['timetype'] == 'win':
