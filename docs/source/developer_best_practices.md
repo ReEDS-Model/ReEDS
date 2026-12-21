@@ -1,4 +1,5 @@
 # Developer Resources
+
 ## Coding Standards and Conventions
 
 The following naming, rounding, and coding conventions apply to all new code contributed to ReEDS. Because these conventions were established after initial development, you may notice inconsistencies in the existing codebase--that's expected. The goal is consistency going forward, not comprehensiveness.
@@ -11,62 +12,63 @@ Since we have not yet adopted strict formatting guidelines, do not make code *fo
 ### Naming, Rounding, and Coding Conventions
 
 #### Naming Conventions
+
 **Note:** this section applies to the GAMS code, not Python. For Python, it's recommended to follow the [Pep 8 - Style Guide](https://peps.python.org/pep-0008/).
 
 **Category** | **Conventions** | **Examples** |
--------------| --------------- | ------------ |
-Folders | lowercase | `inputs`, `docs` | 
-Files | typically lowercase with underscores (acronyms often left as uppercase); output files noun first |  `battery_ATB_2024_moderate.csv`, `gen_ann` not `ann_gen` |
+------------- | --------------- | ------------ |
+Folders | lowercase | `inputs`, `docs` |
+Files | typically lowercase with underscores (acronyms often left as uppercase); output files noun first | `battery_ATB_2024_moderate.csv`, `gen_ann` not `ann_gen` |
 GAMS Files | letter-underscore prefix by category, alpha-ordered; numbering can help communicate ordering when multiple files share a category | `2_financials.gms`, `5_varfix.gms` |
 Parameters | lowercase with underscores, noun first; costs prefixed with "cost" | `curt_marg` not `marg_curt`, `cost_cap` |
 Variables | all caps, noun first | `INV`, `INV_TRANS` |
 Equations (model constraints) | prefixed with `eq_`, lowercase with underscores | `eq_reserve_margin` |
-Switches | `GSw_` prefix in `cases.csv`, upper camel case; within GAMS, numeric `GSw_` switches become scalars beginning with `Sw_`. For on/off switches, "OFF" = 0 and "ON" = 1. Avoid `|` and `~` in switch values. | `GSw_ReserveMargin`, `Sw_ReserveMargin` | 
+Switches | `GSw_` prefix in `cases.csv`, upper camel case; within GAMS, numeric `GSw_` switches become scalars beginning with `Sw_`. For on/off switches, "OFF" = 0 and "ON" = 1. Avoid ` | ` and `~` in switch values. | `GSw_ReserveMargin`, `Sw_ReserveMargin` |
 Indices/Sets | lowercase, short (1-2 letters) | `i` instead of `tech` |
 Aliases | repeated letter for single-letter sets | `rr` alias for `r` |
 Subsets | lowercase, short but descriptive | `bio(i)` is the subset of technologies that are biopower technologies |
-Crosswalk Sets | set names separated by underscores | `r_st(r, st)` is the crosswalk between region `r` and state `st` | 
+Crosswalk Sets | set names separated by underscores | `r_st(r, st)` is the crosswalk between region `r` and state `st` |
 
-_Names should be descriptive but concise. The preference is for `curt_marg` over `cm` or `curtailment_marginal`. When unsure, default to more descriptive.._
+*Names should be descriptive but concise. The preference is for `curt_marg` over `cm` or `curtailment_marginal`. When unsure, default to more descriptive..*
 
 #### Rounding Conventions
 
 Monetary values (e.g., costs, prices) should be rounded to two decimal places. Other parameters stored in plain text (e.g., csv files) should be rounded to no more than 3 significant figures.
 
-_Some exceptions to this might exist due to number scaling (e.g., emission rates)._
+*Some exceptions to this might exist due to number scaling (e.g., emission rates).*
 
 #### Coding Conventions
   
-* We don't enforce a strict line length limit in GAMS, but try to limit new code to ≤100 characters per line
+- We don't enforce a strict line length limit in GAMS, but try to limit new code to ≤100 characters per line
 
-* Declarations
-  * Blocks of declarations are preferred to individual line declarations
-  * Comments are required for each declaration
-    * Units should always be defined first (even if they are unitless) enclosed in "--"
-    * Example: cap_out(i,r,t)         "--MW-- capacity by region"
-  * Comments need not be comprehensive when set definitions make the description obvious
-    * CAP(i,v,r,t) "--MW-- capacity by technology i of vintage v in region r in year t"
-    * CAP(i,v,r,t) "--MW-- capacity by technology"
+- Declarations
+  - Blocks of declarations are preferred to individual line declarations
+  - Comments are required for each declaration
+    - Units should always be defined first (even if they are unitless) enclosed in "--"
+    - Example: cap_out(i,r,t)         "--MW-- capacity by region"
+  - Comments need not be comprehensive when set definitions make the description obvious
+    - CAP(i,v,r,t) "--MW-- capacity by technology i of vintage v in region r in year t"
+    - CAP(i,v,r,t) "--MW-- capacity by technology"
 
-* Ordering of indices
-  * The following indices should always appear first in the following order: (1)ortype (2)i (3)v (4)r (5)h
-  * The t (year) index should always be last
-  * Other sets should generally be ordered alphabetically, respecting the two conventions above
+- Ordering of indices
+  - The following indices should always appear first in the following order: (1)ortype (2)i (3)v (4)r (5)h
+  - The t (year) index should always be last
+  - Other sets should generally be ordered alphabetically, respecting the two conventions above
 
-* Qualifiers
-  * Enclosed with brackets "[]"
-  * No space between qualifiers
-  * example: $[qual1$qual2]
-  * Parenthesis should be used to make order of operations explicit
-    * Incorrect: $[not qual1 $not qual2]
-    * Correct: $[(not qual1)$(not qual2)]
-  * Operators "and", "not", and "or" should be lower case
+- Qualifiers
+  - Enclosed with brackets "[]"
+  - No space between qualifiers
+  - example: $[qual1$qual2]
+  - Parenthesis should be used to make order of operations explicit
+    - Incorrect: $[not qual1 $not qual2]
+    - Correct: $[(not qual1)$(not qual2)]
+  - Operators "and", "not", and "or" should be lower case
 
-* Equations (this applies to pre- and post-processing; model constraints)
-  * Each term should begin with a plus (+) or minus (-) sign, even the first term
-  * Summations
-    * Summation arguments should be bookended with braces "{}" sum{…}
-    * The summation will generally be separated into three parts that will appear on three different lines, with the closing } lining up with the opening {
+- Equations (this applies to pre- and post-processing; model constraints)
+  - Each term should begin with a plus (+) or minus (-) sign, even the first term
+  - Summations
+    - Summation arguments should be bookended with braces "{}" sum{…}
+    - The summation will generally be separated into three parts that will appear on three different lines, with the closing } lining up with the opening {
 
     ```text
     [+/-] sum{ ([indices]) $ [qualifiers] ,
@@ -80,37 +82,37 @@ _Some exceptions to this might exist due to number scaling (e.g., emission rates
         }
     ```
 
-  * For equations, sums should generally be split with terms on multiple lines. In some cases it will be more readable to leave the sum on one line (e.g., a short sum inside of a long sum).
-  * Each term of an equation should be separated by a new line; white space should be inserted between terms
-  * When reasonable, only one parameter should be multiplied by one variable
-    * for example, "heatrate [MBtu/MWh] *emissions rate of fuel [tons CO2/MBtu]* GENERATION [MWh]" should be "emissions rate of plant [tons CO2/MWh] * GENERATION [MWh]"
-    * this will help us limit numerical issues that result from the multiplication of two small numbers
-  * When multiplying parameters and variables, parameters should appear on the left and variables on the right
-  * Keep one space on either end of a mathematical operator (*, /, +, -). example: "curt_marg * GEN" rather than "curt_marg*GEN"
+  - For equations, sums should generally be split with terms on multiple lines. In some cases it will be more readable to leave the sum on one line (e.g., a short sum inside of a long sum).
+  - Each term of an equation should be separated by a new line; white space should be inserted between terms
+  - When reasonable, only one parameter should be multiplied by one variable
+    - for example, "heatrate [MBtu/MWh] *emissions rate of fuel [tons CO2/MBtu]* GENERATION [MWh]" should be "emissions rate of plant [tons CO2/MWh] * GENERATION [MWh]"
+    - this will help us limit numerical issues that result from the multiplication of two small numbers
+  - When multiplying parameters and variables, parameters should appear on the left and variables on the right
+  - Keep one space on either end of a mathematical operator (*, /, +, -). example: "curt_marg * GEN" rather than "curt_marg*GEN"
 
-* Do not use recursive calculations; new parameters should be created
-  * Example: "load = load *1.053" should be written as "busbarload = enduseload* 1.053"
-  * This will create consistency between the units specified in the parameter declaration and the use of the parameter
+- Do not use recursive calculations; new parameters should be created
+  - Example: "load = load *1.053" should be written as "busbarload = enduseload* 1.053"
+  - This will create consistency between the units specified in the parameter declaration and the use of the parameter
 
-* Comments
-  * Do not use inline comments (comments preceded by //). This helps to make it easier to find comments
-  * Do not use $ontext/$offtext except for headers at the beginning of files
-  * Include a space after the "*" to start a comment
-  * Do not use a comment to note an issue.  Use the Issues feature in GitHub to document and suggest revisions, instead.
-  * Example: Don’t do this:
+- Comments
+  - Do not use inline comments (comments preceded by //). This helps to make it easier to find comments
+  - Do not use $ontext/$offtext except for headers at the beginning of files
+  - Include a space after the "*" to start a comment
+  - Do not use a comment to note an issue.  Use the Issues feature in GitHub to document and suggest revisions, instead.
+  - Example: Don’t do this:
 
     ```text
     *!!!! this will need to be updated to the tophrs designation after the 8760 cv/curt method is implemented   
     ```
 
-* Other
-  * GAMS functions such as sum, max, smax, etc. should use {}; Example: avg_outage(i) = sum{h,hours(h)*outage(i,h)} / 8760 ;
-  * When including the semicolon on the end of a line there should be a space between the semicolon and the last character of the line (see previous example)
-  * When using `/ /` for a parameter declaration, place the closing semicolon on the same line as the final slash: `/ ;`
-  * Sums outside of equations (e.g., in `report.gms`) need not be split over multiple lines if they do not exceed the line limit
-  * Do not use hard-coded numbers in equations or calculations. Values should be assigned to an appropriate parameter name that is subsequently used in the code.
-  * Large input data tables should be loaded from individual data files for each table, preferably in *.csv format. Large data tables should not be manually written into the code but can be written dynamically by scripts or inserted with a $include statement.
-  * Compile-time conditionals should always use a tag (period + tag name) to clearly define the relationships between compile-time conditional statements. Failure to do so hurts readability sometimes leads to compilation errors. Example:
+- Other
+  - GAMS functions such as sum, max, smax, etc. should use {}; Example: avg_outage(i) = sum{h,hours(h)*outage(i,h)} / 8760 ;
+  - When including the semicolon on the end of a line there should be a space between the semicolon and the last character of the line (see previous example)
+  - When using `/ /` for a parameter declaration, place the closing semicolon on the same line as the final slash: `/ ;`
+  - Sums outside of equations (e.g., in `report.gms`) need not be split over multiple lines if they do not exceed the line limit
+  - Do not use hard-coded numbers in equations or calculations. Values should be assigned to an appropriate parameter name that is subsequently used in the code.
+  - Large input data tables should be loaded from individual data files for each table, preferably in *.csv format. Large data tables should not be manually written into the code but can be written dynamically by scripts or inserted with a $include statement.
+  - Compile-time conditionals should always use a tag (period + tag name) to clearly define the relationships between compile-time conditional statements. Failure to do so hurts readability sometimes leads to compilation errors. Example:
 
     ```text
     $ifthen.switch1 Sw_One==A
@@ -127,16 +129,16 @@ _Some exceptions to this might exist due to number scaling (e.g., emission rates
 
 #### Input Conventions
 
-* Where reasonable, data read into b_inputs should already be filtered to just the data needed by the model.
-  * The same applies to scenarios. If there are multiple scenario options in a single file (e.g. `inputs/emission_constraints/co2_cap.csv`), only the single scenario used in a model run should be copied to inputs_case and loaded in b_inputs.gms.
+- Where reasonable, data read into b_inputs should already be filtered to just the data needed by the model.
+  - The same applies to scenarios. If there are multiple scenario options in a single file (e.g. `inputs/emission_constraints/co2_cap.csv`), only the single scenario used in a model run should be copied to inputs_case and loaded in b_inputs.gms.
 
-* Input csv files that are written to inputs_case should have the same name as the GAMS parameter that reads that csv file.
-  * Example: trancap_init(r,rr,trtype) reads in trancap_init.csv
+- Input csv files that are written to inputs_case should have the same name as the GAMS parameter that reads that csv file.
+  - Example: trancap_init(r,rr,trtype) reads in trancap_init.csv
 
-* Parameters read into b_inputs should also include a header that has the set names and then units for the values.  An asterisk is required to keep GAMS from reading the header and throwing an error.
+- Parameters read into b_inputs should also include a header that has the set names and then units for the values.  An asterisk is required to keep GAMS from reading the header and throwing an error.
 
-* Parameters read into b_inputs should be surrounded by $offlisting and $onlisting so that they are not written to the .lst files.
-  * Example:
+- Parameters read into b_inputs should be surrounded by $offlisting and $onlisting so that they are not written to the .lst files.
+  - Example:
 
     ```text
     parameter ev_static_demand(r,allh,allt) "--MW-- static electricity load from EV charging by timeslice"
@@ -149,55 +151,55 @@ _Some exceptions to this might exist due to number scaling (e.g., emission rates
     / ;
     ```
 
-* When a file read into b_inputs was created by an upstream script within the repository, include a note indicating which script created the file.
-  * Example: "* Written by writecapdat.py"
+- When a file read into b_inputs was created by an upstream script within the repository, include a note indicating which script created the file.
+  - Example: "* Written by writecapdat.py"
 
-* In general, parameter declarations (which are in long format) are preferred to table declarations.  Table declarations are acceptable when the table format can significantly reduce the files size or when the format of the native data better matches the table format.
+- In general, parameter declarations (which are in long format) are preferred to table declarations.  Table declarations are acceptable when the table format can significantly reduce the files size or when the format of the native data better matches the table format.
 
-* Files used as inputs for the repository are always placed in an appropriate location within the "inputs" folder.  Input files are grouped topically.
+- Files used as inputs for the repository are always placed in an appropriate location within the "inputs" folder.  Input files are grouped topically.
 
-* When there are multiple input options for a given input, the input file name should be "{file}_{option}".  For example:
-  * battery_ATB_2024_moderate
-  * battery_ATB_2024_conservative
+- When there are multiple input options for a given input, the input file name should be "{file}_{option}".  For example:
+  - battery_ATB_2024_moderate
+  - battery_ATB_2024_conservative
 
-* If preprocessing is needed to create an input file that is placed in the ReEDS repository, the preprocessing scripts or workbooks should be included in the [ReEDS_Input_Processing repository](https://github.com/ReEDS-Model/ReEDS_Input_Processing). Data from external sources should be downloaded programmatically when possible.
+- If preprocessing is needed to create an input file that is placed in the ReEDS repository, the preprocessing scripts or workbooks should be included in the [ReEDS_Input_Processing repository](https://github.com/ReEDS-Model/ReEDS_Input_Processing). Data from external sources should be downloaded programmatically when possible.
 
-* Any scripts that preprocess data after a ReEDS run is started should be placed in the `reeds/input_processing` folder.
-  * Input processing scripts should start with a block of descriptive comments describing the purpose and methodology, and internal functions should use docstrings and liberal comments on functionality and assumptions.
+- Any scripts that preprocess data after a ReEDS run is started should be placed in the `reeds/input_processing` folder.
+  - Input processing scripts should start with a block of descriptive comments describing the purpose and methodology, and internal functions should use docstrings and liberal comments on functionality and assumptions.
 
-* Any costs read into b_inputs should already be in 2004$.  Cost adjustments in preprocessing scripts should rely on the deflator.csv file rather than have hard-coded conversions.
+- Any costs read into b_inputs should already be in 2004$.  Cost adjustments in preprocessing scripts should rely on the deflator.csv file rather than have hard-coded conversions.
 
-* In general, if inputs require calculations before they are ingested into b_inputs, those calculations should be done in Python rather than in GAMS. GAMS can be used for calculations where the GAMS syntax simplifies the calculation or where upstream dependencies make it challenging for the calculations to happen in Python preprocessing scripts.
+- In general, if inputs require calculations before they are ingested into b_inputs, those calculations should be done in Python rather than in GAMS. GAMS can be used for calculations where the GAMS syntax simplifies the calculation or where upstream dependencies make it challenging for the calculations to happen in Python preprocessing scripts.
 
-* In Python, file paths should be specified using `from pathlib import Path` and `Path(reeds.io.reeds_path, 'foldername', 'maybe_more_foldernames', 'filename.extension')` instead of writing out the filepath as a string with slashes.
+- In Python, file paths should be specified using `from pathlib import Path` and `Path(reeds.io.reeds_path, 'foldername', 'maybe_more_foldernames', 'filename.extension')` instead of writing out the filepath as a string with slashes.
 Use absolute filepaths whenever possible.
 
-* Data column headers should use the ReEDS set names when practical. 
-  * Example: data that include regions should use "r" for the column name rather than "ba", "reeds_ba", or "region".
+- Data column headers should use the ReEDS set names when practical.
+  - Example: data that include regions should use "r" for the column name rather than "ba", "reeds_ba", or "region".
 
-* Preprocessing scripts in input_processing should not change the working directory or use relative filepaths; absolute filepaths should be used wherever possible.
+- Preprocessing scripts in input_processing should not change the working directory or use relative filepaths; absolute filepaths should be used wherever possible.
 
-* When feasible, inputs used in the objective function (`d_objective.gms`) should be included in tests/objective_function_params.yaml. Inputs included in this .yaml file will be checked for missing values using input_processing/check_inputs.py.
+- When feasible, inputs used in the objective function (`d_objective.gms`) should be included in tests/objective_function_params.yaml. Inputs included in this .yaml file will be checked for missing values using input_processing/check_inputs.py.
 
 #### Input Data
 
-* In general, all inputs less than ~10 MB should be in .csv format.
-  * If the csv file would be larger than ~10 MB, then write it as a h5 file unless accessibility is especially important (e.g., the ReEDS_generator_database file needs to be easily accessible, so is kept as a csv file).  
-  * In some cases .txt files may be used as inputs if their format is especially convenient for the application.
+- In general, all inputs less than ~10 MB should be in .csv format.
+  - If the csv file would be larger than ~10 MB, then write it as a h5 file unless accessibility is especially important (e.g., the ReEDS_generator_database file needs to be easily accessible, so is kept as a csv file).  
+  - In some cases .txt files may be used as inputs if their format is especially convenient for the application.
 
-* Input files should be included in the repository when possible.
-  * Files too large to include in the repository or unnecessary for the repository (e.g., files used only for special circumstances, such as individual sites for wind and solar) should be uploaded to [Zenodo](https://zenodo.org/communities/nrel-reeds/records?q=&l=list&p=1&s=10&sort=newest) and can be copied to the local repository in the preprocessing steps.
-  * **Note:** files should only be added to Zenodo if they are of interest to users outside of ReEDS, well documented, and unlikely to change frequently.
+- Input files should be included in the repository when possible.
+  - Files too large to include in the repository or unnecessary for the repository (e.g., files used only for special circumstances, such as individual sites for wind and solar) should be uploaded to [Zenodo](https://zenodo.org/communities/nrel-reeds/records?q=&l=list&p=1&s=10&sort=newest) and can be copied to the local repository in the preprocessing steps.
+  - **Note:** files should only be added to Zenodo if they are of interest to users outside of ReEDS, well documented, and unlikely to change frequently.
 
-* Add units to raw data files
-  * When adding a new raw data file, include units in the column name to avoid confusion
-  * As an example, look at '/inputs/plant_characteristics/csp_ATB_2024_moderate.csv'
-    * The data in the "capcost" column are in unit of k$/MW or $/kW, although the units are not labeled
-    * As a best practice, "capcost" should be named "capcost_usd.per.kw" to make units clear
+- Add units to raw data files
+  - When adding a new raw data file, include units in the column name to avoid confusion
+  - As an example, look at '/inputs/plant_characteristics/csp_ATB_2024_moderate.csv'
+    - The data in the "capcost" column are in unit of k$/MW or $/kW, although the units are not labeled
+    - As a best practice, "capcost" should be named "capcost_usd.per.kw" to make units clear
 
-* Add comments to raw data files that represent GAMS subsets
-  * When adding a new raw data file that represents a GAMS subset, include column headers representing the GAMS set that each column's entries belong to, with the first column header being prepended by an asterisk (this allows GAMS to parse the first row of the .csv file as a comment)
-  * For an example, see '/inputs/sets/fuel2tech.csv'
+- Add comments to raw data files that represent GAMS subsets
+  - When adding a new raw data file that represents a GAMS subset, include column headers representing the GAMS set that each column's entries belong to, with the first column header being prepended by an asterisk (this allows GAMS to parse the first row of the .csv file as a comment)
+  - For an example, see '/inputs/sets/fuel2tech.csv'
 
 
 #### File Size and Storage Guidelines
@@ -205,39 +207,45 @@ Use absolute filepaths whenever possible.
 The goal is to keep ReEDS as lightweight as possible to facilitate faster cloning and better version control performance. The following guidelines help maintain repo efficiency while accommodating necessary data files.
 
 **General File Size Limits:**
-* **< 1 MB**: Include directly in the repository for plaintext files 
-* **1-10 MB**: Include in repository for essential files
-* **10-50 MB**: Generally avoid including in repository; use alternative storage solutions
-* **> 50 MB**: Never include directly in repository; must use alternative storage
+
+- **< 1 MB**: Include directly in the repository for plaintext files
+- **1-10 MB**: Include in repository for essential files
+- **10-50 MB**: Generally avoid including in repository; use alternative storage solutions
+- **> 50 MB**: Never include directly in repository; must use alternative storage
 
 **Storage Solution Guidelines:**
-* **Zenodo** (recommended for large, stable files):
-  * Use for files larger than 10 MB that are long-lived and of interest to external users
-  * Ideal for input files that rarely change
-  * Files can be downloaded programmatically during preprocessing steps
-  * Upload to the [NLR ReEDS Zenodo community](https://zenodo.org/communities/nrel-reeds/records?q=&l=list&p=1&s=10&sort=newest)
-  * Include clear documentation and version information
 
-* **Git LFS**:
-  * Small binary files can be stored using LFS
+- **Zenodo** (recommended for large, stable files):
+  - Use for files larger than 10 MB that are long-lived and of interest to external users
+  - Ideal for input files that rarely change
+  - Files can be downloaded programmatically during preprocessing steps
+  - Upload to the [NLR ReEDS Zenodo community](https://zenodo.org/communities/nrel-reeds/records?q=&l=list&p=1&s=10&sort=newest)
+  - Include clear documentation and version information
+
+- **Git LFS**:
+  - Small binary files can be stored using LFS
 
 **Implementation Notes:**
-* When adding large files, always consider whether the file is truly necessary in the repository
-* Document the storage decision and retrieval method in the relevant README or script comments
+
+- When adding large files, always consider whether the file is truly necessary in the repository
+- Document the storage decision and retrieval method in the relevant README or script comments
 
 
 ## Version Control and Testing
+
 ### ReEDS Versioning & Releases
+
 This section outlines the current ReEDS approach to versioning. You can find current and past ReEDS versions here: '[ReEDS Releases](https://github.com/reeds-model/reeds/releases)
 
 #### Versioning overview
 
-GitHub Releases are used to create ReEDS versions on a monthly cadence after a suite of tests are performed. More information on GitHub Releases can be found in the [GitHub Doc](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases). 
+GitHub Releases are used to create ReEDS versions on a monthly cadence after a suite of tests are performed. More information on GitHub Releases can be found in the [GitHub Doc](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
 
-Releases are based on Git tags, and the versioning scheme is `YYYY.MM.DD` (Year.Month.Day). The components are: 
+Releases are based on Git tags, and the versioning scheme is `YYYY.MM.DD` (Year.Month.Day). The components are:
+
 - `YYYY`: The four-digit year (e.g., 2025)
 - `MM`: The two-digit month when the version is created (e.g., 01 for January, 12 for December)
-- `DD`: The two-digit day when the version is created (e.g., 15 for the 15th day of the month) 
+- `DD`: The two-digit day when the version is created (e.g., 15 for the 15th day of the month)
 
 #### Tagging versions
 
@@ -249,14 +257,16 @@ There is a tag associated with each GitHub release and can be used in the follow
 - ReEDS2X tool versions should reference the last ReEDS version they're known to work for in their tag text or README
   - Each ReEDS run produces a meta.csv file with information on the branch, commit, and version of that run which can be used to determine the vintage of any given ReEDS run.
 - If you're using ReEDS2X for a side project and would like to tag versions for them to refer to, the suggested format is: `YYYY.MM.DD.PROJECTNAME`, where `YYYY.MM.DD` refers to the last version of main that has been merged into your project branch.
-  -	The same format can be used to tag specific versions of the model that are used for published analyses that are not merged into main, e.g. 2026.01.22.hybrids.
-  -	In general, please add custom components to the tail of the version number instead of the beginning to keep them easy to sort.
+  - The same format can be used to tag specific versions of the model that are used for published analyses that are not merged into main, e.g. 2026.01.22.hybrids.
+  - In general, please add custom components to the tail of the version number instead of the beginning to keep them easy to sort.
 
 
 ### Testing Guidelines
-This section outlines the recommended testing that should be performed on ReEDS prior to creating a pull request or a new version. 
+
+This section outlines the recommended testing that should be performed on ReEDS prior to creating a pull request or a new version.
 
 #### Post-process Test
+
 **This testing should be performed when a change is made that does not change model code or data that might impact model outputs. Ex: changing the color styles in bokeh output plot, or adjusting a post-processing script such as runstatus.py**
 
 1. Ensure the post-processing capabilities operate correctly on outputs from the most recent version of main
@@ -264,30 +274,33 @@ This section outlines the recommended testing that should be performed on ReEDS 
 2. Verify that the GitHub runner tests pass
 
 #### Light Test (Pacific Region)
+
 **This testing should be performed for changes to model code that are not expected to have any meaningful impact on the model solution. Examples include:**
 
-* **Rounding an input parameter**
+- **Rounding an input parameter**
 
-* **Changing the name of a column or model parameter**
+- **Changing the name of a column or model parameter**
 
-* **Updating code within an if statement where the if statement does not apply under default settings (e.g., "if int(sw.GSw_calc_powfrac):" where the default value of sw.GSw_calc_powfrac is 0)**
+- **Updating code within an if statement where the if statement does not apply under default settings (e.g., "if int(sw.GSw_calc_powfrac):" where the default value of sw.GSw_calc_powfrac is 0)**
 
-* **Adding a missing entry to runfiles.csv**
+- **Adding a missing entry to runfiles.csv**
 
-1. Do a comparison run of the default test case (cases_test.csv) against a test run from main and produce a comparison report. 
+1. Do a comparison run of the default test case (cases_test.csv) against a test run from main and produce a comparison report.
    - The report should be examined for any unexpected outputs and included in the pull request for review
 2. Verify that the GitHub runner tests pass
 
 #### Regular Test (Full U.S. Runs)
+
 **This testing should be performed for all other cases not covered by the post-process or light test**
 
-1. Do a comparison run of either USA_defaults or Mid_Case and a comparison of USA_decarb in cases_test.csv against equivalent runs from main. 
+1. Do a comparison run of either USA_defaults or Mid_Case and a comparison of USA_decarb in cases_test.csv against equivalent runs from main.
    - You should be able to reasonably explain changes in capacity, generation, transmission capacity, bulk system electricity price, system cost, and runtime
    - The comparison report should be included in the pull request
    - In most cases, you should run both the Mid_Case and USA_decarb.  Some simpler changes might only need a single scenario to provide enough confidence that the changes are operating as planned.  If you are unsure, just ask.
 2. Verify that the GitHub runner tests pass
 
 #### New Version Test
+
 **This testing is required for a new tagged and released version**
 
 The full set of scenarios in `cases_test.csv` is run and any failing cases from cases_test.csv will be noted in the release notes.
@@ -440,6 +453,7 @@ and inline HTML, which is used for superscripts and subscripts:
 
 
 ## Feature Development Workflow
+
 ### Opening Feature Issues Before Development
 
 Before starting development on new features, a new feature issue that describes the proposed changes should be opened. This workflow promotes open discussion and collaborative planning before work begins, ensuring that:
@@ -452,8 +466,9 @@ Before starting development on new features, a new feature issue that describes 
 #### When to Open a Feature Issue
 
 Open a feature issue for:
+
 - New model capabilities or functionality
-- Significant modifications to existing features 
+- Significant modifications to existing features
 - Changes that affect model behavior or outputs
 - Updates that require coordination across multiple components
 - Features that may impact other development work
@@ -461,6 +476,7 @@ Open a feature issue for:
 #### Feature Issue Best Practices
 
 When creating a feature issue:
+
 - **Use descriptive titles** that clearly indicate the feature being proposed
 - **Provide detailed descriptions** including:
   - The problem or need being addressed
@@ -472,6 +488,7 @@ When creating a feature issue:
 - **Update the issue** as the implementation evolves
 
 ## Pull Request Best Practices
+
 ### Best Practices for Creating Pull Requests
 
 Please follow these guidelines when planning and opening a pull request (PR):
@@ -481,7 +498,7 @@ Please follow these guidelines when planning and opening a pull request (PR):
   - Start each PR from the main branch
 
 - Review your own work and clean it up as much as possible before opening the PR for review
-  - Since more time is spent reading and running code than writing code, it's worth taking the extra time to make your code as performant and readable as possible 
+  - Since more time is spent reading and running code than writing code, it's worth taking the extra time to make your code as performant and readable as possible
 
 - Prior to opening a PR, perform the appropriate level of testing on your branch
   - The `USA_defaults` case in `cases_test.csv` should be run for most PRs
@@ -501,7 +518,7 @@ Please follow these guidelines when planning and opening a pull request (PR):
 - Authors of pull requests are expected to understand and be able to explain every change to code, data, or text in their pull request
   - This guidance applies when using large language model (LLM)-based coding assistants or chatbots, suggestions from StackOverflow, or any other external source during the preparation of a pull request
 
-- When opening the PR: 
+- When opening the PR:
   - Fill out the pull request template in detail prior to requesting a review
     - Ensure the title of your pull request is both descriptive and concise
       - This is crucial, as the title of your pull request will be used in the summary of changes for each new version of ReEDS
@@ -513,15 +530,19 @@ Please follow these guidelines when planning and opening a pull request (PR):
 - After opening the pull request, monitor the status of the automated tests (which run a few full test cases and the R2X translation) and fix any failed tests
 
 ### Resolving Merge Conflicts
+
 Sometimes you might run into merge conflicts when trying to merge your branch into another branch. Merge conflicts happen when there are competing commits that Git needs you to help decide which changes should be kept in the final merge.
 
-Merge conflicts must be resolved prior to merging a pull request and there are different ways to handle merge conflicts: 
-  * Simple merge conflicts can be resolved on GitHub. To learn more about how to do this, refer to GitHub's documentation on [Resolving merge conflicts on GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/addressing-merge-conflicts/resolving-a-merge-conflict-on-github)
+Merge conflicts must be resolved prior to merging a pull request and there are different ways to handle merge conflicts:
 
-  * Larger or more complex merge conflicts will need to be resolved using the command line and a text editor (e.g., VSCode). To learn more about how to do this, refer to GitHub's documentation on [Resolving merge conflicts using the command line](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/addressing-merge-conflicts/resolving-a-merge-conflict-using-the-command-line)
+- Simple merge conflicts can be resolved on GitHub. To learn more about how to do this, refer to GitHub's documentation on [Resolving merge conflicts on GitHub](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/addressing-merge-conflicts/resolving-a-merge-conflict-on-github)
+
+- Larger or more complex merge conflicts will need to be resolved using the command line and a text editor (e.g., VSCode). To learn more about how to do this, refer to GitHub's documentation on [Resolving merge conflicts using the command line](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/addressing-merge-conflicts/resolving-a-merge-conflict-using-the-command-line)
 
 ### Tips and Best Practices for PR Reviews
-The following are best practices that should be considered when reviewing pull requests: 
+
+The following are best practices that should be considered when reviewing pull requests:
+
 - Understand the context of the pull request
   - Prior to reviewing any code changes, read the PR thoroughly
     - Is the title descriptive?
@@ -533,7 +554,7 @@ The following are best practices that should be considered when reviewing pull r
 - Look at the compare report and any other figures included in the PR
   - Do you understand why these code/file changes resulted in these results?
   - What is the high-level impact of this PR? Can you summarize the change on the run results in 1-2 sentences?
-  - Are these changes explainable/justifiable to both our internal and external audiences? 
+  - Are these changes explainable/justifiable to both our internal and external audiences?
 
 - Review the code
   - Look at each file that has changed
@@ -542,43 +563,46 @@ The following are best practices that should be considered when reviewing pull r
     - Flag any instances where you notice that the code does not follow the [Coding Conventions](#coding-conventions)
     - Identify if/how these code changes could cause problems later.
       - What other parts of the model do these changes interact with? Is that interaction broken or no longer an accurate representation with these changes?
-      - What could break if we ran different scenarios with these changes? We typically look at the impact of our changes on "main" or "Standard Scenarios Mid-Case" type runs but also consider the potential impact on decarbonization scenarios, county level runs, smaller region runs, scenarios with hydrogen enabled, etc. We want to foresee any possible impacts this might have. If you have a concern or are curious about how this change might impact a certain type of run, ask the PR author, they might have looked at similar scenarios. 
+      - What could break if we ran different scenarios with these changes? We typically look at the impact of our changes on "main" or "Standard Scenarios Mid-Case" type runs but also consider the potential impact on decarbonization scenarios, county level runs, smaller region runs, scenarios with hydrogen enabled, etc. We want to foresee any possible impacts this might have. If you have a concern or are curious about how this change might impact a certain type of run, ask the PR author, they might have looked at similar scenarios.
 
 - Look at any input files that have changed
   - Reviewing the commit history can sometimes be helpful in determining what has changed
   - Do the input changes make sense? Are they consistent with the PR descriptions?
-  - There are a couple tools that help with comparing two different csv files: 
+  - There are a couple tools that help with comparing two different csv files:
     - [VSCode diff panel](https://vscode.one/diff-vscode/)
     - [csvdiff](https://pypi.org/project/csvdiff/#:~:text=csvdiff%20allows%20you%20to%20compare,look%20at%20just%20what's%20changed.)
-    
+
 - Check out the branch locally (optional)
-  - You should check the branch out locally and run the test scenario (cases_test.csv) to ensure there are no issues 
+  - You should check the branch out locally and run the test scenario (cases_test.csv) to ensure there are no issues
   - If there are a large amount of changes to one of the scripts or code files (ex. input_processing scripts or GAMS files), it could be helpful to run just that script and walk through it line by line with a debugging tool (ex. [pdb](https://docs.python.org/3/library/pdb.html)) to more deeply understand how the revised script functions and any issues we might face with the way that script is now written.
 
 **A few notes on reviewing pull requests:**
-  - When reviewing PRs, be sure to provide constructive feedback and highlight positive aspects as well. Reviewing PRs is an opportunity to learn from one another and support each other's development as developers!
-  - Ask clarifying questions if something is unclear
-    - Reviewing PRs can be daunting if you are new to the team or to the code development process. Remember that this is an opportunity for you to learn more about the model as much as it is about getting the code changes integrated into the model. Even experienced developers make errors, hence the importance of getting a second set of eyes on the code changes. Your input and insights are valuable.
-    - If you don't understand what is going on with a code change, chances are high that others won't understand either, so ask for clarification, including asking for more comments or explanation in the PR text.
-    - If there is a section of the PR that you don't feel comfortable reviewing, you should request a review from another team member
-  - Request changes as necessary and explain your reasoning
-  - Remember that the PR submitter is ultimately responsible for the changes in the PR, not you, so give the PR review a good effort, but don't agonize over every detail. 
-    - If reviewing a PR becomes too large of a chore, feel free to reach out to others on the team to be able to tackle the PR review jointly
-  - If necessary, make sure the [ReEDS documentation](https://reeds-model.github.io/ReEDS/index.html) was updated to reflect the code changes
-    - Instructions for how to update the documentation can be found [here](#updating-the-reeds-documentation)
+
+- When reviewing PRs, be sure to provide constructive feedback and highlight positive aspects as well. Reviewing PRs is an opportunity to learn from one another and support each other's development as developers!
+- Ask clarifying questions if something is unclear
+  - Reviewing PRs can be daunting if you are new to the team or to the code development process. Remember that this is an opportunity for you to learn more about the model as much as it is about getting the code changes integrated into the model. Even experienced developers make errors, hence the importance of getting a second set of eyes on the code changes. Your input and insights are valuable.
+  - If you don't understand what is going on with a code change, chances are high that others won't understand either, so ask for clarification, including asking for more comments or explanation in the PR text.
+  - If there is a section of the PR that you don't feel comfortable reviewing, you should request a review from another team member
+- Request changes as necessary and explain your reasoning
+- Remember that the PR submitter is ultimately responsible for the changes in the PR, not you, so give the PR review a good effort, but don't agonize over every detail.
+  - If reviewing a PR becomes too large of a chore, feel free to reach out to others on the team to be able to tackle the PR review jointly
+- If necessary, make sure the [ReEDS documentation](https://reeds-model.github.io/ReEDS/index.html) was updated to reflect the code changes
+  - Instructions for how to update the documentation can be found [here](#updating-the-reeds-documentation)
 
 
 ## ReEDS Development Tips
-### Debugging Python Code
-When working with python code, there are a couple of useful methods for debugging. The first is using the Python Interactive Window. 
 
-Cells are denoted by `#%%`, and you can run the code in a given file by cells in the interactive window. This allows you to view data and variables, as well as create graphs and visuals. This can be very helpful in stepping through a script to see what is happening in your code. 
+### Debugging Python Code
+
+When working with python code, there are a couple of useful methods for debugging. The first is using the Python Interactive Window.
+
+Cells are denoted by `#%%`, and you can run the code in a given file by cells in the interactive window. This allows you to view data and variables, as well as create graphs and visuals. This can be very helpful in stepping through a script to see what is happening in your code.
 
 For more information, see the [Python Interactive Window documentation](https://code.visualstudio.com/docs/python/jupyter-support-py#:~:text=For%20the%20whole%20notebook%2C%20open,the%20code%20in%20that%20cell.).
 
-Another way to debug is to use the Python Debugger Extension in VS Code. For more information on how to set up and use the python debugger, see [Python debugging in VS Code](https://code.visualstudio.com/docs/python/debugging). 
+Another way to debug is to use the Python Debugger Extension in VS Code. For more information on how to set up and use the python debugger, see [Python debugging in VS Code](https://code.visualstudio.com/docs/python/debugging).
 
-When using the python debugger, you will need to set a configuration. Here's an example of what that might look like (`launch.json` file): 
+When using the python debugger, you will need to set a configuration. Here's an example of what that might look like (`launch.json` file):
 
 ```
 {
@@ -608,13 +632,15 @@ For more on debugging, you can watch the following video: [GPAC's WEI Tips and T
 
 
 ### Debugging GAMS Code
-When making changes to the GAMS code, something that can be helpful when debugging an issue is to compare the data before and after your change. You can do that by inserting an 'execute unload' statement into the gams code. Example of what this looks like: 
+
+When making changes to the GAMS code, something that can be helpful when debugging an issue is to compare the data before and after your change. You can do that by inserting an 'execute unload' statement into the gams code. Example of what this looks like:
 
 ```
 execute_unload 'before.gdx' ;
 ```
 
-If you're interested in only a specific variable, you can specify it like this: 
+If you're interested in only a specific variable, you can specify it like this:
+
 ```
 execute_unload 'before.gdx' valcap ; 
 ```
@@ -624,14 +650,18 @@ Additionally, if you want to re-run a given scenario without having to run all o
 
 
 ### Additional Development Tips
-* To avoid the prompts when kicking off a run, you can use the command line arguments: 
-   * The following example runs the scenarios in cases_test.csv with the batch name '20240717_test'. The '-r -1' means that all cases will run simultaneously.  
-   ```
+
+- To avoid the prompts when kicking off a run, you can use the command line arguments:
+  - The following example runs the scenarios in cases_test.csv with the batch name '20240717_test'. The '-r -1' means that all cases will run simultaneously.  
+
+   ```shell
    python runreeds.py -c test -b 20240717_test -r -1
    ```
-    * All options for command line arguments that can be used: 
+
+  - All options for command line arguments that can be used:
+
         | Flag | |
-        | --- | --- | 
+        | --- | --- |
         | `--BatchName` / `-b` | Name for batch of runs |
         | `--cases_suffix` / `-c` | Suffix for cases CSV file |
         | `--single` / `-s` | Name of a single case to run (or comma-delimited list) |
@@ -642,6 +672,6 @@ Additionally, if you want to re-run a given scenario without having to run all o
         | `--debug` / `-d` | Run in debug mode (same behavior as debug switch in cases.csv) |
         | `--debugnode` / `-n` | Run using debug specifications for slurm on an hpc system |
 
-* If you're on Mac and would like to have the terminal always show what branch you're on, you can set up Git Bash for Mac with the following: [Git Bash for Mac](https://github.com/fabriziocucci/git-bash-for-mac)
+- If you're on Mac and would like to have the terminal always show what branch you're on, you can set up Git Bash for Mac with the following: [Git Bash for Mac](https://github.com/fabriziocucci/git-bash-for-mac)
 
-* Using the following run name format keeps your runs folder organized: 'vYYYYMMDD'
+- Using the following run name format keeps your runs folder organized: 'vYYYYMMDD'
