@@ -252,6 +252,16 @@ $onlisting
 hours_t(allh,t)$tmodel(t) = 0 ;
 hours_t(h,t)$tmodel(t) = hours(h) ;
 
+* Stress hours are weighted over all stress periods in the folder, which intertemporal solves
+* share across years, so rescale them to give each year's own stress periods the full weight
+$ifthen.stresshours "%timetype%" == "int"
+hours_t(h,t)$[tmodel(t)$h_stress(h)] = 0 ;
+hours_t(h,t)$[tmodel(t)$h_stress_t(h,t)] =
+    hours(h)
+    * sum{hh$h_stress(hh), hours(hh) }
+    / sum{hh$h_stress_t(hh,t), hours(hh) } ;
+$endif.stresshours
+
 rps_hours(allh,st,htype) = 0 ;
 * For representative periods, rps_hours is the same as hours
 rps_hours(h,st,"rep")$h_rep(h) = hours(h) ;
@@ -1005,6 +1015,7 @@ frac_h_ccseason_weights(h,ccseason)$frac_h_ccseason_weights(h,ccseason) = round(
 gasadder_cd(s,cendiv,t,h)$gasadder_cd(s,cendiv,t,h) = round(gasadder_cd(s,cendiv,t,h),3) ;
 h_weight_csapr(h)$h_weight_csapr(h) = round(h_weight_csapr(h),3) ;
 hours(h)$hours(h) = round(hours(h),3) ;
+hours_t(h,t)$[tmodel(t)$hours_t(h,t)] = round(hours_t(h,t),3) ;
 load_exog(r,h,t)$load_exog(r,h,t) = round(load_exog(r,h,t),3) ;
 load_exog_static(r,h,t)$load_exog_static(r,h,t) = round(load_exog_static(r,h,t),3) ;
 minloadfrac(r,i,h)$minloadfrac(r,i,h) = round(minloadfrac(r,i,h),3) ;
