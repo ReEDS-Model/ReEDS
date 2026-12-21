@@ -8,7 +8,6 @@ import numpy as np
 import pandas as pd
 import argparse
 import shutil
-import yaml
 import json
 import h5py
 from pathlib import Path
@@ -333,58 +332,6 @@ def get_regions_and_agglevel(
     return regions_and_agglevel
 
 
-def read_banned_tech_file(full_path, filepath, inputs_case, r_county):
-    """
-    Parses the list of regionally (state/county-level) banned techs from the
-    provided YAML file and reformats it as a GAMS-compatible table.
-    Regions banning nuclear are exported as their own list, as nuclear bans
-    have their own switches and functionalities that are handled separately.
-    """
-    if not (full_path.endswith('yaml') or full_path.endswith('yml')):
-        raise TypeError(f'filetype for {full_path} is not .yaml/.yml')
-
-    with open(full_path) as f:
-        techs_banned = yaml.safe_load(f)
-
-    hierarchy = pd.read_csv(os.path.join(inputs_case, 'hierarchy.csv'))
-    df = pd.DataFrame(data=0, columns=hierarchy['*r'], index=techs_banned.keys())
-
-    # Nuclear bans are handled specially in the model,
-    # so we create a separate dataframe for those regions.
-    nuclear_ban_regions = pd.DataFrame(data=[], columns=['*r'])
-    for tech, ban_lists in techs_banned.items():
-        ban_regions = []
-
-        if not all([x in ['st', 'county'] for x in ban_lists.keys()]):
-            raise NotImplementedError(
-                "The regional scope of banned techs must be either 'st' or 'county'. "
-                f"Update the nested keys in {filepath}."
-            )
-
-        # Apply state-wide bans to all of the regions belonging to those states
-        if 'st' in ban_lists.keys():
-            ban_states = ban_lists['st']
-            state_ban_regions = list(hierarchy.loc[hierarchy.st.isin(ban_states)]['*r'])
-            ban_regions.extend(state_ban_regions)
-
-        # Apply county-wide bans to regions where all of the counties have banned the tech
-        if 'county' in ban_lists.keys():
-            ban_counties = ['p' + str(fips).zfill(5) for fips in ban_lists['county']]
-            num_counties = r_county.r.value_counts()
-            num_bans = r_county.loc[r_county.county.isin(ban_counties)].r.value_counts()
-            fully_banned = num_counties.loc[num_counties - num_bans == 0].index.tolist()
-            ban_regions.extend(fully_banned)
-
-        if tech == 'nuclear':
-            nuclear_ban_regions['*r'] = ban_regions
-        else:
-            df.loc[tech, ban_regions] = 1
-
-    df = df.reset_index(names=['i'])
-
-    return df, nuclear_ban_regions
-
-
 def subset_to_valid_regions(
     sw,
     region_file_entry,
@@ -416,7 +363,7 @@ def subset_to_valid_regions(
     ## Filename conditions
     if filename.startswith('supplycurve'):
         df = reeds.io.get_supplycurve(full_path, case=inputs_case)
-    elif Path(filename).stem in state_policies.DEV_INPUTS:
+    elif Path(filename).stem in state_policies.POLICY_INPUTS:
         # State policy inputs are built from the run's merged policies (defaults.yaml plus
         # statepolicyscen overrides); the files they name sit next to defaults.yaml
         policy_dir = Path(full_path).parent
