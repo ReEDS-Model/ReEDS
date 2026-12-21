@@ -667,55 +667,55 @@ def main(
     #%% Write the seed stress periods to use for the PRM constraint
     if 'user' in sw.GSw_PRM_StressModel:
         stressperiods_seed = pd.read_csv(os.path.join(inputs_case, 'stressperiods_user.csv'))
-        stressperiods_seed.to_csv(os.path.join(inputs_case, 'stressperiods_seed.csv'), index=False)
         _missing = [t for t in modelyears if t not in stressperiods_seed.t.unique()]
         if len(_missing):
             raise Exception(f"Missing user-defined stress periods for {','.join(map(str, _missing))}")
+    stressperiods_seed.to_csv(os.path.join(inputs_case, 'stressperiods_seed.csv'), index=False)
+
+    if sw['timetype'] == 'seq':
         for t in modelyears:
-            ## Write the period_szn file
-            szns = stressperiods_seed.loc[stressperiods_seed.t==t, 'szn'].values
-            dfwrite = pd.DataFrame({
-                'rep_period': [i.strip('s') for i in szns],
-                'year': [int(i.strip('sy')[:4]) for i in szns],
-                'yperiod': [int(i[-3:]) for i in szns],
-                'actual_period': [i.strip('s') for i in szns],
-            })
-            os.makedirs(os.path.join(inputs_case, f'stress{t}i0'), exist_ok=True)
-            dfwrite.to_csv(os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
-            ## User-defined stress periods carry no region/reason tagging, so there's no
-            ## way to identify a state's peak day here; write an empty file so the GAMS
-            ## $include always finds something to read.
-            pd.DataFrame(columns=['st','szn']).to_csv(
-                os.path.join(inputs_case, f'stress{t}i0', 'ces_peakday_st.csv'),
-                index=False, header=False)
-    else:
-        stressperiods_seed.to_csv(os.path.join(inputs_case, 'stressperiods_seed.csv'), index=False)
-        for t in modelyears:
-            os.makedirs(os.path.join(inputs_case, f'stress{t}i0'), exist_ok=True)
+            stresspath = os.path.join(inputs_case, f'stress{t}i0')
+            os.makedirs(stresspath, exist_ok=True)
+            if 'user' in sw.GSw_PRM_StressModel:
+                ## Write the period_szn file
+                szns = stressperiods_seed.loc[stressperiods_seed.t==t, 'szn'].values
+                pd.DataFrame({
+                    'rep_period': [i.strip('s') for i in szns],
+                    'year': [int(i.strip('sy')[:4]) for i in szns],
+                    'yperiod': [int(i[-3:]) for i in szns],
+                    'actual_period': [i.strip('s') for i in szns],
+                }).to_csv(os.path.join(stresspath, 'period_szn.csv'), index=False)
+                ## User-defined stress periods carry no region/reason tagging, so there's no
+                ## way to identify a state's peak day here; write an empty file so the GAMS
+                ## $include always finds something to read.
+                pd.DataFrame(columns=['st','szn']).to_csv(
+                    os.path.join(stresspath, 'ces_peakday_st.csv'),
+                    index=False, header=False)
+                continue
             if stressperiods_write.empty:
                 pd.DataFrame(columns=['property','region','reason','year','yperiod','szn']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'forceperiods.csv'), index=False)
+                    os.path.join(stresspath, 'forceperiods.csv'), index=False)
             else:
                 stressperiods_write.loc[[t]].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'forceperiods.csv'), index=False)
+                    os.path.join(stresspath, 'forceperiods.csv'), index=False)
             if ces_peakday_write.empty:
                 pd.DataFrame(columns=['st','szn']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'ces_peakday_st.csv'),
+                    os.path.join(stresspath, 'ces_peakday_st.csv'),
                     index=False, header=False)
             else:
                 ces_peakday_write.loc[ces_peakday_write.index == t, ['st','szn']].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'ces_peakday_st.csv'),
+                    os.path.join(stresspath, 'ces_peakday_st.csv'),
                     index=False, header=False)
             if stress_period_szn.empty:
                 pd.DataFrame(columns=['rep_period','year','yperiod','actual_period']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
+                    os.path.join(stresspath, 'period_szn.csv'), index=False)
             else:
                 stress_period_szn.loc[[t]].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
+                    os.path.join(stresspath, 'period_szn.csv'), index=False)
 
     #%% Intertemporal mode solves all years together, so the data for every year's stress
     ### periods goes in one folder, along with the mapping of stress periods to model years
-    if sw['timetype'] == 'int':
+    else:
         stresspath = os.path.join(inputs_case, 'stressalli0')
         os.makedirs(stresspath, exist_ok=True)
         szns = stressperiods_seed.szn.drop_duplicates().str.strip('s')

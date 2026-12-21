@@ -786,6 +786,39 @@ def get_switches(case=None, **kwargs):
     return sw
 
 
+def get_stress_path(case, t, iteration, timetype=None):
+    """
+    Folder with the stress period inputs for solve year t and iteration.
+    Intertemporal runs keep every year's stress periods in one folder per iteration.
+    """
+    case = standardize_case(case)
+    if timetype is None:
+        timetype = get_switches_base(case)['timetype']
+    if timetype == 'int':
+        return Path(case, 'inputs_case', f'stressalli{iteration}')
+    return Path(case, 'inputs_case', f'stress{t}i{iteration}')
+
+
+def get_stress_period_szn(case, t, iteration, timetype=None):
+    """Rows of period_szn.csv for the stress periods modeled in solve year t"""
+    path = get_stress_path(case, t, iteration, timetype)
+    period_szn = pd.read_csv(Path(path, 'period_szn.csv'))
+    if path.name.startswith('stressalli'):
+        stress_szn_t = pd.read_csv(Path(path, 'szn_stress_t.csv'), header=None, names=['szn', 't'])
+        szns = stress_szn_t.loc[stress_szn_t.t == int(t), 'szn'].str.lstrip('s')
+        period_szn = period_szn.loc[period_szn.rep_period.str.lstrip('s').isin(szns)].copy()
+    return period_szn
+
+
+def get_stress_prm(case, t, iteration, timetype=None):
+    """Planning reserve margin (fraction) by region for solve year t, indexed by *r"""
+    path = get_stress_path(case, t, iteration, timetype)
+    prm = pd.read_csv(Path(path, 'prm.csv'))
+    if 't' in prm.columns:
+        prm = prm.loc[prm.t == int(t)].drop(columns='t')
+    return prm.set_index('*r')
+
+
 def get_scalars(case=None, full=False):
     """
     Read the scalars.csv file and return:

@@ -1,5 +1,6 @@
 #%%### General imports
 import os
+import sys
 import shutil
 import traceback
 import numpy as np
@@ -7,7 +8,7 @@ import pandas as pd
 from pathlib import Path
 from warnings import warn
 from typing import Literal
-
+sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
 from reeds.input_processing import hourly_writetimeseries
 
@@ -528,7 +529,7 @@ def check_threshold_and_choose_periods(
         }
 
 
-def get_stress_periods(case, sw, t, iteration):
+def get_stress_periods(case, sw, t, iteration, write=True):
     ### Get values from PRAS
     pras_shortfall = get_pras_shortfall(case, t, iteration)
     dfeue = pras_shortfall['EUE']
@@ -547,10 +548,8 @@ def get_stress_periods(case, sw, t, iteration):
     )
 
     ### Load this year's stress periods so we don't duplicate
-    stressperiods_this_iteration = pd.read_csv(
-        os.path.join(
-            sw['casedir'], 'inputs_case', f'stress{t}i{iteration}', 'period_szn.csv')
-    )
+    stressperiods_this_iteration = reeds.io.get_stress_period_szn(
+        sw['casedir'], t, iteration, sw.timetype)
     stressperiods_this_iteration['start'] = (
         stressperiods_this_iteration.actual_period.map(reeds.timeseries.h2timestamp)
     )
@@ -638,14 +637,24 @@ def get_stress_periods(case, sw, t, iteration):
 
     ### Add new stress periods to the stress periods used for this year/iteration,
     ### drop duplicates, then write
-    newstresspath = f'stress{t}i{iteration+1}'
-    os.makedirs(os.path.join(sw['casedir'], 'inputs_case', newstresspath), exist_ok=True)
-    outpath = os.path.join(sw['casedir'], 'inputs_case', newstresspath, 'period_szn.csv')
-
     combined_periods_write = pd.concat(
         [stressperiods_this_iteration, new_stressperiods_write],
         axis=0,
     ).drop_duplicates(keep='first')
+    if not write:
+        return failed, new_stressperiods_write, combined_periods_write
+
+    newstresspath = reeds.io.get_stress_path(sw['casedir'], t, iteration+1, sw.timetype)
+    os.makedirs(newstresspath, exist_ok=True)
+    outpath = os.path.join(newstresspath, 'period_szn.csv')
+
+    if sw.timetype == 'int':
+        ## Each year adds its rows; merge_intertemporal() combines them after all years
+        write_year_rows(
+            os.path.join(newstresspath, 'period_szn_update.csv'), combined_periods_write, t)
+        write_year_rows(
+            os.path.join(newstresspath, 'new_stress_periods.csv'), new_stress_periods, t)
+        return failed, new_stressperiods_write, combined_periods_write
 
     if int(sw.GSw_PRM_CapCredit):
         pd.DataFrame(columns=['rep_period','year','yperiod','actual_period']).to_csv(
@@ -657,17 +666,32 @@ def get_stress_periods(case, sw, t, iteration):
 
     ### Tables for debugging
     new_stress_periods.to_csv(
-        os.path.join(sw.casedir, 'inputs_case', newstresspath, 'new_stress_periods.csv'),
+        os.path.join(newstresspath, 'new_stress_periods.csv'),
         index=False,
     )
 
     return failed, new_stressperiods_write, combined_periods_write
 
 
+def write_year_rows(fpath, df, t):
+    """Replace the rows for solve year t in a file shared by all intertemporal solve years"""
+    df = df.assign(t=int(t))
+    if os.path.isfile(fpath):
+        old = pd.read_csv(fpath)
+        df = pd.concat([old.loc[old.t != int(t)], df])
+    df.to_csv(fpath, index=False)
+
+
 def prm_increment_pras(sw, t, iteration, combined_periods_write, failed_regions):
+    ## Intertemporal timeseries for the next iteration are written after all years,
+    ## but hmap_allyrs.csv maps every hour regardless of which periods are modeled
+    hmap_iteration = iteration if sw.timetype == 'int' else iteration + 1
     try:
         hmap = pd.read_csv(
-            os.path.join(sw.casedir, 'inputs_case', f'stress{t}i{iteration+1}', 'hmap_allyrs.csv')
+            os.path.join(
+                reeds.io.get_stress_path(sw.casedir, t, hmap_iteration, sw.timetype),
+                'hmap_allyrs.csv',
+            )
         )
         stress_hours = hmap.loc[
             hmap.actual_period.str.contains('|'.join(combined_periods_write.actual_period))
@@ -802,10 +826,7 @@ def update_prm(sw, t, iteration, failed, combined_periods_write):
         pd.DataFrame: Table of prm levels for the next PRAS iteration
     """
     ## Existing PRM, in case there's nothing to update it with below
-    prm = pd.read_csv(
-        os.path.join(sw['casedir'], 'inputs_case', f'stress{t}i{iteration}', 'prm.csv'),
-        index_col='*r',
-    ).fraction
+    prm = reeds.io.get_stress_prm(sw['casedir'], t, iteration, sw.timetype).fraction
 
     # Get regions that failed criteria
     # Use NEUE-based failed regions only, since the PRM update is computed from the
@@ -885,9 +906,19 @@ def main(sw, t, iteration=0, logging=True):
         return
 
     #%% Identify and write new stress periods
+    ## The last intertemporal iteration is not followed by another solve
+    last_int = (sw.timetype == 'int') and (iteration >= int(sw.GSw_Int_MaxIter))
     failed, new_stressperiods_write, combined_periods_write = get_stress_periods(
-        case=sw.casedir, sw=sw, t=t, iteration=iteration,
+        case=sw.casedir, sw=sw, t=t, iteration=iteration, write=(not last_int),
     )
+    if last_int:
+        if len(failed):
+            warn(
+                f'At least one resource adequacy metric failed in {t} after the last '
+                f'intertemporal iteration (GSw_Int_MaxIter={sw.GSw_Int_MaxIter}). '
+                f'Check {ra_metrics_path}'
+            )
+        return
 
     #%% Stop here if all thresholds pass or if there are no new stress periods
     if (
@@ -897,8 +928,27 @@ def main(sw, t, iteration=0, logging=True):
         print('No new stress periods and no PRM update, so stopping here')
         return
 
-    #%% Write timeseries data for stress periods for the next iteration of ReEDS
     newstresspath = f'stress{t}i{iteration+1}'
+    if sw.timetype == 'int':
+        ## Timeseries for all years are written by merge_intertemporal()
+        if (
+            (int(sw.GSw_PRM_UpdateMethod) == 0)
+            or (len(new_stressperiods_write) and (int(sw.GSw_PRM_UpdateMethod) == 3))
+        ):
+            prm_next_iteration = reeds.io.get_stress_prm(sw.casedir, t, iteration, sw.timetype)
+        else:
+            prm_next_iteration = update_prm(
+                sw, t, iteration, failed, combined_periods_write).to_frame()
+        write_year_rows(
+            os.path.join(
+                reeds.io.get_stress_path(sw.casedir, t, iteration+1, sw.timetype),
+                'prm_update.csv'),
+            prm_next_iteration.reset_index(),
+            t,
+        )
+        return
+
+    #%% Write timeseries data for stress periods for the next iteration of ReEDS
     hourly_writetimeseries.main(
         sw=sw, reeds_path=sw['reeds_path'],
         inputs_case=os.path.join(sw['casedir'], 'inputs_case'),
@@ -927,10 +977,7 @@ def main(sw, t, iteration=0, logging=True):
         or (len(new_stressperiods_write) and (int(sw.GSw_PRM_UpdateMethod) == 3))
     ):
         ## Not updating PRM, so copy last year's
-        prm_next_iteration = pd.read_csv(
-            os.path.join(sw.casedir, 'inputs_case', f'stress{t}i{iteration}', 'prm.csv'),
-            index_col='*r',
-        )
+        prm_next_iteration = reeds.io.get_stress_prm(sw.casedir, t, iteration, sw.timetype)
     else:
         prm_next_iteration = update_prm(sw, t, iteration, failed, combined_periods_write)
 
@@ -960,6 +1007,62 @@ def main(sw, t, iteration=0, logging=True):
             raise ValueError(err)
 
 
+def merge_intertemporal(casedir, iteration):
+    """
+    Combine each solve year's stress periods and PRM into inputs_case/stressalli{iteration+1}
+    for the next intertemporal solve. Years without updates keep this iteration's values.
+    """
+    sw = reeds.io.get_switches(casedir)
+    inputs_case = os.path.join(casedir, 'inputs_case')
+    oldpath = os.path.join(inputs_case, f'stressalli{iteration}')
+    newpath = os.path.join(inputs_case, f'stressalli{iteration+1}')
+    os.makedirs(newpath, exist_ok=True)
+    period_update = os.path.join(newpath, 'period_szn_update.csv')
+    prm_update = os.path.join(newpath, 'prm_update.csv')
+
+    ## Nothing changed, so reuse this iteration's inputs
+    if not (os.path.isfile(period_update) or os.path.isfile(prm_update)):
+        print(f'No stress period or PRM updates, so copying stressalli{iteration}')
+        shutil.copytree(oldpath, newpath, dirs_exist_ok=True)
+        return
+
+    years = pd.read_csv(
+        os.path.join(inputs_case, 'modeledyears.csv')).columns.astype(int).tolist()
+    periods = {
+        t: reeds.io.get_stress_period_szn(casedir, t, iteration, 'int') for t in years
+    }
+    if os.path.isfile(period_update):
+        for t, df in pd.read_csv(period_update).groupby('t'):
+            periods[t] = df.drop(columns='t')
+    ## Updated years have extra columns that would hide duplicate periods
+    period_szn_t = pd.concat(periods, names=['t']).reset_index(level='t')[
+        ['t', 'rep_period', 'year', 'yperiod', 'actual_period']]
+    period_szn_t.drop(columns='t').drop_duplicates().to_csv(
+        os.path.join(newpath, 'period_szn.csv'), index=False)
+    pd.DataFrame({
+        'szn': 's' + period_szn_t.rep_period.str.lstrip('s'),
+        't': period_szn_t.t,
+    }).drop_duplicates().to_csv(
+        os.path.join(newpath, 'szn_stress_t.csv'), index=False, header=False)
+
+    prm = pd.read_csv(os.path.join(oldpath, 'prm.csv'))
+    if os.path.isfile(prm_update):
+        prm_new = pd.read_csv(prm_update)
+        prm = pd.concat([prm.loc[~prm.t.isin(prm_new.t)], prm_new])
+    prm[['*r', 't', 'fraction']].sort_values(['t', '*r']).to_csv(
+        os.path.join(newpath, 'prm.csv'), index=False)
+
+    ## State RPS/CES peak days are fixed for each model year
+    for f in ['ces_peakday_st.csv', 'ces_peakday_st_t.csv']:
+        shutil.copy2(os.path.join(oldpath, f), os.path.join(newpath, f))
+
+    hourly_writetimeseries.main(
+        sw=sw, reeds_path=sw['reeds_path'], inputs_case=inputs_case,
+        periodtype=f'stressalli{iteration+1}',
+        make_plots=0,
+    )
+
+
 # #%%### Option to run script directly for debugging
 # if __name__ == '__main__':
 #     casedir =  "/path/to/ReEDS/runs/runname"
@@ -971,3 +1074,19 @@ def main(sw, t, iteration=0, logging=True):
 #     sw['GSw_PRM_UpdateMethod'] = 2
 #     #%%###
 #     main(sw, t, iteration, logging=False)
+
+
+#%%### Combine intertemporal stress periods after all years have run
+if __name__ == '__main__':
+    import argparse
+    parser = argparse.ArgumentParser(
+        description='Combine intertemporal stress periods for the next iteration')
+    parser.add_argument('casedir', help='Path to ReEDS run')
+    parser.add_argument('--iteration', '-i', type=int, default=0,
+                        help='intertemporal iteration that was just solved')
+    args = parser.parse_args()
+    reeds.log.makelog(
+        scriptname=f'{__file__} {args.iteration}',
+        logpath=os.path.join(args.casedir, 'gamslog.txt'),
+    )
+    merge_intertemporal(args.casedir, args.iteration)
