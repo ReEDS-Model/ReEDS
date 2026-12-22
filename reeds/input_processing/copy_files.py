@@ -1177,9 +1177,14 @@ def write_miscellaneous_files(
     prm_initial = prm_initial.stack('*r').reorder_levels(['*r','t']).round(4).rename('fraction')
     prm_initial.to_csv(os.path.join(inputs_case, 'prm_initial.csv'))
     for t in solveyears:
-        stresspath = os.path.join(inputs_case, f'stress{t}i0')
-        os.makedirs(stresspath, exist_ok=True)
-        prm_initial.xs(t, 0, 't').to_csv(os.path.join(stresspath, 'prm.csv'))
+        reeds.io.write_to_inputs_h5(
+            prm_initial.xs(t, 0, 't').rename_axis('r'),
+            key='prm_year',
+            case=Path(inputs_case, f'stress{t}i0.h5'),
+            gamstype='parameter',
+            comment='planning reserve margin for the current solve year',
+            units='fraction',
+        )
 
     # Add capacity deployment limits based on interconnection queue data
     queue_limit = pd.read_csv(

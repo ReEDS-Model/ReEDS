@@ -31,6 +31,7 @@ sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
 from reeds.input_processing import hourly_writetimeseries
 from reeds.input_processing import hourly_plots
+from reeds.input_processing import h5_to_gdx
 
 ## Time the operation of this script
 tic = datetime.datetime.now()
@@ -250,7 +251,6 @@ def main(
     #%% Direct plots to outputs folder
     figpath = os.path.join(inputs_case,'..', 'outputs', 'figures')
     os.makedirs(figpath, exist_ok=True)
-    os.makedirs(os.path.join(inputs_case, periodtype), exist_ok=True)
 
     val_r_all = pd.read_csv(
         os.path.join(inputs_case, 'val_r_all.csv'), header=None).squeeze(1).tolist()
@@ -636,19 +636,16 @@ def main(
             print(traceback.format_exc())
 
 
-    #%%### Write the outputs
-    period_szn_write.drop('period', axis=1).to_csv(
-        os.path.join(inputs_case, periodtype, 'period_szn.csv'), index=False)
-
+    #%%### Write the outputs to {periodtype}.h5
+    write = {'period_szn': (period_szn_write.drop('period', axis=1), 'none')}
     if 'user' not in sw['GSw_HourlyClusterAlgorithm']:
-        forceperiods_write.to_csv(
-            os.path.join(inputs_case, periodtype, 'forceperiods.csv'), index=False)
-
-    timestamps.to_csv(
-        os.path.join(inputs_case, periodtype, 'timestamps.csv'), index=False)
-
-    set_actualszn.to_csv(
-        os.path.join(inputs_case, periodtype, 'set_actualszn.csv'), header=False, index=False)
+        write['forceperiods'] = (forceperiods_write, 'none')
+    write['timestamps'] = (timestamps, 'none')
+    write['actualszn'] = (set_actualszn.rename('allszn').to_frame(), 'set')
+    for key, (df, gamstype) in write.items():
+        reeds.io.write_to_inputs_h5(
+            df.reset_index(drop=True), key, os.path.join(inputs_case, f'{periodtype}.h5'),
+            gamstype=gamstype, comment=key, verbose=0)
 
     if minimal:
         return period_szn_write
@@ -681,38 +678,43 @@ def main(
                 'yperiod': [int(i[-3:]) for i in szns],
                 'actual_period': [i.strip('s') for i in szns],
             })
-            os.makedirs(os.path.join(inputs_case, f'stress{t}i0'), exist_ok=True)
-            dfwrite.to_csv(os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
             ## User-defined stress periods carry no region/reason tagging, so there's no
-            ## way to identify a state's peak day here; write an empty file so the GAMS
-            ## $include always finds something to read.
-            pd.DataFrame(columns=['st','szn']).to_csv(
-                os.path.join(inputs_case, f'stress{t}i0', 'ces_peakday_st.csv'),
-                index=False, header=False)
+            ## way to identify a state's peak day here; write an empty set so GAMS
+            ## always finds something to load.
+            write = {
+                'period_szn': (dfwrite, 'none'),
+                'st_szn_stresspeak': (pd.DataFrame(columns=['st','allszn']), 'set'),
+            }
+            for key, (df, gamstype) in write.items():
+                reeds.io.write_to_inputs_h5(
+                    df.reset_index(drop=True), key, os.path.join(inputs_case, f'stress{t}i0.h5'),
+                    gamstype=gamstype, comment=key, verbose=0)
     else:
         stressperiods_seed.to_csv(os.path.join(inputs_case, 'stressperiods_seed.csv'), index=False)
         for t in modelyears:
-            os.makedirs(os.path.join(inputs_case, f'stress{t}i0'), exist_ok=True)
+            write = {}
             if stressperiods_write.empty:
-                pd.DataFrame(columns=['property','region','reason','year','yperiod','szn']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'forceperiods.csv'), index=False)
+                write['forceperiods'] = (
+                    pd.DataFrame(columns=['property','region','reason','year','yperiod','szn']),
+                    'none')
             else:
-                stressperiods_write.loc[[t]].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'forceperiods.csv'), index=False)
+                write['forceperiods'] = (stressperiods_write.loc[[t]], 'none')
             if ces_peakday_write.empty:
-                pd.DataFrame(columns=['st','szn']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'ces_peakday_st.csv'),
-                    index=False, header=False)
+                write['st_szn_stresspeak'] = (pd.DataFrame(columns=['st','allszn']), 'set')
             else:
-                ces_peakday_write.loc[ces_peakday_write.index == t, ['st','szn']].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'ces_peakday_st.csv'),
-                    index=False, header=False)
+                write['st_szn_stresspeak'] = (
+                    ces_peakday_write.loc[ces_peakday_write.index == t, ['st','szn']]
+                    .rename(columns={'szn':'allszn'}),
+                    'set')
             if stress_period_szn.empty:
-                pd.DataFrame(columns=['rep_period','year','yperiod','actual_period']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
+                write['period_szn'] = (
+                    pd.DataFrame(columns=['rep_period','year','yperiod','actual_period']), 'none')
             else:
-                stress_period_szn.loc[[t]].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
+                write['period_szn'] = (stress_period_szn.loc[[t]], 'none')
+            for key, (df, gamstype) in write.items():
+                reeds.io.write_to_inputs_h5(
+                    df.reset_index(drop=True), key, os.path.join(inputs_case, f'stress{t}i0.h5'),
+                    gamstype=gamstype, comment=key, verbose=0)
 
     return period_szn_write
 
@@ -765,6 +767,8 @@ if __name__ == '__main__':
         make_plots=1,
         logging=yeslog
     )
+    h5_to_gdx.main(
+        os.path.join(inputs_case, '..'), h5path=os.path.join(inputs_case, 'rep.h5'), verbose=0)
 
     ############################################
     #%% Write timeseries data for stress periods
@@ -776,6 +780,11 @@ if __name__ == '__main__':
             sw=sw, reeds_path=reeds_path, inputs_case=inputs_case,
             periodtype=f'stress{t}i0',
             make_plots=0,
+        )
+        h5_to_gdx.main(
+            os.path.join(inputs_case, '..'),
+            h5path=os.path.join(inputs_case, f'stress{t}i0.h5'),
+            verbose=0,
         )
 
     #%% All done

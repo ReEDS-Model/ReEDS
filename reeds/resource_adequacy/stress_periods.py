@@ -1,6 +1,5 @@
 #%%### General imports
 import os
-import shutil
 import traceback
 import numpy as np
 import pandas as pd
@@ -9,7 +8,7 @@ from warnings import warn
 from typing import Literal
 
 import reeds
-from reeds.input_processing import hourly_writetimeseries
+from reeds.input_processing import hourly_writetimeseries, h5_to_gdx
 
 # #%% Debugging
 # sw['reeds_path'] = os.path.expanduser('~/github/ReEDS/')
@@ -547,10 +546,8 @@ def get_stress_periods(case, sw, t, iteration):
     )
 
     ### Load this year's stress periods so we don't duplicate
-    stressperiods_this_iteration = pd.read_csv(
-        os.path.join(
-            sw['casedir'], 'inputs_case', f'stress{t}i{iteration}', 'period_szn.csv')
-    )
+    stressperiods_this_iteration = reeds.io.read_input(
+        sw['casedir'], (f'stress{t}i{iteration}', 'period_szn'))
     stressperiods_this_iteration['start'] = (
         stressperiods_this_iteration.actual_period.map(reeds.timeseries.h2timestamp)
     )
@@ -639,45 +636,41 @@ def get_stress_periods(case, sw, t, iteration):
     ### Add new stress periods to the stress periods used for this year/iteration,
     ### drop duplicates, then write
     newstresspath = f'stress{t}i{iteration+1}'
-    os.makedirs(os.path.join(sw['casedir'], 'inputs_case', newstresspath), exist_ok=True)
-    outpath = os.path.join(sw['casedir'], 'inputs_case', newstresspath, 'period_szn.csv')
+    h5path = os.path.join(sw['casedir'], 'inputs_case', f'{newstresspath}.h5')
 
     combined_periods_write = pd.concat(
         [stressperiods_this_iteration, new_stressperiods_write],
         axis=0,
     ).drop_duplicates(keep='first')
 
+    ## Leave out the start/end timestamps used above to find covered hours
+    period_columns = ['rep_period','year','yperiod','actual_period']
     if int(sw.GSw_PRM_CapCredit):
-        pd.DataFrame(columns=['rep_period','year','yperiod','actual_period']).to_csv(
-            outpath,
-            index=False,
-        )
+        period_szn_write = pd.DataFrame(columns=period_columns)
     else:
-        combined_periods_write.to_csv(outpath, index=False)
+        period_szn_write = combined_periods_write[period_columns]
+    reeds.io.write_to_inputs_h5(
+        period_szn_write.reset_index(drop=True), 'period_szn', h5path,
+        gamstype='none', comment='period_szn', verbose=0)
 
     ### Tables for debugging
-    new_stress_periods.to_csv(
-        os.path.join(sw.casedir, 'inputs_case', newstresspath, 'new_stress_periods.csv'),
-        index=False,
-    )
+    reeds.io.write_to_inputs_h5(
+        new_stress_periods.reset_index(drop=True), 'new_stress_periods', h5path,
+        gamstype='none', comment='new_stress_periods', verbose=0)
 
     return failed, new_stressperiods_write, combined_periods_write
 
 
 def prm_increment_pras(sw, t, iteration, combined_periods_write, failed_regions):
     try:
-        hmap = pd.read_csv(
-            os.path.join(sw.casedir, 'inputs_case', f'stress{t}i{iteration+1}', 'hmap_allyrs.csv')
-        )
+        hmap = reeds.io.read_input(sw.casedir, (f'stress{t}i{iteration+1}', 'hmap_allyrs'))
         stress_hours = hmap.loc[
             hmap.actual_period.str.contains('|'.join(combined_periods_write.actual_period))
         ]
     except FileNotFoundError:
         # if there are no stress periods being modeled, use dispatch year to
         # fill in for stress hours
-        stress_hours = pd.read_csv(
-            os.path.join(sw.casedir, 'inputs_case', 'rep', 'hmap_myr.csv')
-        )
+        stress_hours = reeds.io.read_input(sw.casedir, ('rep', 'hmap_myr'))
 
     ## shortfall data
     # read the net shortfall (positive) and net surplus (negative) results
@@ -802,10 +795,10 @@ def update_prm(sw, t, iteration, failed, combined_periods_write):
         pd.DataFrame: Table of prm levels for the next PRAS iteration
     """
     ## Existing PRM, in case there's nothing to update it with below
-    prm = pd.read_csv(
-        os.path.join(sw['casedir'], 'inputs_case', f'stress{t}i{iteration}', 'prm.csv'),
-        index_col='*r',
-    ).fraction
+    prm = (
+        reeds.io.read_input(sw['casedir'], (f'stress{t}i{iteration}', 'prm_year'))
+        .set_index('r').Value.rename_axis('*r').rename('fraction')
+    )
 
     # Get regions that failed criteria
     # Use NEUE-based failed regions only, since the PRM update is computed from the
@@ -907,13 +900,14 @@ def main(sw, t, iteration=0, logging=True):
         logging=logging
     )
 
-    # Carry forward the state RPS/CES peak-day file. It's computed once per model
-    # year and doesn't change across iterations, but each iteration's folder needs
+    # Carry forward the state RPS/CES peak days. They're computed once per model
+    # year and don't change across iterations, but each iteration's .h5 file needs
     # its own copy.
-    shutil.copy2(
-        os.path.join(sw.casedir, 'inputs_case', f'stress{t}i0', 'ces_peakday_st.csv'),
-        os.path.join(sw.casedir, 'inputs_case', newstresspath, 'ces_peakday_st.csv'),
-    )
+    reeds.io.write_to_inputs_h5(
+        reeds.io.read_input(sw.casedir, (f'stress{t}i0', 'st_szn_stresspeak')),
+        'st_szn_stresspeak',
+        os.path.join(sw.casedir, 'inputs_case', f'{newstresspath}.h5'),
+        gamstype='set', comment='st_szn_stresspeak', verbose=0)
 
     #%% Plot diagnostics for the new stress periods
     try:
@@ -927,16 +921,22 @@ def main(sw, t, iteration=0, logging=True):
         or (len(new_stressperiods_write) and (int(sw.GSw_PRM_UpdateMethod) == 3))
     ):
         ## Not updating PRM, so copy last year's
-        prm_next_iteration = pd.read_csv(
-            os.path.join(sw.casedir, 'inputs_case', f'stress{t}i{iteration}', 'prm.csv'),
-            index_col='*r',
+        prm_next_iteration = (
+            reeds.io.read_input(sw.casedir, (f'stress{t}i{iteration}', 'prm_year'))
+            .set_index('r').Value
         )
     else:
         prm_next_iteration = update_prm(sw, t, iteration, failed, combined_periods_write)
 
-    prm_next_iteration.to_csv(
-        os.path.join(sw.casedir, 'inputs_case', newstresspath, 'prm.csv'),
-    )
+    reeds.io.write_to_inputs_h5(
+        prm_next_iteration.rename_axis('r').rename('Value'), 'prm_year',
+        os.path.join(sw.casedir, 'inputs_case', f'{newstresspath}.h5'),
+        gamstype='parameter', comment='planning reserve margin for the current solve year',
+        units='fraction', verbose=0)
+
+    #%% Write {newstresspath}.gdx now that all its tables are written
+    h5_to_gdx.main(
+        sw.casedir, h5path=Path(sw.casedir, 'inputs_case', f'{newstresspath}.h5'), verbose=0)
 
     #%% Raise an error if it's the final iteration and metrics still exceed the threshold
     if (
