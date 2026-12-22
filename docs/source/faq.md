@@ -135,6 +135,15 @@ ReEDS is a big model with limitations and caveats. Higher-level limitations are 
   - One of the requirements of the hydrogen production tax credit is that the generation capacity must be no more than 3 years older than the electrolyzer to satisfy the "incrementality" or "additionality" condition.
   - To avoid comparing vintages of the generator and the electrolyzer and increasing computational intensity, we make a simplifying assumption that all new clean generators (2024 and onwards) satisfy the incrementality condition.
 
+- Combined heat and power (CHP)
+  - ReEDS does not represent the value of the heat that CHP units produce. To keep CHP capacity from retiring or sitting idle as a result, by default we do not allow it to retire endogenously (`GSw_RetireYearCHP`) and we enforce a minimum annual capacity factor (`GSw_MinCFCHP`).
+  - The same minimum capacity factor is used for all CHP technologies and regions, although actual CHP operations vary widely from plant to plant.
+  - The CHP-specific treatment only applies to units that came online before the model start year. Newer CHP units are treated the same as non-CHP units.
+  - CHP units pay the same fuel prices as other units of the same technology. Fuel costs are therefore overestimated for units that burn low-cost waste fuels or byproducts.
+  - Reported emissions include industrial and commercial CHP units, so they are not directly comparable to estimates that only cover the electric power sector.
+  - CHP and direct-use load and capacity are included in the resource adequacy calculations, although in practice utilities and system operators may not plan for them.
+  - When using a national emissions cap (`GSw_AnnualCap`), set `GSw_RetireYearCHP` to allow CHP capacity to retire (e.g. 2035). ReEDS raises an error if it is set later than 2050; use the `-f` flag to override the error if desired.
+
 #### Input data and processing
 
 - copy_files.py
