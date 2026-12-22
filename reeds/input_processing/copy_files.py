@@ -1176,7 +1176,7 @@ def write_miscellaneous_files(
     # interconnection_queues.csv gives the active queue capacity by county, technology
     # group, and interconnection agreement (IA) status; the annual limit trajectory
     # (IA Executed capacity in interconnection_start, rising linearly to the
-    # All Active capacity over queue_phasein_years) is built here in
+    # All Active capacity over GSw_QueuePhaseinYears) is built here in
     # reeds.inputs.get_queue_limit() for the GSw_QueueConstraintYears calendar years
     # starting in interconnection_start.
     queue_capacity = reeds.inputs.get_queue_capacity(

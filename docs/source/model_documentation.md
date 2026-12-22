@@ -1567,7 +1567,7 @@ The penalty is a modeling penalty rather than a system cost: it is reported sepa
 - The queue data are in `inputs/capacity_exogenous/interconnection_queues.csv`.
 - `interconnection_data` (default `2026`) in `inputs/scalars.csv`: First year of capacity deployment that counts against the limit (the year after the queue data vintage).
 - `interconnection_start` (default `2027`) in `inputs/scalars.csv`: First constrained year, in which the limit equals the IA Executed capacity.
-- `queue_phasein_years` (default `3`) in `inputs/scalars.csv`: Number of years over which the limit rises to the All Active capacity.
+- `GSw_QueuePhaseinYears` (default `3`): Number of years over which the limit rises to the All Active capacity.
 If set to `0`, the All Active capacity applies from the first constrained year on.
 - `GSw_QueueConstraintYears` (default `3`): Number of calendar years, starting in `interconnection_start`, in which the constraint is applied.
 If set to `0`, the constraint is turned off.

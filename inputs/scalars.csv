@@ -73,7 +73,6 @@ nuke_fom_adj,13261.21,"--2004$/MW-- FOM cost escalation factor for nuclear. This
 nuke_fom_adj_age_threshold,50,"Age beyond which the scalar nuke_fom_adj is added to the FOM cost of nuclear plants. See page 17 of Assumptions to the Annual Energy Outlook 2025: Electricity Market Module."
 power_factor_ac,0.95,"--fraction-- Power factor for AC transmission (used to convert MVA to MW)"
 queue_penalty,10000000,"--2004$/MW-- penalty for capacity deployed above the interconnection queue limit (queue_limit); charged once on each MW above the limit"
-queue_phasein_years,3,"--years-- years over which the interconnection queue limit rises linearly from the IA Executed capacity (in interconnection_start) to the All Active capacity, which then holds; 0 applies the All Active capacity from the first constrained year on"
 reduced_resource_frac,0.5,"--fraction-- fraction by which to reduce resource when Sw_ReducedResource=1"
 reg_energy_frac,0.15,"--fraction-- fraction of regulating reserves that produces energy. from Page 7 (pdf page 16) of https://www.nlr.gov/docs/fy14osti/60568.pdf"
 RGGI_start_yr,2012,"--year-- RGGI start year"
