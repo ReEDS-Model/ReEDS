@@ -191,8 +191,8 @@ $include reeds%ds%core%ds%solve%ds%4_post_solve_adjustments.gms
 
 cap_iter(i,v,r,t,"%niter%")$valcap(i,v,r,t) = CAP.l(i,v,r,t) ;
 cap_energy_iter(i,v,r,t,"%niter%")$valcap(i,v,r,t) = CAP_ENERGY.l(i,v,r,t) ;
-gen_iter(s,i,v,r,t,"%niter%")$valcap(i,v,r,t) = sum{h, GEN.l(s,i,v,r,h,t) * hours(h) } ;
-gen_iter(s,i,v,r,t,"%niter%")$[vre(i)$valcap(i,v,r,t)] = sum{(h,c)$i_c(i,c), m_cf(i,c,v,r,h,t) * CAP.l(i,v,r,t) * hours(h) } ;
+gen_iter(s,i,v,r,t,"%niter%")$valcap(i,v,r,t) = sum{h, GEN.l(s,i,v,r,h,t) * hours_t(h,t) } ;
+gen_iter(s,i,v,r,t,"%niter%")$[vre(i)$valcap(i,v,r,t)] = sum{(h,c)$i_c(i,c), m_cf(i,c,v,r,h,t) * CAP.l(i,v,r,t) * hours_t(h,t) } ;
 cap_firm_iter(i,v,r,ccseason,t,"%niter%")$cc_int(i,v,r,ccseason,t) = cc_int(i,v,r,ccseason,t) * CAP.l(i,v,r,t) ;
 cap_firm_iter(i,v,r,ccseason,t,"%niter%")$storage(i) = sum{sdbin, CAP_SDBIN.l(i,v,r,ccseason,sdbin,t) * cc_storage(i,sdbin) } ;
 cap_energy_firm_iter(i,v,r,ccseason,t,"%niter%")$storage(i) = sum{sdbin, CAP_SDBIN_ENERGY.l(i,v,r,ccseason,sdbin,t) } ;

@@ -449,11 +449,11 @@ eq_loadsite_op(s,r,t)
     $(Sw_LoadSiteCF<1)
     $val_loadsite(r)]..
 
-    sum{h$valh(h,t), OP_LOADSITE(s,r,h,t) * hours(h) }
+    sum{h$valh(h,t), OP_LOADSITE(s,r,h,t) * hours_t(h,t) }
 
     =g=
 
-    CAP_LOADSITE(r,t) * sum{h$valh(h,t), hours(h) } * Sw_LoadSiteCF
+    CAP_LOADSITE(r,t) * sum{h$valh(h,t), hours_t(h,t) } * Sw_LoadSiteCF
 ;
 
 * ---------------------------------------------------------------------------
@@ -2907,7 +2907,7 @@ eq_gasbinlimit(s,cendiv,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=0)]..
 
     =g=
 
-    sum{h$valh(h,t), hours(h) * GASUSED(s,cendiv,gb,h,t) }
+    sum{h$valh(h,t), hours_t(h,t) * GASUSED(s,cendiv,gb,h,t) }
 ;
 
 * ---------------------------------------------------------------------------
@@ -2919,7 +2919,7 @@ eq_gasbinlimit_nat(s,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=3)]..
    =g=
 
    sum{(h,cendiv)$valh(h,t),
-       hours(h) * GASUSED(s,cendiv,gb,h,t)
+       hours_t(h,t) * GASUSED(s,cendiv,gb,h,t)
       }
 ;
 
@@ -2932,7 +2932,7 @@ eq_gasaccounting_regional(s,cendiv,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCur
     =e=
 
     sum{(i,v,r,h)$[valgen(i,v,r,t)$gas(i)$r_cendiv(r,cendiv)$valh(h,t)],
-         hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t)
+         hours_t(h,t) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t)
        }
 ;
 
@@ -2945,7 +2945,7 @@ eq_gasaccounting_national(s,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=1)].
     =e=
 
     sum{(i,v,r,h)$[valgen(i,v,r,t)$gas(i)$valh(h,t)],
-         hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t)
+         hours_t(h,t) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t)
        }
 ;
 
@@ -2987,12 +2987,12 @@ eq_bioused(s,r,t)$[sum{(i,v)$(bio(i) or cofire(i)), valgen(i,v,r,t) }$tmodel(t)$
 
 *biopower generation
     + sum{(i,v,h)$[valgen(i,v,r,t)$bio(i)$valh(h,t)],
-        hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) }
+        hours_t(h,t) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) }
 
 
 *portion of cofire generation that is from bio resources
     + sum{(i,v,h)$[cofire(i)$valgen(i,v,r,t)$valh(h,t)],
-         bio_cofire_perc * hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) }
+         bio_cofire_perc * hours_t(h,t) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) }
 ;
 
 * ---------------------------------------------------------------------------
@@ -4014,14 +4014,14 @@ eq_co2_cumul_limit(s,cs,t)
     sum{(r,h,tt)
         $[(yeart(tt)<=yeart(t))$(tmodel(tt) or tfix(tt))$(yeart(tt)>=co2_detail_startyr)
         $r_cs(r,cs)],
-        yearweight(tt) * hours(h) * CO2_STORED(s,r,cs,h,tt) }
+        yearweight(tt) * hours_t(h,tt) * CO2_STORED(s,r,cs,h,tt) }
 
 * (ReEDS-FINITO) cumulative amount extracted over time
 $ifthene.linked_co2_storage_cumul_limit Sw_FINITO_Link==1
     - sum{(r,h,tt)
         $[(yeart(tt)<=yeart(t))$(tmodel(tt) or tfix(tt))$(yeart(tt)>=co2_detail_startyr)
         $r_cs(r,cs)$(not tfinito_all(tt))],
-        yearweight(tt) * hours(h) * EXTRACT_CO2_CS(s,cs,r,h,tt) }$[tfinito(t)]
+        yearweight(tt) * hours_t(h,tt) * EXTRACT_CO2_CS(s,cs,r,h,tt) }$[tfinito(t)]
 $endif.linked_co2_storage_cumul_limit 
 ;
 * ---------------------------------------------------------------------------
