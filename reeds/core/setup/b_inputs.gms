@@ -1230,11 +1230,11 @@ $onlisting
 ;
 
 *created by reeds/input_processing/writehintage.py
-*Existing classes made up of combined heat and power (CHP) units. CHP units are only
-*binned separately from non-CHP units (resulting in this set being populated) when
+*created by reeds/input_processing/writehintage.py
+*Pre-startyear (initv) vintages made up of combined heat and power (CHP) units. CHP units are only
 *Sw_MingenCHP > 0, Sw_MinCFCHP > 0, or Sw_RetireYearCHP >= the model start year.
 $onempty
-set chp_ivr(i,v,r) "existing (initv) classes made up of combined heat and power units"
+set chp_ivr(i,v,r) "pre-startyear (initv) vintages made up of combined heat and power units"
 /
 $offlisting
 $ondelim
@@ -3971,8 +3971,8 @@ chp_ivr(i,v,r)$[upgrade(i)$sum{ii$upgrade_from(i,ii), chp_ivr(ii,v,r) }] = yes ;
 chp_ivr(i,v,r)$[not valcap_ivr(i,v,r)] = no ;
 
 *Combine the technology-level fixed minimum generation level with the minimum
-*generation level for CHP classes
-parameter mingen_fixed_ivr(i,v,r) "--fraction-- minimum generation level across all hours by technology, class, and region" ;
+*generation level for CHP vintages
+parameter mingen_fixed_ivr(i,v,r) "--fraction-- minimum generation level across all hours by technology, vintage, and region" ;
 mingen_fixed_ivr(i,v,r)$[Sw_MingenFixed$mingen_fixed(i)$valcap_ivr(i,v,r)] = mingen_fixed(i) ;
 mingen_fixed_ivr(i,v,r)$[(Sw_MingenCHP > 0)$chp_ivr(i,v,r)] =
     max(mingen_fixed_ivr(i,v,r), Sw_MingenCHP) ;
@@ -5046,7 +5046,7 @@ if(Sw_NukeNoRetire = 1,
          retiretech(i,v,r,t)$[nuclear(i)$(yeart(t)<=Sw_NukeNoRetireYear)] = no ;
 ) ;
 
-* do not allow CHP classes to retire endogenously before Sw_RetireYearCHP
+* do not allow CHP vintages to retire endogenously before Sw_RetireYearCHP
 * (their economics depend on their thermal output, which ReEDS does not represent)
 * Scheduled retirements from the unit database still apply
 retiretech(i,v,r,t)$[chp_ivr(i,v,r)$(yeart(t) < Sw_RetireYearCHP)] = no ;
