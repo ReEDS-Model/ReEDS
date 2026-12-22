@@ -627,7 +627,7 @@ Example national dispatch profiles for gas CCS and nuclear in illustrative low-c
 ```{admonition} Unit startup considerations
 Three switches control unit startup considerations:
 - `GSw_MingenFixed` (default `1`): Turn on (if `1`) or off (if `0`) the minimum generation constraint for the technologies included in `inputs/plant_characteristics/mingen_fixed.csv` (affects only nuclear by default).
-- `GSw_MingenCHP` (default `0`): Fixed minimum generation level [fraction of available capacity] applied in all hours to existing combined heat and power (CHP) classes. If a CHP class also has a technology-level minimum from `GSw_MingenFixed`, the larger of the two is used.
+- `GSw_MingenCHP` (default `0`): Fixed minimum generation level [fraction of available capacity] applied in all hours to existing combined heat and power (CHP) vintages. If a CHP vintage also has a technology-level minimum from `GSw_MingenFixed`, the larger of the two is used.
 - `GSw_StartCost` (default `3`): Specifies generation technologies for which to apply startup costs.
 Startup costs are found in `inputs/plant_characteristics/startcost.csv`.
 The available options for this switch are:
@@ -1443,9 +1443,9 @@ CHP-specific treatment only applies to CHP plants that are online before the mod
 CHP plants coming online after the start year are treated as non-CHP plants.
 
 ```{admonition} Combined heat and power switches
-To adjust the endogenous retirement eligibility of CHP plants, set `GSw_RetireYearCHP` to the first year you want to allow endogenous CHP retirements to occur.
-The minimum annual capacity factor for CHP plants is controlled by `GSw_MinCFCHP`.
-A fixed minimum generation level for CHP plants (turned off by default) can be applied using the `GSw_MingenCHP` switch.
+To adjust the endogenous retirement eligibility of the CHP plants, set `GSw_RetireYearCHP` to the first year you want to allow endogenous CHP retirements to occur.
+The minimum annual capacity factor for the CHP fleet is controlled by `GSw_MinCFCHP`.
+A fixed minimum generation level for the CHP fleet (turned off by default) can be applied using the `GSw_MingenCHP` switch.
 When any of these switches is active, CHP units are binned separately from non-CHP units, with vintage names of `init-chp-1`, `init-chp-2`, etc.
 ```
 
