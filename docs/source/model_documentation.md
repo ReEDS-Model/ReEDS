@@ -1445,7 +1445,7 @@ CHP plants coming online after the start year are treated as non-CHP plants.
 ```{admonition} Combined heat and power switches
 To adjust the endogenous retirement eligibility of CHP plants, set `GSw_RetireYearCHP` to the first year you want to allow endogenous CHP retirements to occur.
 The minimum annual capacity factor for CHP plants is controlled by `GSw_MinCFCHP`.
-The fixed minimum generation level for CHP plants is controlled by `GSw_MingenCHP`.
+A fixed minimum generation level for CHP plants (turned off by default) can be applied using the `GSw_MingenCHP` switch.
 When any of these switches is active, CHP units are binned separately from non-CHP units, with vintage names of `init-chp-1`, `init-chp-2`, etc.
 ```
 
