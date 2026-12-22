@@ -133,6 +133,15 @@ def check_compatibility(sw):
                     f"but '{stress_value}' was provided"
                 )
 
+    ### Minimum hourly EUE (fraction of peak load) for an hour to count toward a
+    ### max-duration shortfall event
+    duration_eue = float(sw.get('GSw_PRM_StressThresholdDurationEUE', 0))
+    if not (0 <= duration_eue < 1):
+        raise ValueError(
+            "GSw_PRM_StressThresholdDurationEUE is a fraction of peak load and must be "
+            f">= 0 and < 1, but {sw['GSw_PRM_StressThresholdDurationEUE']} was provided"
+        )
+
     ### CVAR value in [0,1)
     alpha = float(sw['GSw_PRM_CVARalpha'])
     if not (0 <= alpha < 1):
