@@ -1821,7 +1821,7 @@ raw_op_cost(s,t) = sum{sys_costs_op, systemcost(s,sys_costs_op,t) } ;
 * Interconnection queue
 *=========================
 
-* Queue violation penalty [2004$, model-year value as for investment costs in systemcost].
+* Queue violation penalty [model-year value as for investment costs in systemcost].
 * It is a modeling penalty rather than a system cost, so (like the growth penalties)
 * it is not included in systemcost and is instead removed from the objective in error_check.
 queue_penalty_cost(tg,r,t)$tmodel_new(t) = queue_penalty * INV_ABOVE_LIM.l(tg,r,t) ;
@@ -1829,7 +1829,7 @@ queue_penalty_cost(tg,r,t)$tmodel_new(t) = queue_penalty * INV_ABOVE_LIM.l(tg,r,
 *=========================
 * Penalty costs
 *=========================
-* Modeling penalties in the objective function by type [2004$, model-year value as in systemcost],
+* Modeling penalties in the objective function by type [model-year value as in systemcost],
 * with the same sign as in the objective (the retirement penalty is negative). They are not
 * included in systemcost; the expressions match the adjustments in error_check below.
 penalty_cost('queue',t)$tmodel_new(t) = sum{(tg,r), queue_penalty_cost(tg,r,t) } ;

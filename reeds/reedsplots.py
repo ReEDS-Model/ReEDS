@@ -7213,8 +7213,9 @@ def map_queue_violation(case, figscale=2, vmax=None, cmap=cmocean.cm.rain):
 def plot_penalty_cost(case, figsize=(4,3)):
     """
     Plot the modeling penalty costs in the objective function (penalty_cost)
-    [billion 2004$, model-year value] by penalty type and modeled year.
+    [billion $, model-year value] by penalty type and modeled year.
     """
+    sw = reeds.io.get_switches(case)
     dfcost = (
         reeds.io.read_output(case, 'penalty_cost').astype({'t':int})
         .pivot(index='t', columns='*', values='Value').fillna(0) / 1e9
@@ -7226,7 +7227,7 @@ def plot_penalty_cost(case, figsize=(4,3)):
         ax.legend(
             loc='upper left', bbox_to_anchor=(1,1), frameon=False, title='penalty',
         )
-    ax.set_ylabel('Penalty cost in objective\n[billion 2004$]')
+    ax.set_ylabel(f'Penalty cost in objective\n[billion {sw.dollar_year}$]')
     ax.set_xlabel('')
     ax.axhline(0, c='k', lw=0.5)
     plots.despine(ax)
