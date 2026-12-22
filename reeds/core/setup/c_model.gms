@@ -1373,9 +1373,7 @@ eq_dhyd_dispatch(s,i,v,r,szn,t)
 * ---------------------------------------------------------------------------------------
 * Limit near-term capacity deployments by tech and region based on interconnection queues
 eq_interconnection_queues(tg,r,t)
-    $[tmodel(t)$(yeart(t)>=model_builds_start_yr)
-    $(yeart(t)>=interconnection_start)
-    $(yeart(t)<interconnection_end)
+    $[tmodel(t)$tqueue(t)
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
     $tg_interconnection(tg)
     $Sw_QueueConstraintYears
@@ -1388,9 +1386,7 @@ eq_interconnection_queues(tg,r,t)
 * (a slack to address infeasibilities; summed so each MW above the limit is penalized once)
     + sum{tt$[(tmodel(tt) or tfix(tt))
              $(yeart(tt)<=yeart(t))
-             $(yeart(tt)>=model_builds_start_yr)
-             $(yeart(tt)>=interconnection_start)
-             $(yeart(tt)<interconnection_end)
+             $tqueue(tt)
              $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,tt)}],
           CAP_ABOVE_LIM(tg,r,tt) }
 
