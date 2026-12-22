@@ -27,7 +27,7 @@ positive variables
   CAP_SDBIN_ENERGY(i,v,r,ccseason,sdbin,t) "--MWh-- generation energy capacity by storage duration bin for relevant technologies"
   CAP(i,v,r,t)                             "--MW-- total generation capacity in MWac (MWdc for PV); PV capacity of hybrid PV+battery"
   CAP_ENERGY(i,v,r,t)                      "--MWh-- battery capacity in terms of energy"
-  CAP_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is newly deployed above the interconnection queue limits in year t"
+  INV_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is newly deployed above the interconnection queue limits in year t"
   CAP_RSC(i,v,r,rscbin,t)                  "--MW-- total generation capacity in MWac (MWdc for PV) for wind-ons and upv"
   GROWTH_BIN(gbin,i,st,t)                  "--MW-- total new (from INV) generation capacity in each growth bin by state and technology group"
   INV(i,v,r,t)                             "--MW-- generation capacity additions in year t"
@@ -1388,7 +1388,7 @@ eq_interconnection_queues(tg,r,t)
              $(yeart(tt)<=yeart(t))
              $tqueue(tt)
              $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,tt)}],
-          CAP_ABOVE_LIM(tg,r,tt) }
+          INV_ABOVE_LIM(tg,r,tt) }
 
     =g=
 

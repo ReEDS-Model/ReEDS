@@ -1824,7 +1824,7 @@ raw_op_cost(s,t) = sum{sys_costs_op, systemcost(s,sys_costs_op,t) } ;
 * Queue violation penalty [2004$, model-year value as for investment costs in systemcost].
 * It is a modeling penalty rather than a system cost, so (like the growth penalties)
 * it is not included in systemcost and is instead removed from the objective in error_check.
-queue_penalty_cost(tg,r,t)$tmodel_new(t) = queue_penalty * CAP_ABOVE_LIM.l(tg,r,t) ;
+queue_penalty_cost(tg,r,t)$tmodel_new(t) = queue_penalty * INV_ABOVE_LIM.l(tg,r,t) ;
 
 *=========================
 * Penalty costs

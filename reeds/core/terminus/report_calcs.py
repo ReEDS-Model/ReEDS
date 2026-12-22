@@ -62,7 +62,7 @@ def calc_iq(g):
     """Capacity above interconnection queue limit"""
     dfs = {}
     ## (tg,r,t)
-    dfs['cap_above_limit'] = g['CAP_ABOVE_LIM'].Level
+    dfs['cap_above_limit'] = g['INV_ABOVE_LIM'].Level
     return dfs
 
 
