@@ -138,8 +138,23 @@ def check_compatibility(sw):
     if not (0 <= alpha < 1):
         raise ValueError(f"GSw_PRM_CVARalpha must be in [0, 1). Got {alpha}")
 
-    ### CHP minimum generation and minimum capacity factor are fractions
-    for switch in ['GSw_MingenCHP', 'GSw_MinCFCHP']:
+    ### Fractional switches must be in [0,1]
+    switches_float_0to1 = [
+        'GSw_MingenCHP',
+        'GSw_MinCFCHP',
+        'GSw_CCS_Rate_New_mod',
+        'GSw_CCS_Rate_New_max',
+        'GSw_CCS_Rate_Upgrade_mod',
+        'GSw_CCS_Rate_Upgrade_max',
+        'GSw_HydroCostFracCapUp',
+        'GSw_HydroCostFracEnerUp',
+        'GSw_LoadSiteCF',
+        'GSw_MGA_CostDelta',
+        'GSw_PRM_UpdateFraction',
+        'GSw_TransInvPRMderate',
+        'GSw_TransGroupDerate',
+    ]
+    for switch in switches_float_0to1:
         value = float(sw[switch])
         if not (0 <= value <= 1):
             raise ValueError(f"{switch} must be in [0, 1]. Got {value}")
@@ -675,6 +690,29 @@ def warn_experimental(sw, force=0):
                     quit()
 
 
+def check_chp_retirement(sw):
+    """
+    Raise an error if CO2 emissions are capped but CHP capacity cannot retire by the
+    final year of the cap trajectories
+    """
+    if not int(sw['GSw_AnnualCap']):
+        return
+    co2_cap = pd.read_csv(
+        Path(reeds.io.reeds_path, 'inputs', 'emission_constraints', 'co2_cap.csv'),
+        index_col='t',
+    )
+    final_cap_year = int(co2_cap.columns[-1])
+    if int(sw['GSw_RetireYearCHP']) > final_cap_year:
+        raise ValueError(
+            f"\n{sw.name}:\nGSw_AnnualCap={sw['GSw_AnnualCap']} but "
+            f"GSw_RetireYearCHP={sw['GSw_RetireYearCHP']}, so combined heat and power (CHP) "
+            "capacity cannot be retired to help meet the emissions cap.\n"
+            f"Set GSw_RetireYearCHP to {final_cap_year} or earlier (USA_decarb in "
+            "cases_test.csv uses 2035), or use the -f flag to override this check and "
+            "run with these settings."
+        )
+
+
 def check_switches(dfcases:pd.DataFrame, force=0):
     """Run all the checks"""
     for case in dfcases:
@@ -682,6 +720,7 @@ def check_switches(dfcases:pd.DataFrame, force=0):
         if force < 1:
             check_numperiods(sw)
             check_islands(sw)
+            check_chp_retirement(sw)
             warn_experimental(sw)
         if force < 2:
             check_compatibility(sw)
