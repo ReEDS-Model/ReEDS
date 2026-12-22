@@ -1438,7 +1438,7 @@ For each bin, the assigned heat rate is equal to the capacity-weighted average o
 
 Combined heat and power (CHP) units are identified separately in the unit database to allow them to be given specific treatment.
 By default, CHP capacity is not allowed to be retired endogenously because ReEDS does not explicitly represent the value of the heat they produce.
-Additionally, CHP plants have a minimum annual capacity factor of 40%, which is used to approximate CHP operations as reported by EIA-923 from 2019-2025.
+By default, we enforce a minimum CHP capacity factor of 40% to approximate observed operations from 2019--2025 as reported by EIA Form 923 {cite}`u.s.energyinformationadministrationeiaFormEIA923Detailed2024`.
 CHP-specific treatment only applies to CHP plants that are online before the model start year.
 CHP plants coming online after the start year are treated as non-CHP plants.
 
