@@ -54,4 +54,3 @@ GSw_LfillGas,,,,
 GSw_Nuclear,1,,,
 statepolicyscen,,,nuclear_ban_cost_mult,nuclear_ban_off
 GSw_StateCap,,,,
-GSw_StateRPS,,,,

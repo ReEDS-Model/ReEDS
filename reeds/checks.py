@@ -484,7 +484,7 @@ def check_GSw_StateRPS_Stress(sw):
 def check_statepolicyscen(sw):
     """
     Make sure the override files named by statepolicyscen exist and merge onto
-    defaults.yaml with valid settings, and note any cases file switches they replace
+    defaults.yaml with valid settings, and warn about mandates that can't apply
     """
     from reeds.input_processing import state_policies
     policies = state_policies.get_policies(
@@ -497,16 +497,6 @@ def check_statepolicyscen(sw):
         warn(
             f'{sw.name}: offshore_wind_mandates:GSw_OfsWindMandate = 1 has no effect with '
             'GSw_OfsWind=0')
-    switches = state_policies.compare_switches(policies, sw)
-    mismatched = switches.loc[~switches.match]
-    if len(mismatched):
-        print(
-            f"NOTE: {sw.name}: statepolicyscen={sw['statepolicyscen']} implies "
-            + ', '.join(f'{r.switch}={r.from_state_policies}' for r in mismatched.itertuples())
-            + ', which the run uses in place of '
-            + ', '.join(f'{r.switch}={r.from_cases}' for r in mismatched.itertuples())
-            + ' from the cases file.'
-        )
 
 
 def estimate_numperiods(sw):

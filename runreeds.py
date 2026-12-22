@@ -7,7 +7,6 @@ import reeds.input_processing.state_policies
 import os
 import git
 import queue
-import re
 import threading
 import time
 import shutil
@@ -529,6 +528,24 @@ def setupEnvironment(
     ## Propagate debug setting
     if debug:
         df_cases.loc['debug'] = str(debug)
+    ## State policy switches are set by defaults.yaml plus each case's statepolicyscen overrides
+    for case in df_cases:
+        # If --single/-s was passed, keep only those cases (regardless of ignore); 
+        # otherwise, drop any case marked ignore, so a bad override file in an ignored 
+        # case can't stop the launch
+        if single:
+            if case not in single.split(','):
+                continue
+        elif int(df_cases.loc['ignore', case]) == 1:
+            continue
+        derived = reeds.input_processing.state_policies.derive_switches(
+            reeds.input_processing.state_policies.get_policies(
+                os.path.join(reeds_path, 'inputs', 'state_policies'),
+                df_cases.loc['statepolicyscen', case],
+            )
+        )
+        for switchname, value in derived.items():
+            df_cases.loc[switchname, case] = str(value)
 
     caseSwitches, casenames, caseList = create_case_lists(
         df_cases=df_cases,
@@ -870,22 +887,6 @@ def write_batch_script(
     for switchname in ['hpc', 'numclass']:
         options += f" --{switchname}={caseSwitches[switchname]}"
     options += f' --reeds_path={reeds_path}{os.sep} --casedir={casedir}'
-
-    ## State policy switches come from defaults.yaml plus statepolicyscen overrides,
-    ## replacing the cases file values in the switch files and the GAMS options
-    derived = reeds.input_processing.state_policies.derive_switches(
-        reeds.input_processing.state_policies.get_policies(
-            os.path.join(reeds_path, 'inputs', 'state_policies'),
-            caseSwitches['statepolicyscen'],
-        )
-    )
-    for switchname, value in derived.items():
-        caseSwitches[switchname] = value
-        option = f' --{switchname}={value}'
-        options, count = re.subn(
-            rf' --{switchname}=\S*', lambda _match: option, options)
-        if not count:
-            options += option
 
     #%% Record the switches for this run
     reeds.io.write_gswitches(pd.Series(caseSwitches), inputs_case)

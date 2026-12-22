@@ -171,17 +171,6 @@ def test_derived_switches(policy_dir):
         state_policies.get_policies(policy_dir, 'a.b'))['GSw_NukeStateBan'] == 0
 
 
-def test_compare_switches_flags_mismatches(policy_dir):
-    sw = pd.Series({
-        'GSw_StateRPS': '1', 'GSw_StateRPS_Carveouts': '0', 'GSw_BatteryMandate': '1',
-        'GSw_NukeStateBan': '1', 'GSw_NukeStateBanCostMult': '1.5', 'GSw_OfsWindMandate': '1',
-    })
-    write_override(policy_dir, 'a', {'tech_bans': {'GSw_NukeStateBan': 0}})
-    assert state_policies.compare_switches(state_policies.get_policies(policy_dir), sw).match.all()
-    switches = state_policies.compare_switches(state_policies.get_policies(policy_dir, 'a'), sw)
-    assert switches.loc[~switches.match, 'switch'].tolist() == ['GSw_NukeStateBan']
-
-
 REPO_POLICY_DIR = Path(reeds.io.reeds_path, 'inputs', 'state_policies')
 
 
@@ -189,13 +178,6 @@ def test_repo_defaults_and_scenarios_merge():
     scenarios = sorted(p.stem for p in (REPO_POLICY_DIR / 'scenarios').glob('*.yaml'))
     for scenario in ['default'] + scenarios:
         state_policies.get_policies(REPO_POLICY_DIR, scenario)
-
-
-def test_repo_defaults_match_cases_defaults():
-    cases = pd.read_csv(Path(reeds.io.reeds_path, 'cases.csv'), index_col=0)['Default Value']
-    switches = state_policies.compare_switches(
-        state_policies.get_policies(REPO_POLICY_DIR), cases)
-    assert switches.match.all(), switches
 
 
 def test_offshore_req_written_without_rps_ces(tmp_path):

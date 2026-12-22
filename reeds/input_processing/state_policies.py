@@ -293,18 +293,6 @@ def derive_switches(policies):
     }
 
 
-def compare_switches(policies, sw):
-    """Derived switch values next to the values the run uses"""
-    derived = derive_switches(policies)
-    df = pd.DataFrame({
-        'switch': list(derived),
-        'from_state_policies': pd.Series(list(derived.values()), dtype=object),
-        'from_cases': [sw[s] for s in derived],
-    })
-    df['match'] = df.from_state_policies.astype(float) == df.from_cases.astype(float)
-    return df
-
-
 def write_run_policies(policy_dir, statepolicyscen, inputs_case):
     """Record the merged policies for a run in inputs_case"""
     policies = get_policies(policy_dir, statepolicyscen)
