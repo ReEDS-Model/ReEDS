@@ -1,59 +1,45 @@
 *=============================================
-* -- Timeslices and seasons --
+* -- Load representative and stress period inputs --
 *=============================================
 
-Sets
-h_rep(allh) "representative timeslices"
-/
-$offlisting
-$include inputs_case%ds%%temporal_inputs%%ds%set_h.csv
-$onlisting
-/
+set st_szn_stresspeak(st,allszn) "seasons that are one of the state own peak-load stress periods" ;
+parameter peak_ccseason(r,ccseason,allt) "--MW-- busbar peak demand by region, season, year" ;
 
-$onempty
-h_stress(allh) "stress timeslices for the current model year"
-/
-$offlisting
-$include inputs_case%ds%stress%stress_year%%ds%set_h.csv
-$onlisting
-/
-$offempty
+* Replace last solve year's data with the representative (or PCM) periods
+$gdxin inputs_case%ds%%temporal_inputs%.gdx
+$loadDCR h_rep=set_h szn_rep=set_szn actualszn
+$loadDCR h_preh h_szn h_szn_start h_szn_end nexth
+* Inter-seasonal storage level (e.g. H2), which uses h_actualszn and nexth_actualszn,
+* is only tracked over actual ("energy") periods, not stress periods
+$loadDCR h_actualszn szn_actualszn nexth_actualszn nextpartition
+$loadDCR hours numpartitions numhours_nexth frac_h_quarter_weights frac_h_ccseason_weights
+$loadDCR canmexload outage_forced_h outage_scheduled_h dr_shed_out
+$loadDCR cf_in cf_hyd cap_hyd_szn_adj opres_periods hour_szn_group
+$loadDCR flex_frac_load dr_shape_gen dr_shape_load
+$loadDCR dr_shift_discharge_frac dr_shift_charge_frac dr_shift_energy_hours
+$loadDCR load_allyear h_ccseason_prm peak_ccseason peak_h gasprice_adj_r gasprice_adj_cendiv
+$ifthene.canada_load %GSw_Canada% == 1
+$loadDCR can_imports_szn_frac can_exports_h_frac
+$endif.canada_load
+$ifthen.climatewater_load %GSw_ClimateWater% == 1
+$loadDCR watsa_climate
+$endif.climatewater_load
+$gdxin
+
+* Add this solve year's stress periods to the hourly tables
+$gdxin inputs_case%ds%stress%stress_year%.gdx
+$loadDCR h_stress=set_h szn_stress=set_szn st_szn_stresspeak prm_year
+$loadDCM h_preh h_szn h_szn_start h_szn_end nexth
+$loadDCM hours frac_h_quarter_weights frac_h_ccseason_weights
+$loadDCM outage_forced_h outage_scheduled_h dr_shed_out cf_in cf_hyd cap_hyd_szn_adj
+$loadDCM dr_shape_gen dr_shape_load
+$loadDCM dr_shift_discharge_frac dr_shift_charge_frac dr_shift_energy_hours load_allyear
+$gdxin
 
 
-szn_rep(allszn) "representative periods, or seasons if modeling full year"
-/
-$offlisting
-$include inputs_case%ds%%temporal_inputs%%ds%set_szn.csv
-$onlisting
-/
-
-actualszn(allszn) "actual periods (each is described by a representative period)"
-/
-$offlisting
-$include inputs_case%ds%%temporal_inputs%%ds%set_actualszn.csv
-$onlisting
-/
-
-$onempty
-szn_stress(allszn) "stress periods for the current model year"
-/
-$offlisting
-$include inputs_case%ds%stress%stress_year%%ds%set_szn.csv
-$onlisting
-/
-$offempty
-
-$onempty
-st_szn_stresspeak(st,allszn) "seasons that are one of the state own peak-load stress periods"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%stress%stress_year%%ds%ces_peakday_st.csv
-$offdelim
-$onlisting
-/
-$offempty
-;
+*=============================================
+* -- Timeslices and seasons --
+*=============================================
 
 * The h set contains h_rep and h_stress; the szn set containts szn_rep and szn_stress
 h(allh) = no ;
@@ -68,88 +54,7 @@ szn(allszn) = no ;
 szn(allszn)$[szn_rep(allszn)] = yes ;
 szn(allszn)$[szn_stress(allszn)] = yes ;
 
-Sets
-$ONEMPTY
-h_preh(allh, allh) "mapping set between one timeslice and all other timeslices earlier in that period"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%h_preh.csv
-$include inputs_case%ds%stress%stress_year%%ds%h_preh.csv
-$offdelim
-$onlisting
-/
-$OFFEMPTY
-
-h_szn(allh,allszn) "mapping of hour blocks to seasons"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%h_szn.csv
-$include inputs_case%ds%stress%stress_year%%ds%h_szn.csv
-$offdelim
-$onlisting
-/
-
-h_szn_start(allszn,allh) "starting hour of each season"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%h_szn_start.csv
-$include inputs_case%ds%stress%stress_year%%ds%h_szn_start.csv
-$offdelim
-$onlisting
-/
-
-h_szn_end(allszn,allh) "ending hour of each season"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%h_szn_end.csv
-$include inputs_case%ds%stress%stress_year%%ds%h_szn_end.csv
-$offdelim
-$onlisting
-/
-
-* Inter-seasonal storage level (e.g. H2), which uses h_actualszn and nexth_actualszn,
-* is only tracked over actual ("energy") periods, not stress periods
-h_actualszn(allh,allszn) "mapping from rep timeslices to actual periods"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%h_actualszn.csv
-$offdelim
-$onlisting
-/
-$ONEMPTY
-szn_actualszn(allszn,allszn) "mapping from rep timeslices to actual periods"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%szn_actualszn.csv
-$offdelim
-$onlisting
-/
-$OFFEMPTY
-nexth_actualszn(allszn,allh,allszn,allh) "Mapping between one timeslice and the next for actual periods (szns)"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%nexth_actualszn.csv
-$offdelim
-$onlisting
-/
-
-nexth(allh,allh) "Mapping set between one timeslice (first) and the following (second)"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%nexth.csv
-$include inputs_case%ds%stress%stress_year%%ds%nexth.csv
-$offdelim
-$onlisting
-/
-
+Set
 nextszn(actualszn,actualszn) "Mapping between one actual period (actualszn) and the next"
 /
 $offlisting
@@ -158,17 +63,6 @@ $include inputs_case%ds%nextszn.csv
 $offdelim
 $onlisting
 /
-
-$ONEMPTY
-nextpartition(allszn,allszn) "Mapping between one partition (allszn) and the next"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%nextpartition.csv
-$offdelim
-$onlisting
-/
-$OFFEMPTY
 ;
 
 * Record the stress periods for each model year
@@ -209,16 +103,6 @@ final_hour_nowrap(h)$[sum{szn, h_szn_end(szn,h) }$(not Sw_HourlyWrap)] = yes ;
 $onOrder
 
 
-parameter hours(allh) "--hours-- number of hours in each time block"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%numhours.csv
-$include inputs_case%ds%stress%stress_year%%ds%numhours.csv
-$offdelim
-$onlisting
-/ ;
-
 hours_t(allh,t)$tmodel(t) = 0 ;
 hours_t(h,t)$tmodel(t) = hours(h) ;
 
@@ -238,45 +122,7 @@ rps_hours_t(h,st,"stress",t)$tmodel(t) = rps_hours(h,st,"stress") ;
 parameter numdays(allszn) "--number of days-- number of days for each season" ;
 numdays(allszn) = 0 ;
 numdays(szn) = sum{h$h_szn(h,szn),hours(h) } / 24 ;
-$ONEMPTY
-parameter numpartitions(allszn) "--number of periods-- number of partitions for each season in timeseries"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%numpartitions.csv
-$offdelim
-$onlisting
-/ ;
-$OFFEMPTY
-parameter numhours_nexth(allh,allhh) "--hours-- number of times hh follows h throughout year"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%numhours_nexth.csv
-$offdelim
-$onlisting
-/ ;
 
-* Written by reeds/input_processing/hourly_writetimeseries.py
-parameter frac_h_quarter_weights(allh,quarter) "--unitless-- fraction of timeslice associated with each quarter"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%frac_h_quarter_weights.csv
-$include inputs_case%ds%stress%stress_year%%ds%frac_h_quarter_weights.csv
-$offdelim
-$onlisting
-/ ;
-
-parameter frac_h_ccseason_weights(allh,ccseason) "--unitless-- fraction of timeslice associated with each ccseason"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%frac_h_ccseason_weights.csv
-$include inputs_case%ds%stress%stress_year%%ds%frac_h_ccseason_weights.csv
-$offdelim
-$onlisting
-/ ;
 
 szn_quarter_weights(allszn,quarter) = 0 ;
 szn_quarter_weights(szn,quarter) =
@@ -308,24 +154,6 @@ trans_cap_delta(h,t) =
 *=============================================
 
 $ifthene.Canada %GSw_Canada% == 1
-parameter can_imports_szn_frac(allszn) "--unitless-- [Sw_Canada=1] fraction of annual imports that occur in each season"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%can_imports_szn_frac.csv
-$offdelim
-$onlisting
-/ ;
-
-parameter can_exports_h_frac(allh) "--unitless-- [Sw_Canada=1] fraction of annual exports by timeslice"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%can_exports_h_frac.csv
-$offdelim
-$onlisting
-/ ;
-
 can_imports_szn(r,allszn,t) = 0 ;
 can_imports_szn(r,szn,t) = can_imports(r,t) * can_imports_szn_frac(szn) ;
 can_exports_h(r,allh,t) = 0 ;
@@ -336,17 +164,6 @@ $endif.Canada
 * zero Canada exports when Canada is not modeled
 can_imports_szn(r,szn,t)$[Sw_Canada=0] = 0 ;
 can_exports_h(r,h,t)$[Sw_Canada=0] = 0 ;
-
-$onempty
-parameter canmexload(r,allh) "load for canadian and mexican regions"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%canmexload.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 
 
 *=============================================
@@ -362,15 +179,6 @@ h_weight_csapr(h) =
 * -- Availability (forced and scheduled outages) --
 *==================================================
 
-parameter outage_forced_h(i,r,allh) "--fraction-- forced outage rate"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%outage_forced_h.csv
-$include inputs_case%ds%stress%stress_year%%ds%outage_forced_h.csv
-$offdelim
-$onlisting
-/ ;
 
 * Infer some forced outage rates from parent techs
 outage_forced_h(i,r,h)$pvb(i) = outage_forced_h("battery_li",r,h) ;
@@ -382,15 +190,6 @@ outage_forced_h(i,r,h)$[i_water_cooling(i)$Sw_WaterMain] =
 * Upgrade plants assume the same forced outage rate as what they're upgraded to
 outage_forced_h(i,r,h)$upgrade(i) = sum{ii$upgrade_to(i,ii), outage_forced_h(ii,r,h) } ;
 
-parameter outage_scheduled_h(i,allh) "--fraction-- scheduled outage rate"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%outage_scheduled_h.csv
-$include inputs_case%ds%stress%stress_year%%ds%outage_scheduled_h.csv
-$offdelim
-$onlisting
-/ ;
 
 * Infer some scheduled outage rates from parent techs
 outage_scheduled_h(i,h)$pvb(i) = outage_scheduled_h("battery_li",h) ;
@@ -414,17 +213,6 @@ avail(i,r,h)$[valcap_ir(i,r)] = (1 - outage_forced_h(i,r,h)) * (1 - outage_sched
 *=============================================
 
 * Written by hourly_writetimeseries.py
-$onempty
-parameter dr_shed_out(i,r,allh)  "--fraction-- fraction of capacity available for DR shed resources"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%dr_shed_out.csv
-$include inputs_case%ds%stress%stress_year%%ds%dr_shed_out.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 
 * DR Shed resources are only available during stress periods
 avail(i,r,h)$[dr_shed(i)$h_rep(h)] = 0 ;
@@ -472,16 +260,6 @@ h2_exogenous_demand_regional(r,p,h,t)$[tmodel_new(t)$h2_share(r,t)]
 * -- Capacity factor --
 *=============================================
 
-* Written by hourly_writetimeseries.py
-parameter cf_in(i,c,r,allh) "--fraction-- capacity factors for renewable technologies"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%cf_vre.csv
-$include inputs_case%ds%stress%stress_year%%ds%cf_vre.csv
-$offdelim
-$onlisting
-/ ;
 
 cf_in(i,c,r,h)$[i_water_cooling(i)$Sw_WaterMain] =
   sum{ii$ctt_i_ii(i,ii), cf_in(ii,c,r,h) } ;
@@ -491,28 +269,7 @@ cf_rsc(i,c,v,r,allh,t)$i_c(i,c) = 0 ;
 cf_rsc(i,c,v,r,h,t)$[cf_in(i,c,r,h)$cf_tech(i)$valcap(i,v,r,t)] = cf_in(i,c,r,h) ;
 
 * Written by reeds/input_processing/hourly_writetimeseries.py
-$onempty
-parameter cf_hyd(i,allszn,r,allt) "--fraction-- hydro capacity factors by season and year"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%cf_hyd.csv
-$include inputs_case%ds%stress%stress_year%%ds%cf_hyd.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 
-*created by reeds/input_processing/writecapdat.py
-parameter cap_hyd_szn_adj(i,allszn,r) "--fraction-- seasonal max capacity adjustment for dispatchable hydro"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%cap_hyd_szn_adj.csv
-$include inputs_case%ds%stress%stress_year%%ds%cap_hyd_szn_adj.csv
-$offdelim
-$onlisting
-/ ;
 
 *Upgraded hydro parameters:
 * By default, capacity factors for upgraded hydro techs use what we upgraded from.
@@ -622,15 +379,6 @@ watsa(wst,r,szn,t)$[(not sum{sznn, watsa(wst,r,sznn,t)})$tmodel_new(t)$Sw_WaterM
 * --- Climate Impacts: Cooling Water Seasonal Distribution --- 
 $ifthen.climatewater %GSw_ClimateWater% == 1
 * Update seasonal distribution factors for fsu; other water types are unchanged
-* declared over allt to allow for external data files that extend beyond end_year
-* Written by climateprep.py
-table watsa_climate(wst,r,allszn,allt)  "time-varying fractional seasonal allocation of water"
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%climate_UnappWaterSeaAnnDistr.csv
-$offdelim
-$onlisting
-;
 * Use the sparse assignment $= to make sure we don't assign zero to wst's not included in watsa_climate
 watsa(wst,r,szn,t)$[wst_climate(wst)$tmodel_new(t)$(yeart(t)>=Sw_ClimateStartYear)
                    $Sw_WaterMain
@@ -647,29 +395,10 @@ $endif.climatewater
 * -- Operating reserves and minloading --
 *=============================================
 
-$onempty
-set opres_periods(allszn) "Periods within which the operating reserve constraint applies"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%opres_periods.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 
 opres_h(allh) = 0 ;
 opres_h(h) = sum{szn$opres_periods(szn), h_szn(h,szn) } ;
 
-
-set hour_szn_group(allh,allhh) "h and hh in the same season - used in minloading constraint"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%hour_szn_group.csv
-$offdelim
-$onlisting
-/ ;
 
 *reducing problem size by removing h-hh combos that are the same
 hour_szn_group(h,hh)$sameas(h,hh) = no ;
@@ -707,96 +436,9 @@ minloadfrac(r,i,h)$[(Sw_MinLoadTechs=4)$(not boiler(i))$(not hydro(i))] = 0 ;
 * -- Electricity demand --
 *=============================================
 
-* Flexible demand
-$onempty
-parameter flex_frac_load(flex_type,r,allh,allt)
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%flex_frac_all.csv
-$offdelim
-$onlisting
-/ ;
-
-
-* DR Shape 
-
-parameter dr_shape_gen(i,r,allh,allt) "--fraction-- how much adopted DR shape load is shed in each timeslice h"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%dr_shape_generation.csv
-$include inputs_case%ds%stress%stress_year%%ds%dr_shape_generation.csv
-$offdelim
-$onlisting
-/ ;
-
-parameter dr_shape_load(i,r,allh,allt) "--fraction-- how much adopted DR shape load is added in each timeslice h"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%dr_shape_load.csv
-$include inputs_case%ds%stress%stress_year%%ds%dr_shape_load.csv
-$offdelim
-$onlisting
-/ ;
-
-
-* DR shift adoption
-parameter dr_shift_discharge_frac(i,r,allh,allt) "--fraction-- fraction of adopted DR shift capacity that can be discharged (deferred charging) in each timeslice h"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%dr_shift_discharge.csv
-$include inputs_case%ds%stress%stress_year%%ds%dr_shift_discharge.csv
-$offdelim
-$onlisting
-/ ;
-
-parameter dr_shift_charge_frac(i,r,allh,allt) "--fraction-- fraction of adopted DR shift capacity that can be charged (add back deferred charging) in each timeslice h"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%dr_shift_charge.csv
-$include inputs_case%ds%stress%stress_year%%ds%dr_shift_charge.csv
-$offdelim
-$onlisting
-/ ;
-
-parameter dr_shift_energy_hours(i,r,allh,allt) "--hours-- Allowable DR shift device storage SOC (quantity deferred charge) [MWh] divided by nameplate discharge capacity [MW]"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%dr_shift_profile_energy.csv
-$include inputs_case%ds%stress%stress_year%%ds%dr_shift_profile_energy.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
-
-* Written by hourly_writetimeseries.py
-parameter load_allyear(r,allh,allt) "--MW-- busbar load by region, timeslice, and year"
-/ 
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%load_allyear.csv
-$include inputs_case%ds%stress%stress_year%%ds%load_allyear.csv
-$offdelim
-$onlisting
-/ ;
 load_exog(r,allh,t) = 0 ;
 load_exog(r,h,t) = load_allyear(r,h,t) ;
 
-$onempty
-parameter prm_year(r) "--fraction-- planning reserve margin for the current solve year"
-/ 
-$offlisting
-$ondelim
-$include inputs_case%ds%stress%stress_year%%ds%prm.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 prm(r,t)$tmodel(t) = prm_year(r) ;
 
 * Stress-period load is scaled up by PRM
@@ -828,7 +470,6 @@ load_exog_static(r,allh,t) = 0 ;
 load_exog_static(r,h,t) = load_exog(r,h,t) - sum{flex_type, load_exog_flex(flex_type,r,h,t) } ;
 
 
-
 set maxload_szn(r,allh,t,allszn)   "hour with highest load within each szn" ;
 maxload_szn(r,allh,t,allszn) = 0 ;
 maxload_szn(r,h,t,szn)
@@ -836,41 +477,12 @@ maxload_szn(r,h,t,szn)
        = load_exog_static(r,h,t))
     $h_szn(h,szn)$Sw_OpRes] = yes ;
 
-set h_ccseason_prm(allh,ccseason) "peak-load hour for the entire modeled system by ccseason"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%h_ccseason_prm.csv
-$offdelim
-$onlisting
-/ ;
 
 peak_static_frac(r,ccseason,t) = 1 - sum{(flex_type,h)$h_ccseason_prm(h,ccseason), flex_demand_frac(flex_type,r,h,t) } ;
 
 
-
-* Written by hourly_writetimeseries.py
-parameter peak_ccseason(r,ccseason,allt) "--MW-- busbar peak demand by region, season, year"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%peak_ccseason.csv
-$offdelim
-$onlisting
-/ ;
 peakdem_static_ccseason(r,ccseason,t) = peak_ccseason(r,ccseason,t) * peak_static_frac(r,ccseason,t) ;
 
-
-$onempty
-parameter peak_h(r,allh,allt) "--MW-- busbar peak demand by timeslice"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%peak_h.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 
 peakdem_static_h(r,allh,t) = 0 ;
 peakdem_static_h(r,h,t) = peak_h(r,h,t) * (1 - sum{flex_type, flex_demand_frac(flex_type,r,h,t) }) ;
@@ -884,27 +496,7 @@ gasadder_cd(s,cendiv,t,allh) = 0 ;
 gasadder_cd(s,cendiv,t,h) = (gasprice_ref(s,cendiv,t) - gasprice_nat(s,t))/2 ;
 
 * Written by hourly_writetimeseries.py
-$onempty
-parameter gasprice_adj_r(r,allh) "--unitless-- daily gas price multipliers by region and timeslice"
-/ 
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%daily_gasprice_multipliers_r.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 
-$onempty
-parameter gasprice_adj_cendiv(cendiv,allh) "--unitless-- daily gas price multipliers by cendiv and timeslice"
-/ 
-$offlisting
-$ondelim
-$include inputs_case%ds%%temporal_inputs%%ds%daily_gasprice_multipliers_cendiv.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 
 * If GSw_GasPriceAdjMethod = 1, replace daily regional adjustments with the national wintertime markup
 szn_adj_gas(allh) = 0 ;
