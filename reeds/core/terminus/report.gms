@@ -1856,6 +1856,10 @@ penalty_cost('dropped_excess_load',t)$tmodel_new(t) =
 penalty_cost('water_capacity_slack',t)$tmodel_new(t) =
     sum{(wst,r), 1E6 * WATER_CAPACITY_LIMIT_SLACK.l(wst,r,t) }$[Sw_WaterMain$Sw_WaterCapacity] ;
 
+penalty_cost('hurdle_rate',t)$tmodel_new(t) =
+    sum{(s,r,rr,trtype)$cost_hurdle(r,rr,t),
+        scenario_probability(s) * tran_hurdle_cost_ann(s,r,rr,trtype,t) } ;
+
 *======================
 * Error Check
 *======================
