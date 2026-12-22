@@ -363,6 +363,10 @@ def main(t, casedir, iteration=0):
     # get load data for model year
     load_year = load.loc[t]
 
+    ### Scale EV load to TEMPO when running ReEDS-TEMPO (as in 2_temporal_params.gms)
+    if int(sw.GSw_TEMPO_Link):
+        load_year = reeds.tempo.apply_tempo_ev_load(load_year, inputs_case, t)
+
     ### Add load from FINITO when running linked model (GSw_FINITO_Link=FINITO=1) 
     if int(sw.GSw_FINITO_Link):
         load_finito_rt = gdxreeds['load_finito_rt'].rename(columns={'allh':'h', 'Value':'load_MW'})

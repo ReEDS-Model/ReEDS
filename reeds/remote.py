@@ -186,8 +186,15 @@ def identify_required_remote_files(sw) -> list:
     if int(sw.GSw_distpv):
         required_files.append("cf_distpv_county.h5")
 
-    ## If a filepath is provided to GSw_LoadProfiles, we don't pull it from the remote
-    if not Path(sw.GSw_LoadProfiles).is_file():
+    ## If a filepath is provided to GSw_LoadProfiles, we don't pull it from the remote.
+    ## Same if a user-provided profile (a regular file, not a symlink to inputs/remote/)
+    ## is already in inputs/profiles_demand/, e.g. the TEMPO-linkage EV scenarios.
+    local_demand = Path(
+        reeds.io.reeds_path, 'inputs', 'profiles_demand', f"demand_{sw.GSw_LoadProfiles}.h5")
+    if not (
+        Path(sw.GSw_LoadProfiles).is_file()
+        or (local_demand.is_file() and not local_demand.is_symlink())
+    ):
         required_files.append(f"demand_{sw.GSw_LoadProfiles}.h5")
     if sw.GSw_LoadProfiles.startswith('EER'):
         # In hourly_load.py, EER load profiles are calibrated using

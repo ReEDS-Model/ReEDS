@@ -529,10 +529,10 @@ repbioprice(s,r,t)$[tmodel_new(t)$(not tfinito_all(t))] =
 * when running linked model use FINITO biomass clearing prices
 $ifthene.finitobioprice Sw_FINITO_Link == 1
 * here we take the weighted average of prices across biomass products used for power
-repbioprice(s,r,t)$[tmodel_new(t)$(tfinito_all(t))$sum{(i,v,bs), USE_BS_REEDS.l(s,i,v,bs,r,t) }] =
+repbioprice(s,r,t)$[tmodel_new(t)$(tfinito_all(t))$sum{(i,v,bs), USE_BS_REEDS.l(i,v,bs,r,t) }] =
     1/(cost_scale_finito) * 1/(pvf_onm(t)) * deflator('%FINITO_dollaryear%') *
-    sum{(i,v,bs), USE_BS_REEDS.l(s,i,v,bs,r,t) * eq_supplydemand_bs.m(s,bs,r,t) }
-    / sum{(i,v,bs), USE_BS_REEDS.l(s,i,v,bs,r,t) }
+    sum{(i,v,bs), USE_BS_REEDS.l(i,v,bs,r,t) * eq_supplydemand_bs.m(bs,r,t) }
+    / sum{(i,v,bs), USE_BS_REEDS.l(i,v,bs,r,t) }
 ;
 $endif.finitobioprice
 
@@ -585,19 +585,20 @@ repgasprice(s,cendiv,t)$[(Sw_GasCurve = 2)$tmodel_new(t)$repgasquant(s,cendiv,t)
 * gas price when linked with FINITO [$2004/MMBtu]
 $ifthene.finitogasprice Sw_FINITO_Link == 1
 
-$ifthene.finitodetailedNG Sw_DetailedNG == 0
+$ifthene.finitodetailedNG detailed_ng == 0
 * approach with GSw_FixedCostSupply=1 in FINITO or the default FINITO supply curves
 repgasprice_finito(cendiv,h,t)$[tmodel_new(t)$(tfinito_all(t))] =
     deflator('%FINITO_dollaryear%') * 1/(cost_scale_finito) * 1/(pvf_onm(t)) 
     * eq_supplydemand_fsc.m('NG',cendiv,t)
 ;
 $else.finitodetailedNG
-* approach with detailed natural gas representation (GSw_DetailedNG=1 in FINITO)
+* approach with detailed natural gas representation ('gasp' included in cf_select in FINITO)
 repgasprice_finito(cendiv,h,t)$[tmodel_new(t)$(tfinito_all(t))] =
     deflator('%FINITO_dollaryear%') * [
 *   citygate price of natural gas
         1/(cost_scale_finito) * 1/(pvf_onm(t)) * (
-            smax{(cfp,st)$st_cendiv(st,cendiv), eq_supplydemand_cf.M(cfp,'NG',st,h,t) } / hours(h) 
+            smax{(cfp,st,allhh)$[st_cendiv(st,cendiv)$hf_h(allhh,h)], eq_supplydemand_cf.M(cfp,'NG',st,allhh,t) }
+            / sum{allhh$hf_h(allhh,h), hours_f(allhh) }
         )
 *   markup for gas delivered to the electric power sector
         + sum{cfp$gasp(cfp), ng_markup(cendiv,'Electric_Power') }
@@ -2076,7 +2077,7 @@ load_cat(s,"h2_network",r,t)$tmodel_new(t) =
 load_cat(s,"dac",r,t)$tmodel_new(t) = sum{i$dac(i), prod_load_ann(s,i,r,t) } ;
 
 $ifthene.finitoloadcat Sw_FINITO_Link == 1
-load_cat(s,"finito",r,t)$tmodel_new(t) = sum{h, hours(h) * USE_ELE_FINITO.l(r,h,t) } ;
+load_cat(s,"finito",r,t)$tmodel_new(t) = sum{hf, hours_f(hf) * USE_ELE_FINITO.l(r,hf,t) } ;
 $endif.finitoloadcat
 
 *========================================

@@ -398,9 +398,13 @@ eq_loadcon(s,r,h,t)$tmodel(t)..
 * [plus] load for industrial and converted fuel facilities (FINITO),
 * including the PRM for stress periods
 * USE_ELE_FINITO is enduse, so divide by (1-distloss) to convert it to busbar
+* hf_h maps the FINITO time slice (annual or hourly) to h; FINITO has no stress-period
+* slices, so stress periods use the annual-average FINITO load
 * [MWh/hr = MW]
 $ifthene.linked_load Sw_FINITO_Link==1
-    + (USE_ELE_FINITO(r,h,t) / (1.0 - distloss))$[tfinito(t)] * (1 + prm(r,t)$h_stress(h))
+    + ( (sum{allhh$hf_h(allhh,h), USE_ELE_FINITO(r,allhh,t) }$h_rep(h)
+         + USE_ELE_FINITO_AVG(r,t)$h_stress(h) )
+        / (1.0 - distloss) )$[tfinito(t)] * (1 + prm(r,t)$h_stress(h))
 $endif.linked_load
 ;
 
@@ -3564,7 +3568,7 @@ eq_h2_demand(s,p,t)$[(sameas(p,"H2"))$tmodel(t)$(yeart(t)>=h2_demand_start)$(Sw_
 * hydrogen demand from industry when linked with FINITO: 
 * hours per timeslice [hour] * demand [MMBtu-H2/hour] * [metric tons-H2/MMBtu-H2] = [metric tons H2]
 $ifthene.linked_h2_nat Sw_FINITO_Link==1
-    + [sum{(r,h)$h_rep(h), hours(h) * USE_H2_FINITO(r,h,t) * h2_metric_tons_per_mmbtu }]$tfinito(t)
+    + [sum{(r,hf), hours_f(hf) * USE_H2_FINITO(r,hf,t) * h2_metric_tons_per_mmbtu }]$tfinito(t)
 $endif.linked_h2_nat
 ;
 
@@ -3600,7 +3604,7 @@ eq_h2_demand_regional(s,r,h,t)
 
 * when linked include regional hydrogen demand for industry from FINITO
 $ifthene.linked_h2_reg Sw_FINITO_Link==1
-    + [ USE_H2_FINITO(r,h,t) * h2_metric_tons_per_mmbtu ]$tfinito(t)
+    + [ sum{allhh$hf_h(allhh,h), USE_H2_FINITO(r,allhh,t) } * h2_metric_tons_per_mmbtu ]$tfinito(t)
 $endif.linked_h2_reg
 ;
 
@@ -3846,7 +3850,7 @@ eq_co2_capture(s,r,h,t)
 
 * capture from industry when linked with FINITO [metric_tons-CO2/hr]: 
 $ifthene.linked_co2_capture Sw_FINITO_Link==1
-    + [CAPTURE_CO2EM(r,h,t) / co2_scale]$[tfinito(t)]
+    + [sum{allhh$hf_h(allhh,h), CAPTURE_CO2EM(r,allhh,t) } / co2_scale]$[tfinito(t)]
 $endif.linked_co2_capture
 ;
 
@@ -3889,7 +3893,7 @@ eq_co2_spurline_caplimit(s,r,cs,h,t)
 * (ReEDS-FINITO) extraction of CO2 [metric tons per hour] 
 * calculation: hours_per_year [yrs/hr] * (1 / co2_scale [scaled_metric_tons-CO2/metric_tons-CO2]) * use [scaled_metric_tons-CO2/yr] 
 $ifthene.linked_co2_spurline_caplimit Sw_FINITO_Link==1
-    + [ (1 / co2_scale) * EXTRACT_CO2_CS(s,cs,r,h,t) ]$[tfinito(t)]
+    + [ (1 / co2_scale) * sum{allhh$hf_h(allhh,h), EXTRACT_CO2_CS(cs,r,allhh,t) } ]$[tfinito(t)]
 $endif.linked_co2_spurline_caplimit
 ;
 
@@ -3917,11 +3921,11 @@ eq_co2_sink(s,r,h,t)
 
 * (ReEDS-FINITO) extraction - use of CO2 [metric tons per hour] 
 $ifthene.linked_co2_sink Sw_FINITO_Link==1
-    + (1 / co2_scale) * [ sum{cs$[csfeas(cs)$r_cs(r,cs)], 
+    + (1 / co2_scale) * [ sum{(cs,allhh)$[csfeas(cs)$r_cs(r,cs)$hf_h(allhh,h)], 
 *       extraction from all cs sites in r 
-        + EXTRACT_CO2_CS(s,cs,r,h,t)}
+        + EXTRACT_CO2_CS(cs,r,allhh,t)}
 *       total use of CO2, equivalent to supply 
-        - USE_CO2(r,h,t) 
+        - sum{allhh$hf_h(allhh,h), USE_CO2(r,allhh,t) }
     ]$[tfinito(t)]
 $endif.linked_co2_sink
 
@@ -3946,7 +3950,7 @@ eq_co2_injection_limit(s,cs,h,t)
 
 * (ReEDS-FINITO) extraction of CO2 for use [metric tons per hour] 
 $ifthene.linked_co2_injection_limit Sw_FINITO_Link==1
-    + (1 / co2_scale) * sum{r$[r_cs(r,cs)], EXTRACT_CO2_CS(s,cs,r,h,t) }$[tfinito(t)]
+    + (1 / co2_scale) * sum{(r,allhh)$[r_cs(r,cs)$hf_h(allhh,h)], EXTRACT_CO2_CS(cs,r,allhh,t) }$[tfinito(t)]
 $endif.linked_co2_injection_limit
 ;
 
@@ -3975,7 +3979,7 @@ $ifthene.linked_co2_storage_cumul_limit Sw_FINITO_Link==1
     - sum{(r,h,tt)
         $[(yeart(tt)<=yeart(t))$(tmodel(tt) or tfix(tt))$(yeart(tt)>=co2_detail_startyr)
         $r_cs(r,cs)$(not tfinito_all(tt))],
-        yearweight(tt) * hours(h) * EXTRACT_CO2_CS(s,cs,r,h,tt) }$[tfinito(t)]
+        yearweight(tt) * hours(h) * sum{allhh$hf_h(allhh,h), EXTRACT_CO2_CS(cs,r,allhh,tt) } }$[tfinito(t)]
 $endif.linked_co2_storage_cumul_limit 
 ;
 * ---------------------------------------------------------------------------

@@ -90,7 +90,14 @@ def make_8760_map(period_szn, sw):
     return hmap_allyrs, hmap_myr
 
 
-def get_ccseason_peaks_hourly(load, sw, inputs_case, hierarchy, h2ccseason, val_r_all):
+def get_ccseason_peaks_hourly(
+    load, sw, inputs_case, hierarchy, h2ccseason, val_r_all, value='MW',
+):
+    """
+    Load [MW] in each region during the ccseason peak hour of its GSw_PRM_hierarchy_level
+    region. The peak hour is always found from the 'MW' column; value sets which column is
+    returned (e.g. 'EV' for the EV load in that hour, used for ReEDS-TEMPO).
+    """
     ### Aggregate demand by GSw_PRM_hierarchy_level
     if sw["GSw_PRM_hierarchy_level"] == "r":
         rmap = pd.Series(hierarchy.index, index=hierarchy.index)
@@ -120,7 +127,7 @@ def get_ccseason_peaks_hourly(load, sw, inputs_case, hierarchy, h2ccseason, val_
         .rename("h")
         .reset_index()
         .merge(rmap.rename("region").reset_index(), on="region")
-        .merge(load, on=["r", "h"], how="left")[["r", "ccseason", "MW"]]
+        .merge(load, on=["r", "h"], how="left")[["r", "ccseason", value]]
     )
 
     return peak_out
@@ -1072,10 +1079,30 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
     h2ccseason = hmap_allyrs.set_index('actual_h').ccseason
     years = pd.read_csv(os.path.join(inputs_case,'modeledyears.csv')).columns.astype(int).values
 
+    ### For ReEDS-TEMPO, also get the EV load in the peak hours (see reeds/tempo.py)
+    if int(sw.GSw_TEMPO_Link):
+        ev_load = reeds.tempo.get_ev_load(inputs_case)
+        h2yearhour = hmap_allyrs.set_index('actual_h').yearhour
+        ev_peak_all = {}
     peak_all = {}
     for year in years:
+        load_year = load_full_yearly[["r", "h", year]].rename(columns={year: "MW"})
+        if int(sw.GSw_TEMPO_Link) and (year in ev_load.index.get_level_values('year')):
+            ev_year = ev_load.loc[year].rename_axis('r', axis=1).stack('r').rename('EV')
+            load_year['EV'] = pd.MultiIndex.from_arrays(
+                [load_year.h.map(h2yearhour).astype(int), load_year.r]
+            ).map(ev_year).values
+            ev_peak_all[year] = get_ccseason_peaks_hourly(
+                load=load_year,
+                sw=sw,
+                inputs_case=inputs_case,
+                hierarchy=hierarchy,
+                h2ccseason=h2ccseason,
+                val_r_all=val_r_all,
+                value='EV',
+            )
         peak_all[year] = get_ccseason_peaks_hourly(
-            load=load_full_yearly[["r", "h", year]].rename(columns={year: "MW"}),
+            load=load_year[["r", "h", "MW"]],
             sw=sw,
             inputs_case=inputs_case,
             hierarchy=hierarchy,
@@ -1087,6 +1114,13 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .reset_index()
         .drop("drop", axis=1)[["r", "ccseason", "t", "MW"]]
     ).copy()
+    if int(sw.GSw_TEMPO_Link):
+        ev_peak_all = (
+            pd.concat(ev_peak_all, names=["t", "drop"])
+            .reset_index()
+            .drop("drop", axis=1)[["r", "ccseason", "t", "EV"]]
+            .rename(columns={"EV": "MW"})
+        )
 
     ##############################################
     # %%  -- Hydro Month-to-Szn Adjustments --    #
@@ -1365,6 +1399,16 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         .set_index(['r','h','t'])
         .reset_index()
     )
+    ### EV load included in load_allyear, used to scale it to TEMPO's EV load
+    if int(sw.GSw_TEMPO_Link):
+        ev_load_allyear = reeds.tempo.aggregate_ev_load(
+            load_long=load_long,
+            inputs_case=inputs_case,
+            h2yearhour=hmap_allyrs.set_index('actual_h').yearhour,
+            chunkmap=chunkmap,
+            aggmethod=aggmethod_load,
+            aggargs=args,
+        )
 
     #################################################################
     #    -- Weather-based daily natural gas price multipliers --    #
@@ -1624,6 +1668,11 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
         ],
         "peak_h": [pd.DataFrame(columns=["*r", "h", "t", "MW"]), True, False],
     }
+
+    # EV load for the ReEDS-TEMPO linkage (r,h,t)
+    if int(sw.GSw_TEMPO_Link):
+        write['ev_load_allyear'] = [ev_load_allyear.round(decimals), False, False]
+        write['ev_peak_ccseason'] = [ev_peak_all.round(decimals), False, False]
 
     # Add climate inputs to write dictionary based on GSw_ClimateWater
     if int(sw.GSw_ClimateWater):

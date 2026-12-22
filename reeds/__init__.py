@@ -20,6 +20,7 @@ from . import slurm as slurm
 from . import spatial as spatial
 from . import stochastic as stochastic
 from . import techs as techs
+from . import tempo as tempo
 from . import timeseries as timeseries
 from . import units as units
 

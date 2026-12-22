@@ -922,6 +922,23 @@ def write_batch_script(
                 shutil.copy(used_file, replaced_file)
                 print('FILE REPLACEMENT SUCCESS: Replaced "' + replaced_file + '" with "' + used_file + '"')
 
+    #%% (ReEDS-TEMPO) linkage settings; the TEMPO logic lives in the external
+    ### scripts in TEMPO_int_dir, which read the remaining TEMPO_* switches
+    ### from inputs_case/switches.csv
+    tempo_link = int(caseSwitches['GSw_TEMPO_Link']) == 1
+    if tempo_link:
+        if not LINUXORMAC:
+            raise NotImplementedError('GSw_TEMPO_Link=1 is only supported on Linux/HPC')
+        if int(caseSwitches['TEMPO_numb_iter']) < 1:
+            raise ValueError('TEMPO_numb_iter must be >= 1 when GSw_TEMPO_Link=1')
+        tempo_script = os.path.join(caseSwitches['TEMPO_int_dir'], 'tempo_link.py')
+        if not os.path.isfile(tempo_script):
+            raise FileNotFoundError(f'GSw_TEMPO_Link=1 but {tempo_script} does not exist')
+        ## Make sure the EV load included in GSw_LoadProfiles is available
+        reeds.tempo.get_ev_load_filepath(caseSwitches)
+        tempo_cmd = f"python {tempo_script} --casedir {casedir} --reeds_path {reeds_path}"
+        tempo_converged_flag = 'tempo_converged'
+
     #%% Write the call script
     with open(os.path.join(casedir, 'call_' + batch_case + ext), 'w+') as OPATH:
         OPATH.writelines(f"echo 'Running {batch_case}'\n")
@@ -979,6 +996,18 @@ def write_batch_script(
 
         if int(caseSwitches['input_processing_only']) == 1:
             stop_after_input_processing(OPATH, reeds_path, casedir, caseSwitches)
+
+        ### (ReEDS-TEMPO) iteration 0: push base TEMPO results into ReEDS/FINITO inputs,
+        ### then open the ReEDS-TEMPO iteration loop (closed after output processing)
+        if tempo_link:
+            big_comment('ReEDS-TEMPO linkage: iteration 0 (base TEMPO -> ReEDS/FINITO)', OPATH)
+            OPATH.writelines(f"{tempo_cmd} init\n")
+            OPATH.writelines(writescripterrorcheck('tempo_link.py init')+'\n')
+            OPATH.writelines(f"rm -f {tempo_converged_flag}\n")
+            OPATH.writelines(
+                f"for tempo_iter in $(seq 1 {caseSwitches['TEMPO_numb_iter']}); do\n"
+                "echo \"ReEDS-TEMPO iteration ${tempo_iter}\" | tee -a gamslog.txt\n"
+            )
 
         big_comment('Compile model', OPATH)
 
@@ -1194,6 +1223,23 @@ def write_batch_script(
                 f"--year={endyear} "
                 f"--weather-year={caseSwitches['GSw_HourlyWeatherYears'].split('_')[0]} "
                 "\n"
+            )
+
+        ### (ReEDS-TEMPO) after each full ReEDS run: archive outputs, send prices to TEMPO,
+        ### rerun TEMPO, push its results back into ReEDS/FINITO, and check convergence.
+        ### tempo_link.py writes the convergence flag file when converged.
+        if tempo_link:
+            big_comment('ReEDS-TEMPO linkage: ReEDS -> TEMPO -> ReEDS/FINITO', OPATH)
+            OPATH.writelines(
+                f"{tempo_cmd} iterate --iter ${{tempo_iter}}"
+                f" --max_iter {caseSwitches['TEMPO_numb_iter']}\n"
+            )
+            OPATH.writelines(writescripterrorcheck('tempo_link.py iterate')+'\n')
+            OPATH.writelines(
+                f"if [ -f {tempo_converged_flag} ]; then "
+                "echo \"ReEDS-TEMPO converged at iteration ${tempo_iter}\" | tee -a gamslog.txt; "
+                "break; fi\n"
+                "done\n"
             )
 
         ### Check the error level

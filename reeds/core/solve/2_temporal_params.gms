@@ -760,6 +760,64 @@ $onlisting
 load_exog(r,allh,t) = 0 ;
 load_exog(r,h,t) = load_allyear(r,h,t) ;
 
+* When linked with TEMPO, scale the EV load included in load_exog to TEMPO's national EV load
+* (see reeds/tempo.py). Years without TEMPO data are unchanged.
+$ifthene.tempo_ev_load %GSw_TEMPO_Link% == 1
+* Written by hourly_writetimeseries.py
+parameter ev_load_allyear(r,allh,allt) "--MW-- busbar EV load included in load_allyear"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%%temporal_inputs%%ds%ev_load_allyear.csv
+$include inputs_case%ds%stress%stress_year%%ds%ev_load_allyear.csv
+$offdelim
+$onlisting
+/ ;
+* Written by hourly_load.py
+parameter ev_load_ref(allt) "--MWh-- national end-use EV load included in the demand profile"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%ev_load_ref.csv
+$offdelim
+$onlisting
+/ ;
+* Written by the ReEDS-TEMPO integration scripts (updated for each ReEDS-TEMPO iteration)
+parameter ev_load_tempo(allt) "--MWh-- national end-use EV load from TEMPO"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%tempo_ev_loads.csv
+$offdelim
+$onlisting
+/ ;
+parameter ev_load_ratio(allt) "--fraction-- TEMPO EV load / EV load in the demand profile" ;
+ev_load_ratio(t)$[ev_load_tempo(t)$ev_load_ref(t)] = ev_load_tempo(t) / ev_load_ref(t) ;
+load_exog(r,h,t)$ev_load_ratio(t) =
+    max(0, load_exog(r,h,t) + ev_load_allyear(r,h,t) * (ev_load_ratio(t) - 1) ) ;
+
+* Peak demand by transmission region (firm net import limit), from the peak load
+* and the EV load in the peak hour (written by hourly_load.py)
+parameter peakload_transreg_in(transreg,allt) "--MW-- peak load by transmission region from the demand profile"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%peakload_transreg_in.csv
+$offdelim
+$onlisting
+/ ;
+parameter ev_peakload_transreg(transreg,allt) "--MW-- EV load in the transmission-region peak hour"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%ev_peakload_transreg.csv
+$offdelim
+$onlisting
+/ ;
+peakload_transreg(transreg,t)$ev_load_ratio(t) =
+    max(0, peakload_transreg_in(transreg,t) + ev_peakload_transreg(transreg,t) * (ev_load_ratio(t) - 1) ) ;
+$endif.tempo_ev_load
+
 $onempty
 parameter prm_year(r) "--fraction-- planning reserve margin for the current solve year"
 / 
@@ -831,6 +889,20 @@ $include inputs_case%ds%%temporal_inputs%%ds%peak_ccseason.csv
 $offdelim
 $onlisting
 / ;
+* When linked with TEMPO, scale the EV load in the peak hour to TEMPO's EV load
+$ifthene.tempo_ev_peak %GSw_TEMPO_Link% == 1
+* Written by hourly_writetimeseries.py
+parameter ev_peak_ccseason(r,ccseason,allt) "--MW-- busbar EV load in the ccseason peak hour"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%%temporal_inputs%%ds%ev_peak_ccseason.csv
+$offdelim
+$onlisting
+/ ;
+peak_ccseason(r,ccseason,t)$ev_load_ratio(t) =
+    max(0, peak_ccseason(r,ccseason,t) + ev_peak_ccseason(r,ccseason,t) * (ev_load_ratio(t) - 1) ) ;
+$endif.tempo_ev_peak
 peakdem_static_ccseason(r,ccseason,t) = peak_ccseason(r,ccseason,t) * peak_static_frac(r,ccseason,t) ;
 
 

@@ -137,7 +137,10 @@ def setup_linked_FINITO_cases(df_cases, case):
 
     #%% Check for incompatibility of FINITO switches
     model_sectors = df_cases_finito['Default Value']['focus_sectors'].split('.')
-    check_inputs(case=case, df_case=df_cases_combine, model_sectors=model_sectors)
+    model_cf_pathways = df_cases_finito['Default Value']['cf_select'].split('.')
+    check_inputs(
+        case=case, df_case=df_cases_combine,
+        model_sectors=model_sectors, cf_pathways=model_cf_pathways)
 
     return df_cases_combine
 
@@ -158,6 +161,16 @@ def run_finito_subprocess(command, error_message=None):
         raise subprocess.CalledProcessError(result.returncode, command)
 
 
+def _copy_plain(src, dst):
+    """copy2 without kernel fast-copy, which intermittently raises EIO (Errno 5) on Lustre."""
+    if os.path.isdir(dst):
+        dst = os.path.join(dst, os.path.basename(src))
+    with open(src, 'rb') as fsrc, open(dst, 'wb') as fdst:
+        shutil.copyfileobj(fsrc, fdst, 1024 * 1024)
+    shutil.copystat(src, dst)
+    return dst
+
+
 def setup_finito(casedir, caseSwitches, BatchName):
     """Copy FINITO files into a case directory and prepare linked-run inputs."""
     #%% Copy FINITO code folders and inputs into [casedir]/finito
@@ -169,14 +182,18 @@ def setup_finito(casedir, caseSwitches, BatchName):
 
     # copy directories
     casedir_finito.mkdir(parents=True, exist_ok=True)
-    shutil.copytree(finito_dir / 'inputs', casedir_finito / 'inputs')
-    shutil.copytree(finito_dir / 'input_processing', casedir_finito / 'input_processing')
-    shutil.copytree(finito_dir / 'model', casedir_finito / 'model')
-    shutil.copytree(finito_dir / 'visualization', casedir_finito / 'visualization')
+    shutil.copytree(
+        finito_dir / 'inputs', casedir_finito / 'inputs', copy_function=_copy_plain)
+    shutil.copytree(
+        finito_dir / 'input_processing', casedir_finito / 'input_processing', copy_function=_copy_plain)
+    shutil.copytree(
+        finito_dir / 'model', casedir_finito / 'model', copy_function=_copy_plain)
+    shutil.copytree(
+        finito_dir / 'visualization', casedir_finito / 'visualization', copy_function=_copy_plain)
 
     # copy over the FINITO cases files
-    shutil.copy2(finito_dir / 'cases.csv', casedir_finito)
-    shutil.copy2(finito_dir / f"cases_{caseSwitches['FINITO_cases_file']}.csv", casedir_finito)
+    _copy_plain(finito_dir / 'cases.csv', casedir_finito)
+    _copy_plain(finito_dir / f"cases_{caseSwitches['FINITO_cases_file']}.csv", casedir_finito)
 
     #%% (GSw_Trade_PriceResponse > 0) If doing a price-responsive trade run, retrieve the reference exports/imports prices
     if int(caseSwitches['GSw_Trade_PriceResponse']) > 0:
@@ -300,8 +317,10 @@ def remove_finito_load(
             'ReEDS load data; check load_finito.csv'
         )
 
-    # FINITO reference load should not exceed baseline load in ReEDS;
-    # if does, flag any instances of mismatches and stop the run.
+    # FINITO reference load should not exceed baseline load in ReEDS.
+    # Where it does (e.g., small z134 zones with concentrated industrial load),
+    # write the mismatches to file, warn, and clip the remaining load at zero
+    # (i.e., subtract at most the ReEDS baseline load in each hour).
     negative = result < 0
     if negative.any().any():
         negative_values = (
@@ -317,9 +336,13 @@ def remove_finito_load(
         )
         negative_values_path = Path(inputs_case) / 'finito_negative_load.csv'
         negative_values.to_csv(negative_values_path, index=False)
-        raise ValueError(
-            'FINITO reference load exceeds baseline load. '
+        summary = negative_values.groupby('region')['value'].agg(['size', 'min'])
+        print(
+            'WARNING: FINITO reference load exceeds baseline load in '
+            f'{len(negative_values)} region-hours; clipping net load at zero. '
+            f'Shortfall by region (hours, min MW):\n{summary.to_string()}\n'
             f'Negative entries were written to {negative_values_path}.'
         )
-    
+        result = result.clip(lower=0)
+
     return result

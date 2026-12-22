@@ -701,6 +701,8 @@ def main(reeds_path, inputs_case):
 
     # note that this step occurs after peakload calculation so that the latter
     # includes a baseline estimate of industrial load captured by FINITO
+    ## Keep the load used for the peaks (for the ReEDS-TEMPO peak adjustment below)
+    load_for_peak = regional_load_hourly
     if int(sw.GSw_FINITO_Link):
         regional_load_hourly = reeds.finito.remove_finito_load(
                 regional_load_hourly,
@@ -748,6 +750,39 @@ def main(reeds_path, inputs_case):
     ##############################
 
     reeds.io.write_profile_to_h5(regional_load_hourly, 'load.h5', inputs_case)
+
+    ### For ReEDS-TEMPO, also write the EV load included in load.h5 (see reeds/tempo.py)
+    if int(sw.GSw_TEMPO_Link):
+        state_ev_load = reeds.tempo.get_state_ev_load(sw, solveyears)
+        ## National end-use total used to normalize TEMPO's national EV load
+        (
+            state_ev_load.sum(axis=1).groupby('year').sum()
+            .rename_axis('*Year').rename('Total_MWh').round(1)
+            .to_csv(os.path.join(inputs_case, 'ev_load_ref.csv'))
+        )
+        regional_ev_load = apply_distribution_loss_factor(
+            reaggregate_to_model_regions(
+                state_ev_load,
+                inputs_case,
+                sw.GSw_LoadAllocationMethod
+            ),
+            scalars['distloss']
+        ).astype(np.float32)
+        reeds.io.write_profile_to_h5(regional_ev_load, 'ev_load.h5', inputs_case)
+        ## EV load at the transmission-region peak hour, used with the peak itself to scale
+        ## peakload_transreg to TEMPO's EV load in 2_temporal_params.gms
+        (
+            reeds.tempo.get_ev_at_peak(load_for_peak, regional_ev_load, hierarchy['transreg'])
+            .rename_axis(['*transreg', 't']).round(3)
+            .to_csv(os.path.join(inputs_case, 'ev_peakload_transreg.csv'))
+        )
+        (
+            peakload.loc['transreg'].stack('year')
+            .rename_axis(['*transreg', 't']).rename('MW')
+            .to_csv(os.path.join(inputs_case, 'peakload_transreg_in.csv'))
+        )
+    del load_for_peak
+
     peakload.to_csv(os.path.join(inputs_case,'peakload.csv'))
     ### Write peak demand by transmission region to use in firm net import constraint
     peakload_transreg = (

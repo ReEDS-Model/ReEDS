@@ -375,6 +375,7 @@ def solvestring_sequential(
             'GSw_StartMarkets',
             'GSw_ValStr',
             'GSw_FINITO_Link',
+            'GSw_TEMPO_Link',
             'FINITO_first_year',
             'FINITO_dollaryear',
             'solver',
