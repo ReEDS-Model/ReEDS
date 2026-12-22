@@ -1529,6 +1529,7 @@ If the value is not sufficient to recover the costs, the plant is retired.
 ReEDS includes a "retirement friction" parameter that allows a plant to stay online as long as it is recovering at least a portion of its fixed operating costs.
 For example, if this retirement friction parameter is set to 0.5, a plant will retire only if it does not recover at least half of its fixed costs.
 In addition, ReEDS includes a minimum retirement age for existing fossil and nuclear plants of 20 years, meaning a fossil or nuclear plant is not allowed to be endogenously retired until it is at least 20 years old.
+Finally, CHP plants are not allowed to endogenously retire under default conditions because their heat value is not explicitly represented in ReEDS.
 
 #### Growth constraints
 
