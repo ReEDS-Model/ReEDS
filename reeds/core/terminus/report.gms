@@ -1846,7 +1846,7 @@ error_check('z') = (
 * Hurdle costs
         + pvf_onm(t) * sum{(r,rr,trtype)$cost_hurdle(r,rr,t), tran_hurdle_cost_ann(s,r,rr,trtype,t) }
 * Penalty cost for dropped/excess load before Sw_StartMarkets
-        + pvf_onm(t) * sum{(r,h), (DROPPED.l(s,r,h,t) + EXCESS.l(s,r,h,t)) * hours(h) * cost_dropped_load }
+        + pvf_onm(t) * sum{(r,allh)$valh(allh,t), (DROPPED.l(s,r,allh,t) + EXCESS.l(s,r,allh,t)) * hours_t(allh,t) * cost_dropped_load }
 * Retail adder for electricity consuming technologies
         + pvf_onm(t) * sum{(p,i,v,r,h)$[valcap(i,v,r,t)$i_p(i,p)$h_rep(h)$Sw_RetailAdder$Sw_Prod],
               hours(h) * Sw_RetailAdder * PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t) }
