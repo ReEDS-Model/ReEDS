@@ -690,10 +690,10 @@ def warn_experimental(sw, force=0):
                     quit()
 
 
-def check_chp_retirement(sw):
+def check_emissions_cap(sw):
     """
-    Raise an error if CO2 emissions are capped but CHP capacity cannot retire by the
-    final year of the cap trajectories
+    Raise an error if the national emissions cap is on but the switches that should
+    change along with it are still at values meant for uncapped scenarios
     """
     if not int(sw['GSw_AnnualCap']):
         return
@@ -702,14 +702,30 @@ def check_chp_retirement(sw):
         index_col='t',
     )
     final_cap_year = int(co2_cap.columns[-1])
+    problems = []
+    if sw['GSw_AnnualCapScen'] == 'none':
+        problems.append(
+            "GSw_AnnualCapScen=none, so the cap has no effect. "
+            "Choose a trajectory from inputs/emission_constraints/co2_cap.csv."
+        )
+    if sw['GSw_NG_CRF_penalty'] == 'none':
+        problems.append(
+            "GSw_NG_CRF_penalty=none, so the cost of new gas capacity does not reflect "
+            "its shorter useful life under the cap. Choose the ramp that best matches "
+            "the cap trajectory (e.g. ramp_2045 for a cap that reaches zero in 2045)."
+        )
     if int(sw['GSw_RetireYearCHP']) > final_cap_year:
+        problems.append(
+            f"GSw_RetireYearCHP={sw['GSw_RetireYearCHP']}, so combined heat and power "
+            "(CHP) capacity cannot be retired to help meet the cap. "
+            f"Set it to {final_cap_year} or earlier (e.g. 2035)."
+        )
+    if problems:
         raise ValueError(
-            f"\n{sw.name}:\nGSw_AnnualCap={sw['GSw_AnnualCap']} but "
-            f"GSw_RetireYearCHP={sw['GSw_RetireYearCHP']}, so combined heat and power (CHP) "
-            "capacity cannot be retired to help meet the emissions cap.\n"
-            f"Set GSw_RetireYearCHP to {final_cap_year} or earlier (USA_decarb in "
-            "cases_test.csv uses 2035), or use the -f flag to override this check and "
-            "run with these settings."
+            f"\n{sw.name}:\nGSw_AnnualCap={sw['GSw_AnnualCap']} but:\n"
+            + '\n'.join(f'  - {problem}' for problem in problems)
+            + "\nSee USA_decarb in cases_test.csv for an example, or use the -f flag to "
+            "override this check and run with these settings."
         )
 
 
@@ -720,7 +736,7 @@ def check_switches(dfcases:pd.DataFrame, force=0):
         if force < 1:
             check_numperiods(sw)
             check_islands(sw)
-            check_chp_retirement(sw)
+            check_emissions_cap(sw)
             warn_experimental(sw)
         if force < 2:
             check_compatibility(sw)

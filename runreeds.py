@@ -1471,7 +1471,7 @@ if __name__ == '__main__':
         help=(
             'Force run, skipping the following checks: '
             '≥1: Enough representative periods for analysis, no islanded zones, and '
-            'CHP retirements allowed when emissions are capped; '
+            'switches consistent with the emissions cap; '
             '≥2: Switches within allowed values; '
             '≥3: Conda environment activated'
         ),
