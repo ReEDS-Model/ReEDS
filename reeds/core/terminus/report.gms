@@ -1830,8 +1830,8 @@ queue_penalty_cost(tg,r,t)$tmodel_new(t) = queue_penalty * INV_ABOVE_LIM.l(tg,r,
 * Penalty costs
 *=========================
 * Modeling penalties in the objective function by type [model-year value as in systemcost],
-* with the same sign as in the objective (the retirement penalty is negative). They are not
-* included in systemcost; the expressions match the adjustments in error_check below.
+* reported as positive values (the retirement penalty is a cost reduction in the objective).
+* They are not included in systemcost.
 penalty_cost('queue',t)$tmodel_new(t) = sum{(tg,r), queue_penalty_cost(tg,r,t) } ;
 
 penalty_cost('growth',t)$tmodel_new(t) =
@@ -1845,7 +1845,7 @@ penalty_cost('storage_bin',t)$tmodel_new(t) =
         bin_penalty(sdbin) * CAP_SDBIN.l(i,v,r,ccseason,sdbin,t) } ;
 
 penalty_cost('retirement',t)$tmodel_new(t) =
-    - sum{(i,v,r)$[valcap(i,v,r,t)$retiretech(i,v,r,t)$Sw_RetirePenalty],
+    sum{(i,v,r)$[valcap(i,v,r,t)$retiretech(i,v,r,t)$Sw_RetirePenalty],
         cost_fom(i,v,r,t) * retire_penalty(t)
         * (CAP.l(i,v,r,t) - INV.l(i,v,r,t) - INV_REFURB.l(i,v,r,t)$[refurbtech(i)$Sw_Refurb] - UPGRADES.l(i,v,r,t)$[upgrade(i)$Sw_Upgrades]) } ;
 
