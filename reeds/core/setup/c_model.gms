@@ -28,16 +28,17 @@ positive variables
   CAP(i,v,r,t)                             "--MW-- total generation capacity in MWac (MWdc for PV); PV capacity of hybrid PV+battery"
   CAP_ENERGY(i,v,r,t)                      "--MWh-- battery capacity in terms of energy"
   CAP_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is deployed above the interconnection queue limits"
-  CAP_RSC(i,v,r,rscbin,t)                  "--MW-- total generation capacity in MWac (MWdc for PV) for wind-ons and upv"
+  CAP_RSC(i,c,v,r,rscbin,t)                "--MW-- total generation capacity in MWac (MWdc for PV) for wind-ons and upv"
+  CAP_CLASS(i,c,v,r,t)                     "--MW-- total generation capacity by resource class"
   GROWTH_BIN(gbin,i,st,t)                  "--MW-- total new (from INV) generation capacity in each growth bin by state and technology group"
   INV(i,v,r,t)                             "--MW-- generation capacity additions in year t"
   INV_ENERGY(i,v,r,t)                      "--MWh-- generation energy capacity additions in year t"
-  EXTRA_PRESCRIP(i,v,r,t)                  "--MW-- builds beyond those prescribed power capacity once allowed in firstyear(i) - exceptions for gas-ct, wind-ons, and wind-ofs"
+  EXTRA_PRESCRIP(i,c,v,r,t)                "--MW-- builds beyond those prescribed power capacity once allowed in firstyear(i) - exceptions for gas-ct, wind-ons, and wind-ofs"
   EXTRA_PRESCRIP_ENERGY(i,v,r,t)           "--MWh-- builds beyond those prescribed battery energy capacity once allowed in firstyear(i)"
   INV_CAP_UP(i,v,r,rscbin,t)               "--MW-- upsized generation capacity addition in year t"
   INV_ENER_UP(i,v,r,rscbin,t)              "--MW-- upsized energy addition in year t using capacity factor to convert to capacity units"
-  INV_REFURB(i,v,r,t)                      "--MW-- investment in refurbishments of technologies that use a resource supply curve"
-  INV_RSC(i,v,r,rscbin,t)                  "--MW-- investment in technologies that use a resource supply curve"
+  INV_REFURB(i,c,v,r,t)                    "--MW-- investment in refurbishments of technologies that use a resource supply curve"
+  INV_RSC(i,c,v,r,rscbin,t)                "--MW-- investment in technologies that use a resource supply curve"
   UPGRADES(i,v,r,t)                        "--MW-- investments in upgraded capacity from ii to i"
   UPGRADES_RETIRE(i,v,r,t)                 "--MW-- upgrades that have been retired - used as a free slack variable in eq_cap_upgrade"
 
@@ -149,24 +150,25 @@ EQUATION
  eq_loadsite_siting(loadsitereg,t)      "--MW-- Optimally sited load capacity must sum to loadsite_annual"
 
 * capital stock constraints
- eq_cap_init_noret(i,v,r,t)               "--MW-- Existing capacity that cannot be retired is equal to exogenously-specified amount"
- eq_cap_init_retmo(i,v,r,t)               "--MW-- Existing capacity that can be retired must be monotonically decreasing"
- eq_cap_init_retub(i,v,r,t)               "--MW-- Existing capacity that can be retired is less than or equal to exogenously-specified amount"
- eq_cap_new_noret(i,v,r,t)                "--MW-- New power capacity that cannot be retired is equal to sum of all previous years investment"
+ eq_cap_init_noret(i,c,v,r,t)             "--MW-- Existing capacity that cannot be retired is equal to exogenously-specified amount"
+ eq_cap_init_retmo(i,c,v,r,t)             "--MW-- Existing capacity that can be retired must be monotonically decreasing"
+ eq_cap_init_retub(i,c,v,r,t)             "--MW-- Existing capacity that can be retired is less than or equal to exogenously-specified amount"
+ eq_cap_new_noret(i,c,v,r,t)              "--MW-- New power capacity that cannot be retired is equal to sum of all previous years investment"
  eq_cap_energy_new_noret(i,v,r,t)         "--MWh-- New energy capacity that cannot be retired is equal to sum of all previous years investment"
- eq_cap_new_retmo(i,v,r,t)                "--MW-- New capacity that can be retired must be monotonically decreasing unless increased by investment"
- eq_cap_new_retub(i,v,r,t)                "--MW-- New capacity that can be retired is less than or equal to all previous years investment"
- eq_cap_rsc(i,v,r,rscbin,t)               "--MW-- Capacity accounting for techs with exogenous capacity tracked by rscbin"
+ eq_cap_new_retmo(i,c,v,r,t)              "--MW-- New capacity that can be retired must be monotonically decreasing unless increased by investment"
+ eq_cap_new_retub(i,c,v,r,t)              "--MW-- New capacity that can be retired is less than or equal to all previous years investment"
+ eq_cap_rsc(i,c,v,r,rscbin,t)             "--MW-- Capacity accounting for techs with exogenous capacity tracked by rscbin"
+ eq_cap_class_total(i,v,r,t)              "--MW-- Capacity of each resource class sums to total capacity"
  eq_cap_up(i,v,r,rscbin,t)                "--MW-- limit on capacity upsizing"
  eq_cap_upgrade(i,v,r,t)                  "--MW-- All purchased upgrades are greater than or equal to the sum of upgraded capacity"
  eq_ener_up(i,v,r,rscbin,t)               "--MW-- limit on energy upsizing"
- eq_forceprescription_power(i,v,r,t)     "--MW-- total power investment in prescribed capacity must equal amount from exogenous prescriptions"
- eq_forceprescription_energy(i,v,r,t)    "--MWh-- total energy investment in prescribed capacity must equal amount from exogenous prescriptions"
- eq_refurblim(i,r,t)                      "--MW-- total refurbishments cannot exceed the amount of capacity that has reached the end of its life"
+ eq_forceprescription_power(i,c,v,r,t)    "--MW-- total power investment in prescribed capacity must equal amount from exogenous prescriptions"
+ eq_forceprescription_energy(i,v,r,t)     "--MWh-- total energy investment in prescribed capacity must equal amount from exogenous prescriptions"
+ eq_refurblim(i,c,r,t)                    "--MW-- total refurbishments cannot exceed the amount of capacity that has reached the end of its life"
 
 * renewable supply curves
  eq_rsc_inv_account(i,v,r,t)              "--MW-- INV for rsc techs is the sum over all bins of INV_RSC"
- eq_rsc_INVlim(r,i,rscbin,t)              "--MW-- total investment from each rsc bin cannot exceed the available investment"
+ eq_rsc_INVlim(r,i,c,rscbin,t)            "--MW-- total investment from each rsc bin cannot exceed the available investment"
 
 * capacity growth limits
  eq_growthlimit_relative(i,st,t)          "--MW-- relative growth limit on technologies"
@@ -592,10 +594,10 @@ $offtext
 
 * ---------------------------------------------------------------------------
 
-eq_cap_init_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
-                           $(not retiretech(i,v,r,t))$(not Sw_PCM)]..
+eq_cap_init_noret(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
+                             $(not retiretech(i,v,r,t))$(not Sw_PCM)]..
 
-    m_capacity_exog(i,v,r,t) * degrade_init(i,v,r,t)
+    m_capacity_exog(i,c,v,r,t) * degrade_init(i,c,v,r,t)
 
 * Account for capacity upsizing within init vintages
     + sum{(tt,rscbin)$[(tmodel(tt) or tfix(tt))$allow_cap_up(i,v,r,rscbin,tt)],
@@ -603,7 +605,8 @@ eq_cap_init_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
 
     =e=
 
-    CAP(i,v,r,t)
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -622,10 +625,10 @@ eq_cap_init_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
 
 * ---------------------------------------------------------------------------
 
-eq_cap_init_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
-                           $retiretech(i,v,r,t)$(not Sw_PCM)]..
+eq_cap_init_retub(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
+                             $retiretech(i,v,r,t)$(not Sw_PCM)]..
 
-    m_capacity_exog(i,v,r,t) * degrade_init(i,v,r,t)
+    m_capacity_exog(i,c,v,r,t) * degrade_init(i,c,v,r,t)
 
 * Account for capacity upsizing within init vintages
     + sum{(tt,rscbin)$[(tmodel(tt) or tfix(tt))$allow_cap_up(i,v,r,rscbin,tt)],
@@ -633,7 +636,8 @@ eq_cap_init_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
 
     =g=
 
-    CAP(i,v,r,t)
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -653,12 +657,12 @@ eq_cap_init_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
 
 * ---------------------------------------------------------------------------
 
-eq_cap_init_retmo(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
-                           $retiretech(i,v,r,t)$(not Sw_PCM)]..
+eq_cap_init_retmo(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
+                             $retiretech(i,v,r,t)$(not Sw_PCM)]..
 
     sum{tt$[tprev(t,tt)$valcap(i,v,r,tt)],
 
-         CAP(i,v,r,tt)
+         (CAP_CLASS(i,c,v,r,tt)$class_cap(i) + CAP(i,v,r,tt)$(not class_cap(i)))
 
          + sum{(ii,ttt)$[(tfix(ttt) or tmodel(ttt))$(yeart(ttt)<=yeart(tt))
                          $valcap(ii,v,r,ttt)$upgrade_from(ii,i)],
@@ -675,7 +679,8 @@ eq_cap_init_retmo(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
 
     =g=
 
-    CAP(i,v,r,t)
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -700,11 +705,14 @@ eq_cap_init_retmo(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$initv(v)$(not upgrade(i))
 
 * ---------------------------------------------------------------------------
 
-eq_cap_new_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
-                          $(not retiretech(i,v,r,t))$(not Sw_PCM)]..
+eq_cap_new_noret(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
+                            $(not retiretech(i,v,r,t))$(not Sw_PCM)]..
     
     sum{tt$[inv_cond(i,v,r,t,tt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,tt)],
-              degrade_new(i,tt,t) * (INV(i,v,r,tt) + INV_REFURB(i,v,r,tt)$[refurbtech(i)$Sw_Refurb])
+              degrade_new(i,tt,t) * (INV(i,v,r,tt)$(not class_cap(i))
+                                 + sum{rscbin$m_rscfeas(r,i,c,rscbin),
+                                       INV_RSC(i,c,v,r,rscbin,tt) }$[class_cap(i)$valinv_class(i,c,v,r,tt)]
+                                 + INV_REFURB(i,c,v,r,tt)$[refurbtech(i)$Sw_Refurb$valinv_class(i,c,v,r,tt)])
         }
 
     - sum{(tt,ttt)$[inv_cond(i,v,r,tt,ttt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,ttt)$(tt.val>=ttt.val)$(t.val>=tt.val)],
@@ -717,7 +725,8 @@ eq_cap_new_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
 
     =e=
 
-    CAP(i,v,r,t)
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -757,11 +766,14 @@ eq_cap_energy_new_noret(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$battery(i)$(not Sw_P
 
 * ---------------------------------------------------------------------------
 
-eq_cap_new_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
-                          $retiretech(i,v,r,t)$(not Sw_PCM)]..
+eq_cap_new_retub(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
+                            $retiretech(i,v,r,t)$(not Sw_PCM)]..
 
     sum{tt$[inv_cond(i,v,r,t,tt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,tt)],
-              degrade_new(i,tt,t) * (INV(i,v,r,tt) + INV_REFURB(i,v,r,tt)$[refurbtech(i)$Sw_Refurb])
+              degrade_new(i,tt,t) * (INV(i,v,r,tt)$(not class_cap(i))
+                                 + sum{rscbin$m_rscfeas(r,i,c,rscbin),
+                                       INV_RSC(i,c,v,r,rscbin,tt) }$[class_cap(i)$valinv_class(i,c,v,r,tt)]
+                                 + INV_REFURB(i,c,v,r,tt)$[refurbtech(i)$Sw_Refurb$valinv_class(i,c,v,r,tt)])
       }
 
     - sum{(tt,ttt)$[inv_cond(i,v,r,tt,ttt)$(tmodel(tt) or tfix(tt))$valcap(i,v,r,ttt)$(tt.val>=ttt.val)$(t.val>=tt.val)],
@@ -774,7 +786,8 @@ eq_cap_new_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
 
     =g=
 
-    CAP(i,v,r,t)
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -793,11 +806,11 @@ eq_cap_new_retub(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
 
 * ---------------------------------------------------------------------------
 
-eq_cap_new_retmo(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
-                          $retiretech(i,v,r,t)$(not Sw_PCM)]..
+eq_cap_new_retmo(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
+                            $retiretech(i,v,r,t)$(not Sw_PCM)]..
 
     sum{tt$[tprev(t,tt)$valcap(i,v,r,tt)],
-         degrade_new(i,tt,t) * CAP(i,v,r,tt)
+         degrade_new(i,tt,t) * (CAP_CLASS(i,c,v,r,tt)$class_cap(i) + CAP(i,v,r,tt)$(not class_cap(i)))
 
          + sum{(ii,ttt)$[(tfix(ttt) or tmodel(ttt))$(yeart(ttt)<=yeart(tt))
                         $valcap(ii,v,r,ttt)$upgrade_from(ii,i)],
@@ -810,16 +823,20 @@ eq_cap_new_retmo(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
 
         }
 
-    + INV(i,v,r,t)$valinv(i,v,r,t)
+    + INV(i,v,r,t)$[valinv(i,v,r,t)$(not class_cap(i))]
 
-    + INV_REFURB(i,v,r,t)$[valinv(i,v,r,t)$refurbtech(i)$Sw_Refurb]
+    + sum{rscbin$m_rscfeas(r,i,c,rscbin),
+          INV_RSC(i,c,v,r,rscbin,t) }$[valinv_class(i,c,v,r,t)$class_cap(i)]
+
+    + INV_REFURB(i,c,v,r,t)$[valinv_class(i,c,v,r,t)$refurbtech(i)$Sw_Refurb]
 
 * Account for capacity upsizing within new vintages
     + sum{rscbin$allow_cap_up(i,v,r,rscbin,t), INV_CAP_UP(i,v,r,rscbin,t) }
 
     =g=
 
-    CAP(i,v,r,t)
+    CAP_CLASS(i,c,v,r,t)$class_cap(i)
+    + CAP(i,v,r,t)$(not class_cap(i))
 
     + sum{(ii,tt)$[(tfix(tt) or tmodel(tt))$(yeart(tt)<=yeart(t))
                    $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -838,24 +855,38 @@ eq_cap_new_retmo(i,v,r,t)$[valcap(i,v,r,t)$tmodel(t)$newv(v)$(not upgrade(i))
 
 * ---------------------------------------------------------------------------
 * Capacity accounting for rsc techs
-eq_cap_rsc(i,v,r,rscbin,t)
+eq_cap_rsc(i,c,v,r,rscbin,t)
     $[tmodel(t)
     $rsc_i(i)$(not sccapcosttech(i))
-    $valcap(i,v,r,t)
+    $valcap_class(i,c,v,r,t)
     $(not Sw_PCM)]..
 
     sum{tt$[tfirst(tt)$exog_rsc(i)],
-         capacity_exog_rsc(i,v,r,rscbin,tt) }
+         capacity_exog_rsc(i,c,v,r,rscbin,tt) }
 
     + sum{tt$[(yeart(tt) <= yeart(t))$(tmodel(tt) or tfix(tt))
-          $m_rscfeas(r,i,rscbin)
-          $valinv(i,v,r,tt)],
-          INV_RSC(i,v,r,rscbin,tt)
+          $m_rscfeas(r,i,c,rscbin)
+          $valinv_class(i,c,v,r,tt)],
+          INV_RSC(i,c,v,r,rscbin,tt)
     }
 
     =e=
 
-    CAP_RSC(i,v,r,rscbin,t)
+    CAP_RSC(i,c,v,r,rscbin,t)
+;
+
+* ---------------------------------------------------------------------------
+
+* Capacity of technologies with an input capacity factor is tracked by resource
+* class so that generation is limited by the capacity factor of each class
+eq_cap_class_total(i,v,r,t)$[tmodel(t)$valcap(i,v,r,t)$class_cap(i)]..
+
+    sum{c$valcap_class(i,c,v,r,t),
+         CAP_CLASS(i,c,v,r,t) }
+
+    =e=
+
+    CAP(i,v,r,t)
 ;
 
 * ---------------------------------------------------------------------------
@@ -937,27 +968,29 @@ eq_ener_up(i,v,r,rscbin,t)$[tmodel(t)$allow_ener_up(i,v,r,rscbin,t)$(not Sw_PCM)
 * ---------------------------------------------------------------------------
 
 * Prescribe power capacity
-eq_forceprescription_power(i,newv,r,t)
-    $[tmodel(t)$force_prescribe(i,newv,r,t)$Sw_ForcePrescription
-    $valinv(i,newv,r,t)
+eq_forceprescription_power(i,c,newv,r,t)
+    $[tmodel(t)$force_prescribe_class(i,c,newv,r,t)$Sw_ForcePrescription
+    $valinv_class(i,c,newv,r,t)
     $(not Sw_PCM)]..
 
 *capacity built in the current period or prior
 
-        INV(i,newv,r,t) + INV_REFURB(i,newv,r,t)$[refurbtech(i)$Sw_Refurb]
+        INV(i,newv,r,t)$(not rsc_i(i))
+        + sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC(i,c,newv,r,rscbin,t) }$rsc_i(i)
+        + INV_REFURB(i,c,newv,r,t)$[refurbtech(i)$Sw_Refurb]
 
     =e=
 
 *must equal the cumulative prescribed amount
 
-        prescribed_build(i,newv,r,t)
+        prescribed_build(i,c,newv,r,t)
 
 * plus any extra power buildouts (no penalty here - used as free slack)
 * only on or after the first year the techs are available
-        + EXTRA_PRESCRIP(i,newv,r,t)$[yeart(t)>=firstyear(i)]
+        + EXTRA_PRESCRIP(i,c,newv,r,t)$[yeart(t)>=firstyear(i)]
 
 * or in regions where there is a offshore wind requirement
-        + EXTRA_PRESCRIP(i,newv,r,t)$[r_offshore(r,t)$ofswind(i)
+        + EXTRA_PRESCRIP(i,c,newv,r,t)$[r_offshore(r,t)$ofswind(i)
                                $(yeart(t)>=firstyear_RPS)
                                $sum{st$r_st(r,st), offshore_cap_req(st,t) }]
 ;
@@ -990,26 +1023,27 @@ eq_forceprescription_energy(i,newv,r,t)
 *this is the sum of all previous year's investment that is now beyond the age
 *limit (i.e. it has exited service) plus the amount of retired exogenous capacity
 *that we begin with
-eq_refurblim(i,r,t)$[tmodel(t)$refurbtech(i)$Sw_Refurb$(not Sw_PCM)]..
+eq_refurblim(i,c,r,t)$[tmodel(t)$i_c(i,c)$refurbtech(i)$Sw_Refurb$(not Sw_PCM)]..
 
 *investments that meet the refurbishment requirement (i.e. they've expired)
     sum{(vv,tt)$[m_refurb_cond(i,vv,r,t,tt)$(tmodel(tt) or tfix(tt))$valinv(i,vv,r,tt)],
-         INV(i,vv,r,tt) }
+         INV(i,vv,r,tt)$(not rsc_i(i))
+         + sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC(i,c,vv,r,rscbin,tt) }$[rsc_i(i)$valinv_class(i,c,vv,r,tt)] }
 
 *[plus] exogenous decay in capacity
 *note here that the tfix or tmodel set does not apply
 *since we'd want capital that expires in off-years to
 *be included in this calculation as well
     + sum{(v,tt)$[yeart(tt)<=yeart(t)],
-         avail_retire_exog_rsc(i,v,r,tt) }
+         avail_retire_exog_rsc(i,c,v,r,tt) }
 
     =g=
 
 *must exceed the total sum of investments in refurbishments
 *that have yet to expire - implying an investment can be refurbished more than once
 *if the first refurbishment has exceed its age limit
-    sum{(vv,tt)$[inv_cond(i,vv,r,t,tt)$(tmodel(tt) or tfix(tt))$valinv(i,vv,r,tt)],
-         INV_REFURB(i,vv,r,tt)
+    sum{(vv,tt)$[inv_cond(i,vv,r,t,tt)$(tmodel(tt) or tfix(tt))$valinv_class(i,c,vv,r,tt)],
+         INV_REFURB(i,c,vv,r,tt)
        }
 ;
 
@@ -1017,7 +1051,7 @@ eq_refurblim(i,r,t)$[tmodel(t)$refurbtech(i)$Sw_Refurb$(not Sw_PCM)]..
 
 eq_rsc_inv_account(i,v,r,t)$[tmodel(t)$valinv(i,v,r,t)$rsc_i(i)$(not Sw_PCM)]..
 
-  sum{rscbin$m_rscfeas(r,i,rscbin), INV_RSC(i,v,r,rscbin,t) }
+  sum{(c,rscbin)$[valinv_class(i,c,v,r,t)$m_rscfeas(r,i,c,rscbin)], INV_RSC(i,c,v,r,rscbin,t) }
 
   =e=
 
@@ -1031,11 +1065,12 @@ eq_rsc_inv_account(i,v,r,t)$[tmodel(t)$valinv(i,v,r,t)$rsc_i(i)$(not Sw_PCM)]..
 *but the plant can still be refurbished
 *Also note the flag_eq_rsc_INVlim--its calculation needs to be updated if this equation
 *is changed
-eq_rsc_INVlim(r,i,rscbin,t)$[tmodel(t)
+eq_rsc_INVlim(r,i,c,rscbin,t)$[tmodel(t)
+                            $i_c(i,c)
                             $rsc_i(i)
-                            $m_rscfeas(r,i,rscbin)
-                            $m_rsc_con(r,i)
-                            $(not flag_eq_rsc_INVlim(r,i,rscbin,t))
+                            $m_rscfeas(r,i,c,rscbin)
+                            $m_rsc_con(r,i,c)
+                            $(not flag_eq_rsc_INVlim(r,i,c,rscbin,t))
                             $(not Sw_PCM)]..
 *With water constraints, some RSC techs are expanded to include cooling technologies
 *but the combination of m_rsc_con and rsc_agg allows for those investments
@@ -1043,19 +1078,19 @@ eq_rsc_INVlim(r,i,rscbin,t)$[tmodel(t)
 
 *capacity indicated by the resource supply curve minus exogenous (pre-start-year)
 *capacity (scaled by rsc_capacity_scalar)
-    (m_rsc_dat(r,i,rscbin,"cap")
+    (m_rsc_dat(r,i,c,rscbin,"cap")
      - sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)],
-         capacity_exog_rsc(ii,v,r,rscbin,tt) } )
+         capacity_exog_rsc(ii,c,v,r,rscbin,tt) } )
         * (1$[not rsc_capacity_scalar_i(i)]
-           + rsc_capacity_scalar(i,r,t)$rsc_capacity_scalar_i(i))
+           + rsc_capacity_scalar(i,c,r,t)$rsc_capacity_scalar_i(i))
 * available hydro upgrade capacity
     + hyd_add_upg_cap(r,i,rscbin,t)$(Sw_HydroCapEnerUpgradeType=1)
 
     =g=
 
 *must exceed the cumulative invested capacity in that region/class/bin...
-    sum{(ii,v,tt)$[valinv(ii,v,r,tt)$(yeart(tt) <= yeart(t))$rsc_agg(i,ii)],
-         INV_RSC(ii,v,r,rscbin,tt) * resourcescaler(ii) }
+    sum{(ii,v,tt)$[rsc_agg(i,ii)$valinv_class(ii,c,v,r,tt)$(yeart(tt) <= yeart(t))],
+         INV_RSC(ii,c,v,r,rscbin,tt) * resourcescaler(ii) }
 
 ;
 
@@ -1130,13 +1165,12 @@ eq_site_cf(x,h,t)
         $x_r(x,r)
         $valgen(i,v,r,t)],
 * Capacity factor of techs with endogenously-modeled spur lines
-        sum{c$i_c(i,c), m_cf(i,c,v,r,h,t) }
 * multiplied by total capacity of those techs
-        * sum{rscbin
-              $[valcap(i,v,r,t)
-              $m_rscfeas(r,i,rscbin)
-              $spurline_sitemap(i,r,rscbin,x)],
-              CAP_RSC(i,v,r,rscbin,t)
+        sum{(c,rscbin)
+              $[valcap_class(i,c,v,r,t)
+              $m_rscfeas(r,i,c,rscbin)
+              $spurline_sitemap(i,c,r,rscbin,x)],
+              m_cf(i,c,v,r,h,t) * CAP_RSC(i,c,v,r,rscbin,t)
         }
     }
 
@@ -1179,10 +1213,10 @@ eq_spur_noclip(x,t)
 * must be >= to the wind/solar capacity installed at x
 * (Since PV capacity is in DC, we divide CAP_RSC [DC] by ILR [DC/AC] to get AC spur line capacity.
 *  ILR is 1 for all non-PV techs.)
-    sum{(i,v,r,rscbin)
-        $[spurline_sitemap(i,r,rscbin,x)
-        $valcap(i,v,r,t)],
-        CAP_RSC(i,v,r,rscbin,t) / ilr(i)
+    sum{(i,c,v,r,rscbin)
+        $[spurline_sitemap(i,c,r,rscbin,x)
+        $valcap_class(i,c,v,r,t)],
+        CAP_RSC(i,c,v,r,rscbin,t) / ilr(i)
     }
 ;
 
@@ -1215,13 +1249,14 @@ eq_capacity_limit(s,i,v,r,h,t)
 *only vre technologies are curtailable.
 * This term accounts for energy-only and capacity-only upsizing,
 * which is initially implemented only for hydro.
-    + (sum{c$i_c(i,c), m_cf(i,c,v,r,h,t) }
-        * (CAP(i,v,r,t)
+    + (sum{c$valcap_class(i,c,v,r,t),
+            m_cf(i,c,v,r,h,t) * CAP_CLASS(i,c,v,r,t) }
 *add energy embedded in energy-only upsizing
-            + sum{(tt,rscbin)$[(tmodel(tt) or tfix(tt))],
+       + sum{c$valcap_class(i,c,v,r,t), m_cf(i,c,v,r,h,t) }
+         * sum{(tt,rscbin)$[(tmodel(tt) or tfix(tt))],
                 INV_ENER_UP(i,v,r,rscbin,tt)$allow_ener_up(i,v,r,rscbin,tt)
 *subtract energy that would be embedded in a capacity-only upsizing
-                - degrade_new(i,tt,t) * INV_CAP_UP(i,v,r,rscbin,tt)$allow_cap_up(i,v,r,rscbin,tt) })
+                - degrade_new(i,tt,t) * INV_CAP_UP(i,v,r,rscbin,tt)$allow_cap_up(i,v,r,rscbin,tt) }
       )$[not dispatchtech(i)]
 
     =g=
@@ -1265,7 +1300,8 @@ eq_capacity_limit_hybrid(s,r,h,t)
 eq_capacity_limit_nd(s,i,v,r,h,t)$[tmodel(t)$valgen(i,v,r,t)$nondispatch(i)]..
 
 *sum of non-dispatchable capacity multiplied by its rated capacity factor,
-    + sum{c$i_c(i,c), m_cf(i,c,v,r,h,t) } * CAP(i,v,r,t)
+    + sum{c$valcap_class(i,c,v,r,t),
+           m_cf(i,c,v,r,h,t) * CAP_CLASS(i,c,v,r,t) }
 
     =e=
 
@@ -1390,7 +1426,7 @@ eq_interconnection_queues(tg,r,t)
     sum{(i,newv,tt)$[valinv(i,newv,r,tt)$tg_i(tg,i)
                                     $(yeart(tt)>=interconnection_start)
                                     $(tmodel(tt) or tfix(tt))],
-        INV(i,newv,r,tt) + INV_REFURB(i,newv,r,tt)$[refurbtech(i)$Sw_Refurb] }
+        INV(i,newv,r,tt) + sum{c$valinv_class(i,c,newv,r,tt), INV_REFURB(i,c,newv,r,tt) }$[refurbtech(i)$Sw_Refurb] }
 ;
 
 *===============================
@@ -1721,8 +1757,11 @@ eq_reserve_margin(s,r,ccseason,t)
 *[plus] marginal capacity credit of VRE and csp times new investment
 *only used in sequential solve case (otherwise m_cc_mar = 0)
 *Note: new distpv is included with cc_old
-    + sum{(i,v)$[(vre(i) or csp(i) or pvb(i))$valinv(i,v,r,t)$(not forced_retire(i,r,t))],
-          m_cc_mar(i,r,ccseason,t) * (INV(i,v,r,t) + INV_REFURB(i,v,r,t)$[refurbtech(i)$Sw_Refurb])
+    + sum{(i,c,v)$[valinv_class(i,c,v,r,t)$(vre(i) or csp(i) or pvb(i))$(not forced_retire(i,r,t))],
+          m_cc_mar(i,c,r,ccseason,t)
+          * (INV(i,v,r,t)$(not rsc_i(i))
+             + sum{rscbin$m_rscfeas(r,i,c,rscbin), INV_RSC(i,c,v,r,rscbin,t) }$rsc_i(i)
+             + INV_REFURB(i,c,v,r,t)$[refurbtech(i)$Sw_Refurb])
          }
 
 *[plus] firm capacity contribution from all binned storage capacity
@@ -1738,8 +1777,10 @@ eq_reserve_margin(s,r,ccseason,t)
 
 *[plus] average capacity credit times capacity of VRE and storage
 *used in rolling window and full intertemporal solve (otherwise cc_int = 0)
-    + sum{(i,v)$[(vre(i) or storage(i))$valcap(i,v,r,t)$(not forced_retire(i,r,t))],
-          cc_int(i,v,r,ccseason,t) * CAP(i,v,r,t)
+    + sum{(i,c,v)$[(vre(i) or storage(i))$valcap_class(i,c,v,r,t)$(not forced_retire(i,r,t))],
+          cc_int(i,c,v,r,ccseason,t)
+          * (CAP_CLASS(i,c,v,r,t)$class_cap(i)
+             + CAP(i,v,r,t)$(not class_cap(i)))
          }
 
 *[plus] excess capacity credit
@@ -2296,12 +2337,12 @@ eq_transmission_investment_max(t)
           (INVTRAN(r,rr,trtype,t) + INVTRAN(rr,r,trtype,t)) / 2
           * distance(r,rr,trtype) }
 * Spur lines + network reinforcement
-    + sum{(i,v,r,rscbin)
+    + sum{(i,c,v,r,rscbin)
           $[((Sw_TransInvMaxTypes=2) or (Sw_TransInvMaxTypes=3))
-          $valinv(i,v,r,t)$rsc_i(i)$m_rscfeas(r,i,rscbin)],
-          INV_RSC(i,v,r,rscbin,t) * (
-              distance_reinforcement(i,r,rscbin)
-              + distance_spur(i,r,rscbin)$(Sw_TransInvMaxTypes=3)
+          $valinv_class(i,c,v,r,t)$rsc_i(i)$m_rscfeas(r,i,c,rscbin)],
+          INV_RSC(i,c,v,r,rscbin,t) * (
+              distance_reinforcement(i,c,r,rscbin)
+              + distance_spur(i,c,r,rscbin)$(Sw_TransInvMaxTypes=3)
           )
     }
 ;
@@ -2816,11 +2857,11 @@ eq_RPS_OFSWind(st,t)$[tmodel(t)$stfeas(st)$offshore_cap_req(st,t)$Sw_StateRPS
                       $(yeart(t)>=firstyear_RPS)$(not Sw_PCM)]..
 
 * existing capacity of wind
-    sum{(i,v,r)$[r_st(r,st)$ofswind(i)], m_capacity_exog(i,v,r,t) }
+    sum{(i,c,v,r)$[r_st(r,st)$ofswind(i)], m_capacity_exog(i,c,v,r,t) }
 
 * investments over time
     + sum{(i,v,r,tt)$[r_st(r,st)$ofswind(i)$inv_cond(i,v,r,t,tt)$(tmodel(tt) or tfix(tt))],
-          INV(i,v,r,tt) + INV_REFURB(i,v,r,tt)$[refurbtech(i)$Sw_Refurb] }
+          INV(i,v,r,tt) + sum{c$valinv_class(i,c,v,r,tt), INV_REFURB(i,c,v,r,tt) }$[refurbtech(i)$Sw_Refurb] }
 
     =g=
 
@@ -3120,7 +3161,8 @@ eq_storage_level(s,i,v,r,h,t)$[valgen(i,v,r,t)$storage(i)$tmodel(t)]..
           STORAGE_IN(s,i,v,r,h,t)$[storage_standalone(i) or hyd_add_pump(i)]
 
 *energy into storage from CSP field
-        + (CAP(i,v,r,t) * csp_sm(i) * sum{c$i_c(i,c), m_cf(i,c,v,r,h,t) }
+        + (csp_sm(i)
+           * sum{c$valcap_class(i,c,v,r,t), m_cf(i,c,v,r,h,t) * CAP_CLASS(i,c,v,r,t) }
           )$[CSP_Storage(i)$valcap(i,v,r,t)]
       )
 *[plus] water inflow energy available for hydropower that adds pumping
@@ -3418,7 +3460,8 @@ eq_plant_total_gen(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valgen
 eq_hybrid_plant_energy_limit(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valgen(i,v,r,t)$valcap(i,v,r,t)$Sw_HybridPlant]..
 
 * [plus] plant output
-    sum{c$i_c(i,c), m_cf(i,c,v,r,h,t) } * CAP(i,v,r,t)
+    sum{c$valcap_class(i,c,v,r,t),
+         m_cf(i,c,v,r,h,t) * CAP_CLASS(i,c,v,r,t) }
 
     =g=
 
@@ -3530,7 +3573,7 @@ eq_water_capacity_total(i,v,r,t)$[tmodel(t)$valcap(i,v,r,t)
 *require enough water capacity to fill PSH reservoir.
 *uses investment so that term is only applied in the single investment year
 *   as a proxy for water needs during construction phase.
-    + sum{rscbin$[m_rscfeas(r,i,rscbin)$psh(i)], INV_RSC(i,v,r,rscbin,t) * water_req_psh(r,rscbin) }$Sw_PSHwatercon
+    + sum{(c,rscbin)$[i_c(i,c)$m_rscfeas(r,i,c,rscbin)$psh(i)], INV_RSC(i,c,v,r,rscbin,t) * water_req_psh(r,rscbin) }$Sw_PSHwatercon
 ;
 
 * ---------------------------------------------------------------------------

@@ -19,7 +19,7 @@ import reeds
 
 pd.options.mode.chained_assignment = "raise"
 
-VALID_TECHS = ["wind-ons", "wind-ofs", "upv", "csp", "geohydro_allkm", "egs_allkm"]
+VALID_TECHS = ["wind-ons", "wind-ofs", "upv", "geohydro_allkm", "egs_allkm"]
 TECH_ALIASES = {
     "egs": "egs_allkm",
     "geohydro": "geohydro_allkm",
@@ -94,7 +94,7 @@ def get_reeds_formatted_rev_supply_curve(sc_file, tech, run_folder):
         Path to supply curve data.
     tech : str
         Technology associated with the supply curve. Expected values are:
-        ["upv", "wind-ofs", "wind-ons", "csp"].
+        ["upv", "wind-ofs", "wind-ons"].
     run_folder : str
         Path to the folder containing the ReEDS run of interest. Must contain the
         following file: inputs_case/site_bin_map.csv.
@@ -184,7 +184,7 @@ def subset_supply_curve_columns(df_sc_in, tech, priority_cols):
         "capacity"].
     tech : str
         Technology associated with the supply curve. Expected values are:
-        ["upv", "wind-ofs", "wind-ons", "csp"].
+        ["upv", "wind-ofs", "wind-ons"].
     priority_cols : list[str]
         List of priority columns that will be used downstream in
         disaggregate_reeds_to_rev(). This list has the effect of ensuring these
@@ -246,7 +246,7 @@ def subset_supply_curve_columns(df_sc_in, tech, priority_cols):
     return df_sc_combined
 
 
-def get_preexisting_capacity(df_sc_in, tech, first_model_year=2009):
+def get_preexisting_capacity(df_sc_in, tech, collapsed, first_model_year=2009):
     """
     Helper function for prepare_data(). If existing capacity is defined in the supply
     curve, this function finds the capacity existing prior to the first model year and
@@ -261,6 +261,8 @@ def get_preexisting_capacity(df_sc_in, tech, first_model_year=2009):
     tech : str
         Technology associated with the supply curve. Expected values are defined in
         VALID_TECHS.
+    collapsed : dict
+        Technology name for each (tech, class), from reeds.techs.get_collapsed_techs().
     first_model_year : int, optional
         First year modeled by ReEDs, by default 2009.
 
@@ -279,7 +281,7 @@ def get_preexisting_capacity(df_sc_in, tech, first_model_year=2009):
     # Find existing capacity by bin with raw supply curve.
     # Consider existing capacity as investment in 2009 to use the
     # same logic as inv_rsc when assigning to gid.
-    exist_columns = ["tech", "region", "year", "bin", "MW"]
+    exist_columns = ["tech", "class", "region", "year", "bin", "MW"]
     if "existing_capacity" in df_sc_in:
         if "online_year" not in df_sc_in:
             raise KeyError(
@@ -297,8 +299,8 @@ def get_preexisting_capacity(df_sc_in, tech, first_model_year=2009):
             ["region", "class", "bin"], sort=False, as_index=False
         ).sum()
         df_bin_exist["raw_tech"] = tech
-        df_bin_exist["tech"] = (
-            df_bin_exist["raw_tech"] + "_" + df_bin_exist["class"].astype(str)
+        df_bin_exist["tech"] = reeds.techs.get_tech_class_name(
+            df_bin_exist["raw_tech"], df_bin_exist["class"], collapsed
         )
         df_bin_exist["year"] = first_model_year
         df_bin_exist["bin"] = "bin" + df_bin_exist["bin"].astype(str)
@@ -333,11 +335,9 @@ def get_capacity_check_data(run_folder, tech):
     # Get check for capacity
     cap_chk = os.path.join(run_folder, "outputs", "cap.csv")
     df_cap_chk = pd.read_csv(
-        cap_chk, low_memory=False, names=["tech", "region", "year", "MW"], header=0
+        cap_chk, low_memory=False, names=["tech", "class", "region", "year", "MW"], header=0
     )
-    df_cap_chk[["tech_cat", "class"]] = df_cap_chk["tech"].str.rsplit(
-        "_", n=1, expand=True
-    )
+    df_cap_chk["tech_cat"] = df_cap_chk["tech"].map(lambda i: reeds.techs.TECH_FAMILY.get(i, i))
     df_cap_chk = df_cap_chk[df_cap_chk["tech_cat"] == tech].copy()
     df_cap_chk = df_cap_chk[["year", "region", "class", "MW"]].dropna(subset=["class"])
     df_cap_chk["class"] = df_cap_chk["class"].astype("int")
@@ -370,8 +370,8 @@ def get_new_investments(run_folder, tech):
     df_inv_rsc = pd.read_csv(
         inv_rsc,
         low_memory=False,
-        names=["tech", "vintage", "region", "year", "bin", "MW"],
-        usecols=["tech", "region", "year", "bin", "MW"],
+        names=["tech", "class", "vintage", "region", "year", "bin", "MW"],
+        usecols=["tech", "class", "region", "year", "bin", "MW"],
         header=0,
     )
     df_inv_rsc = df_inv_rsc[df_inv_rsc["tech"].str.startswith(tech)].copy()
@@ -401,8 +401,6 @@ def combine_preexisting_and_new_investments(df_bin_exist, df_inv_rsc):
     """
     # Concatenate existing and inv_rsc
     df_inv = pd.concat([df_bin_exist, df_inv_rsc], sort=False, ignore_index=True)
-    # Split tech from class
-    df_inv[["tech_cat", "class"]] = df_inv["tech"].str.rsplit("_", n=1, expand=True)
     df_inv = df_inv[["year", "region", "class", "bin", "MW"]]
     df_inv["class"] = df_inv["class"].astype("int")
     df_inv["bin"] = df_inv["bin"].str.replace("bin", "", regex=False).astype("int")
@@ -419,7 +417,7 @@ def get_input_refurbishments(run_folder, tech):
     ----------
     run_folder : str
         Path to the folder containing the ReEDS run of interest. Must contain the
-        following file: outputs/cap_new_ivrt_refurb.csv.
+        following file: outputs/cap_new_icvrt_refurb.csv.
     tech : str
         Technology. Expected values are defined in VALID_TECHS.
 
@@ -431,13 +429,13 @@ def get_input_refurbishments(run_folder, tech):
     """
     # Refurbishments
     # source of Refurbishments by reg/class/bin
-    inv_refurb = os.path.join(run_folder, "outputs", "cap_new_ivrt_refurb.csv")
+    inv_refurb = os.path.join(run_folder, "outputs", "cap_new_icvrt_refurb.csv")
     df_inv_refurb_in = pd.read_csv(
         inv_refurb,
         low_memory=False,
-        names=["tech", "vintage", "region", "year", "MW"],
+        names=["tech", "class", "vintage", "region", "year", "MW"],
         header=0,
-        usecols=["tech", "region", "year", "MW"],
+        usecols=["tech", "class", "region", "year", "MW"],
     )
     df_inv_refurb_in = df_inv_refurb_in[
         df_inv_refurb_in["tech"].str.startswith(tech)
@@ -462,14 +460,7 @@ def amend_refurbishments(df_inv_refurb_in):
         Returns refurbishments for the given technology, by year, region, and class.
         Output columns include: ["year", "region", "class", "MW"]
     """
-    # Split tech from class
     df_inv_refurb = df_inv_refurb_in.copy()
-    if df_inv_refurb.empty:
-        df_inv_refurb[["tech_cat", "class"]] = ""
-    else:
-        df_inv_refurb[["tech_cat", "class"]] = df_inv_refurb["tech"].str.split(
-            "_", n=1, expand=True
-        )
     df_inv_refurb = df_inv_refurb[["year", "region", "class", "MW"]]
     df_inv_refurb["class"] = df_inv_refurb["class"].astype("int")
     df_inv_refurb = df_inv_refurb.sort_values(by=["year", "region", "class"])
@@ -593,9 +584,9 @@ def get_exogenous_capacity(run_folder, tech):
     df_cap_exog = pd.read_csv(
         cap_exog,
         low_memory=False,
-        names=["tech", "vintage", "region", "year", "MW"],
+        names=["tech", "class", "vintage", "region", "year", "MW"],
         header=0,
-        usecols=["tech", "region", "year", "MW"],
+        usecols=["tech", "class", "region", "year", "MW"],
     )
     df_cap_exog = df_cap_exog[df_cap_exog["tech"].str.startswith(tech)].copy()
 
@@ -629,7 +620,7 @@ def get_retirements_of_preexisting(df_cap_exog, years):
         df_cap_exog = df_cap_exog[df_cap_exog["year"].isin(years)].copy()
         # pivot out table, add another year and fill with zeros, then melt back
         df_cap_exog = df_cap_exog.pivot_table(
-            index=["tech", "region"], columns=["year"], values="MW"
+            index=["tech", "class", "region"], columns=["year"], values="MW"
         ).reset_index()
         df_cap_exog.fillna(0, inplace=True)
         # This finds the next year in years and sets it equal to zero.
@@ -643,13 +634,13 @@ def get_retirements_of_preexisting(df_cap_exog, years):
         # Melt back and diff
         df_cap_exog = pd.melt(
             df_cap_exog,
-            id_vars=["tech", "region"],
-            value_vars=df_cap_exog.columns.tolist()[2:],
+            id_vars=["tech", "class", "region"],
+            value_vars=df_cap_exog.columns.tolist()[3:],
             var_name="year",
             value_name="MW",
         )
         df_ret_exist = df_cap_exog.copy()
-        df_ret_exist["MW"] = df_ret_exist.groupby(["tech", "region"])["MW"].diff()
+        df_ret_exist["MW"] = df_ret_exist.groupby(["tech", "class", "region"])["MW"].diff()
         df_ret_exist["MW"] = df_ret_exist["MW"].fillna(0)
         df_ret_exist["MW"] = df_ret_exist["MW"] * -1
     else:
@@ -696,9 +687,7 @@ def combine_retirements(
     df_ret = df_ret[df_ret["MW"] != 0].copy()
     # Remove retirements in later years
     df_ret = df_ret[df_ret["year"].isin(years)].copy()
-    # Split tech from class
     if not df_ret.empty:
-        df_ret[["tech_cat", "class"]] = df_ret["tech"].str.rsplit("_", n=1, expand=True)
         df_ret = df_ret[["year", "region", "class", "MW"]]
         df_ret["class"] = df_ret["class"].astype("int")
         df_ret = df_ret.sort_values(by=["year", "region", "class"])
@@ -727,7 +716,7 @@ def prepare_data(run_folder, sc_file, tech, priority_cols, check_results=True):
             - inputs_case/site_bin_map.csv
             - inputs_case/switches.csv
             - outputs/cap_new_bin_out.csv
-            - outputs/cap_new_ivrt_refurb.csv
+            - outputs/cap_new_icvrt_refurb.csv
             - outputs/cap.csv
             - outputs/cap_exog.csv
             - outputs/systemcost.csv
@@ -773,6 +762,7 @@ def prepare_data(run_folder, sc_file, tech, priority_cols, check_results=True):
     # load required data
     years = get_reeds_years(run_folder)
     lifetimes = get_reeds_tech_lifetimes(run_folder)
+    collapsed = reeds.techs.get_collapsed_techs(run_folder)
     df_cap_exog = get_exogenous_capacity(run_folder, tech)
     if check_results:
         df_cap_chk = get_capacity_check_data(run_folder, tech)
@@ -785,7 +775,7 @@ def prepare_data(run_folder, sc_file, tech, priority_cols, check_results=True):
 
     df_sc_in = subset_supply_curve_columns(input_sc_df, tech, priority_cols)
 
-    df_bin_exist = get_preexisting_capacity(df_sc_in, tech, first_model_year=2009)
+    df_bin_exist = get_preexisting_capacity(df_sc_in, tech, collapsed, first_model_year=2009)
 
     # Prepare Capital Stock Data
     # new and existing investments
@@ -817,6 +807,7 @@ def prepare_data(run_folder, sc_file, tech, priority_cols, check_results=True):
         "df_cap_chk": df_cap_chk,
         "years": years,
         "tech_lifetimes": lifetimes,
+        "collapsed": collapsed,
     }
 
     return reeds_to_rev_data
@@ -935,6 +926,7 @@ def disaggregate_reeds_to_rev(
     years,
     tech_lifetimes,
     tech,
+    collapsed,
     constrain_to_bins=True,
     **kwargs,
 ):
@@ -975,6 +967,8 @@ def disaggregate_reeds_to_rev(
     tech_lifetimes : pandas.DataFrame
         Defines lifetimes of technology (i.e., time to retirement or refurbishment).
         Columns include: [TODO].
+    collapsed : dict
+        Technology name for each (tech, class), from reeds.techs.get_collapsed_techs().
     constrain_to_bins : bool, optional
         If True (default), disaggregation of new and pre-exising capacity will be
         constrained by region, class, and bin. If False, disaggregation will only be
@@ -1001,14 +995,13 @@ def disaggregate_reeds_to_rev(
 
     # apply tech lifetime as a new value to the sc dataframe
     print("Adding tech lifetimes to dataframe")
-    tech_lifetimes[["tech_cat", "class"]] = tech_lifetimes["tech"].str.rsplit(
-        "_", n=1, expand=True
+    # Each class takes the lifetime of the technology name that holds it
+    class_techs = reeds.techs.get_tech_class_name(
+        pd.Series(tech, index=df_sc.index), df_sc["class"], collapsed
     )
-    tech_lifetimes_filter = tech_lifetimes[tech_lifetimes["tech_cat"] == tech].copy()
-    tech_lifetimes_lkup = dict(
-        tech_lifetimes_filter[["class", "lifetime"]].values.tolist()
+    df_sc["tech_lifetime"] = class_techs.map(
+        tech_lifetimes.set_index("tech")["lifetime"]
     )
-    df_sc["tech_lifetime"] = df_sc["class"].astype(str).map(tech_lifetimes_lkup)
 
     print("Setting up full dataset with all years")
     # build up the accounting table, which consists of all supply curve points
@@ -1087,9 +1080,6 @@ def disaggregate_reeds_to_rev(
     # New Investments
     print("Disaggregating new investments")
     if not df_new_investments.empty:
-        df_new_investments[["tech_cat", "class"]] = df_new_investments[
-            "tech"
-        ].str.rsplit("_", n=1, expand=True)
         df_new_investments = df_new_investments[
             ["year", "region", "class", "bin", "MW"]
         ].copy()
@@ -1540,7 +1530,7 @@ def simultaneous_fill(
                     break
                 # check to make sure inv_left isn't negative
                 if ret_left < 0:
-                    print(f"ERROR at rcby={rcby}: ret_left is negative: {ret_left}")
+                    print(f"ERROR at rcy={rcy}: ret_left is negative: {ret_left}")
 
             if np.floor(ret_left * 100) / 100 != 0:
                 print(
@@ -1607,7 +1597,7 @@ def simultaneous_fill(
                 # check to make sure inv_left isn't negative
                 if refurb_left < 0:
                     print(
-                        f"ERROR at rcby={rcby}: refurb_left is negative: {refurb_left}"
+                        f"ERROR at rcy={rcy}: refurb_left is negative: {refurb_left}"
                     )
 
             if round(refurb_left, 2) != 0:
@@ -1859,8 +1849,7 @@ def get_sc_file_path(row):
     Helper function for get_supply_curve_info(). Builds the full file path for a given
     row of the (amended) supply curve metadata.
 
-    For most technologies, the path is built dynamically from the attributes of the
-    row. For CSP, the path is built dynamically but the file name is hard-coded.
+    The path is built dynamically from the attributes of the row.
 
     Note that paths are not validated to ensure the supply curve file actually exists.
 
@@ -1878,15 +1867,7 @@ def get_sc_file_path(row):
         Returns the path to the supply curve dataset for the input row.
     """
 
-    # NOTE: use os.path.join rather than Path().joinpath() here because the latter
-    #   cannot correctly handle the slash and backslash pattern in the row["sc_path"]
-    #   and will mistakenly strip one of the leading backslashes from the fileserver
-    #   path
-    if row["tech"] == "csp":
-        sc_file = os.path.join(row["sc_path"], "vision_sn2_csp_conus_2012.h5")
-    else:
-        sc_file = row["sc_file"]
-    return sc_file
+    return row["sc_file"]
 
 
 def get_cost_col(tech, sc_file):
@@ -2016,7 +1997,7 @@ def check_tech(run_folder, tech):
     """
     cap_chk = os.path.join(run_folder, "outputs", "cap.csv")
     df_cap = pd.read_csv(
-        cap_chk, low_memory=False, names=["tech", "region", "year", "MW"], header=0
+        cap_chk, low_memory=False, names=["tech", "class", "region", "year", "MW"], header=0
     )
     tech_included = df_cap["tech"].str.startswith(tech).any()
 
@@ -2055,7 +2036,7 @@ def run(
             - inputs_case/site_bin_map.csv
             - inputs_case/switches.csv
             - outputs/cap_new_bin_out.csv
-            - outputs/cap_new_ivrt_refurb.csv
+            - outputs/cap_new_icvrt_refurb.csv
             - outputs/cap.csv
             - outputs/cap_exog.csv
             - outputs/systemcost.csv

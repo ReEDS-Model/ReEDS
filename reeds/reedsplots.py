@@ -984,8 +984,8 @@ def plot_diff_maps(
     dfbase.i = simplify_techs(dfbase.i)
     dfcomp.i = simplify_techs(dfcomp.i)
 
-    dfbase = dfbase.groupby(['i','r','t']).sum().reset_index().copy()
-    dfcomp = dfcomp.groupby(['i','r','t']).sum().reset_index().copy()
+    dfbase = dfbase.groupby(['i','r','t'])[valcol].sum().reset_index().copy()
+    dfcomp = dfcomp.groupby(['i','r','t'])[valcol].sum().reset_index().copy()
     # print(dfbase.i.unique())
     # print(dfcomp.i.unique())
 
@@ -4440,16 +4440,16 @@ def map_h2_capacity(
     cap_storage = dfba.merge(h2_storage_cap, left_index=True, right_index=True)
 
     ### Load H2 turbine capacity, convert to kT/day
-    cap_ivrt_in = reeds.io.read_output(case, 'cap_ivrt')
-    cap_ivrt = cap_ivrt_in.loc[
-        cap_ivrt_in.i.map(lambda x: 'h2' in x.lower())
-        & (cap_ivrt_in.t==year)
+    cap_icvrt_in = reeds.io.read_output(case, 'cap_icvrt')
+    cap_icvrt = cap_icvrt_in.loc[
+        cap_icvrt_in.i.map(lambda x: 'h2' in x.lower())
+        & (cap_icvrt_in.t==year)
     ].set_index(['i','v','r']).Value
     heat_rate_in = reeds.io.read_output(case, 'heat_rate')
     heat_rate = heat_rate_in.loc[heat_rate_in.t==year].set_index(['i','v','r']).Value
     ## capacity [MW] * heat rate [MMBtu/MWh] * [metric ton/MMBtu] / 1000 * [24h/d] = [kT per day]
     cap_h2turbine = (
-        cap_ivrt.multiply(heat_rate).dropna() * h2_combustion_intensity / 1000 * 24
+        cap_icvrt.multiply(heat_rate).dropna() * h2_combustion_intensity / 1000 * 24
     ).rename('kTperday').groupby('r').sum()
     ## Merge with zone map
     cap_h2turbine = dfba.merge(cap_h2turbine, left_index=True, right_index=True)
@@ -6212,7 +6212,7 @@ def get_cf_map(case, tech='wind-ons', timestamp=None, recf=None, crs='EPSG:5070'
     if not isinstance(recf.columns, pd.core.indexes.multi.MultiIndex):
         recf.columns = pd.MultiIndex.from_tuples(
             recf.columns.map(lambda x: tuple(x.split('|'))),
-            names=['i','r'],
+            names=['i','c','r'],
         )
     ## Downselect to time range and technology of interest
     if timestamp is None:
@@ -6232,12 +6232,15 @@ def get_cf_map(case, tech='wind-ons', timestamp=None, recf=None, crs='EPSG:5070'
         os.path.join(case, 'inputs_case', f'supplycurve_{tech}.csv'),
         index_col='sc_point_gid',
     ).rename(columns={'region':'r'})
-    dfsc['i'] = tech + '_' + dfsc['class'].astype(str)
+    dfsc['i'] = reeds.techs.get_tech_class_name(
+        pd.Series(tech, index=dfsc.index), dfsc['class'], reeds.techs.get_collapsed_techs(case))
+    dfsc['c'] = dfsc['class'].astype(str)
     sitemap = reeds.io.get_sitemap(offshore=(True if tech == 'wind-ofs' else False))
     dfsc['geometry'] = dfsc.index.map(sitemap.geometry)
     dfsc = gpd.GeoDataFrame(dfsc, geometry='geometry', crs=sitemap.crs)
     dfsc = dfsc.to_crs(crs)
-    dfsc['cf'] = dfsc[['i','r']].merge(cf.rename('cf'), on=['i','r'], how='left').cf.values
+    dfsc['cf'] = dfsc[['i','c','r']].merge(
+        cf.rename('cf'), on=['i','c','r'], how='left').cf.values
 
     ## Convert to polygons
     dfsc = reeds.spatial.site2poly_buffer(dfsc)
@@ -6384,7 +6387,7 @@ def map_stressors(
 
     vre_gen = reeds.io.read_file(ra_files['vre_gen'])
     vre_gen.columns = pd.MultiIndex.from_tuples(
-        vre_gen.columns.map(lambda x: tuple(x.split('|'))),
+        vre_gen.columns.map(lambda x: (x.split('|')[0], x.split('|')[-1])),
         names=['i','r'],
     )
 
@@ -6393,7 +6396,7 @@ def map_stressors(
     )
     recf.columns = pd.MultiIndex.from_tuples(
         recf.columns.map(lambda x: tuple(x.split('|'))),
-        names=['i','r'],
+        names=['i','c','r'],
     )
 
     load = reeds.io.read_file(ra_files['load']).tz_convert(recf.index.tz)
@@ -7187,7 +7190,11 @@ def validate_regional_capacity(
     cap = reeds.io.read_output(case, 'cap')
     cap = cap.loc[~cap.i.isin(['can-imports'])].copy()
     cap.i = simplify_techs(cap.i)
-    cap_year = cap.loc[cap.t==plotyear].groupby(['i','r']).Value.sum().unstack('r')
+    ## Zones without capacity in plotyear (e.g. offshore zones) get an empty panel
+    cap_year = (
+        cap.loc[cap.t==plotyear].groupby(['i','r']).Value.sum().unstack('r')
+        .reindex(columns=hierarchy.index)
+    )
     ### Get EIA-NEMS capacity and formatting
     dfunits = reeds.plots.df2gdf(pd.read_csv(unitspath), lat='T_LAT', lon='T_LONG').to_crs(crs)
     ## Clean up old techs

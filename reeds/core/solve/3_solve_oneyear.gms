@@ -47,37 +47,37 @@ $ifthene.post_startyear %cur_year%>%startyear%
 * Here we calculate the RHS value of eq_rsc_INVlim because floating point
 * differences can cause small number issues that either make the model
 * infeasible or result in very tiny number (order 1e-16) in the matrix
-rhs_eq_rsc_INVlim(r,i,rscbin,t)$[tmodel(t)$rsc_i(i)$m_rscfeas(r,i,rscbin)$m_rsc_con(r,i)] = 
+rhs_eq_rsc_INVlim(r,i,c,rscbin,t)$[tmodel(t)$i_c(i,c)$rsc_i(i)$m_rscfeas(r,i,c,rscbin)$m_rsc_con(r,i,c)] = 
 
 *capacity indicated by the resource supply curve net of first-year exogenous capacity
 *(with resource availability and hydro upgrade availability adjusted over time)
-    ( m_rsc_dat(r,i,rscbin,"cap")
+    ( m_rsc_dat(r,i,c,rscbin,"cap")
       - sum{(ii,v,tt)$[tfirst(tt)$rsc_agg(i,ii)$exog_rsc(i)],
-             capacity_exog_rsc(ii,v,r,rscbin,tt) } )
+             capacity_exog_rsc(ii,c,v,r,rscbin,tt) } )
         * (1$[not rsc_capacity_scalar_i(i)]
-           + rsc_capacity_scalar(i,r,t)$rsc_capacity_scalar_i(i))
+           + rsc_capacity_scalar(i,c,r,t)$rsc_capacity_scalar_i(i))
     + hyd_add_upg_cap(r,i,rscbin,t)$(Sw_HydroCapEnerUpgradeType=1)
 *minus the cumulative invested capacity in that region/class/bin...
 *Note that yeart(tt) is stricly < here, while it is <= in eq_rsc_INVlim. That is because
 *values where yeart(tt)==yeart(t) are variables rather than parameters because they are not
 *values from prior solve years.
-    - sum{(ii,v,tt)$[valinv(ii,v,r,tt)$(yeart(tt) < yeart(t))$rsc_agg(i,ii)],
-         INV_RSC.l(ii,v,r,rscbin,tt) * resourcescaler(ii) }
+    - sum{(ii,v,tt)$[rsc_agg(i,ii)$valinv_class(ii,c,v,r,tt)$(yeart(tt) < yeart(t))],
+         INV_RSC.l(ii,c,v,r,rscbin,tt) * resourcescaler(ii) }
 ;
 
 
-flag_eq_rsc_INVlim(r,i,rscbin,t)$tmodel(t) = no ;
+flag_eq_rsc_INVlim(r,i,c,rscbin,t)$tmodel(t) = no ;
 
 * Identify instances when the RHS values are within rhs_tolerance of zero
-flag_eq_rsc_INVlim(r,i,rscbin,t)$[tmodel(t)$rsc_i(i)$m_rscfeas(r,i,rscbin)$m_rsc_con(r,i)
-                                 $(rhs_eq_rsc_INVlim(r,i,rscbin,t) > -rhs_tolerance)
-                                 $(rhs_eq_rsc_INVlim(r,i,rscbin,t) < rhs_tolerance)] = yes ;
+flag_eq_rsc_INVlim(r,i,c,rscbin,t)$[tmodel(t)$i_c(i,c)$rsc_i(i)$m_rscfeas(r,i,c,rscbin)$m_rsc_con(r,i,c)
+                                 $(rhs_eq_rsc_INVlim(r,i,c,rscbin,t) > -rhs_tolerance)
+                                 $(rhs_eq_rsc_INVlim(r,i,c,rscbin,t) < rhs_tolerance)] = yes ;
 
 * When RHS is 0 (or close enough), the eq_rsc_INVlim equation says that all relevant INV_RSC are 0.
 * Therefore we can set the INV_RSC variable to zero anywhere the flag_eq_rsc_INVlim is true
 loop(i$rsc_i(i),
-    INV_RSC.fx(ii,v,r,rscbin,t)$[tmodel(t)$m_rscfeas(r,i,rscbin)$m_rsc_con(r,i)
-                                $(flag_eq_rsc_INVlim(r,i,rscbin,t))$(valinv(ii,v,r,t)$rsc_agg(i,ii))] = 0 ;
+    INV_RSC.fx(ii,c,v,r,rscbin,t)$[tmodel(t)$i_c(ii,c)$m_rscfeas(r,i,c,rscbin)$m_rsc_con(r,i,c)
+                                $(flag_eq_rsc_INVlim(r,i,c,rscbin,t))$(valinv(ii,v,r,t)$rsc_agg(i,ii))] = 0 ;
 ) ;
 
 * set m_capacity_exog to the maximum of either its original amount
@@ -85,11 +85,11 @@ loop(i$rsc_i(i),
 * to avoid forcing recently upgraded capacity into retirement
 if(Sw_Upgrades = 1,
 
-    m_capacity_exog(i,v,r,t)$[valcap(i,v,r,t)$sameas(t,"%cur_year%")
+    m_capacity_exog(i,c,v,r,t)$[valcap_class(i,c,v,r,t)$sameas(t,"%cur_year%")
                          $(sum{(ii,tt)$[(tt.val <= t.val)$(t.val - tt.val <= Sw_UpgradeLifespan)
                                        $valcap(ii,v,r,tt)$upgrade_from(ii,i)], UPGRADES.l(ii,v,r,tt) } ) ] =
 * [maximum of] initial capacity recorded in e_solveprep
-                    max( m_capacity_exog0(i,v,r,t),
+                    max( m_capacity_exog0(i,c,v,r,t),
 * -or- capacity of upgrades that have occurred from this i v r t combination
                     sum{(ii,tt)$[(tt.val <= t.val)$(t.val - tt.val <= Sw_UpgradeLifespan)
                                  $valcap(ii,v,r,tt)$upgrade_from(ii,i)],
@@ -163,8 +163,8 @@ $gdxin
 cc_old(i,r,ccseason,t)$[tload(t)$(vre(i) or csp(i) or pvb(i))] =
     sum{ccreg$r_ccreg(r,ccreg), cc_old_load(i,r,ccreg,ccseason,t) } ;
 
-m_cc_mar(i,r,ccseason,t)$[tload(t)$(vre(i) or csp(i) or pvb(i))] =
-    sum{ccreg$r_ccreg(r,ccreg), cc_mar_load(i,r,ccreg,ccseason,t) } ;
+m_cc_mar(i,c,r,ccseason,t)$[i_c(i,c)$tload(t)$(vre(i) or csp(i) or pvb(i))] =
+    sum{ccreg$r_ccreg(r,ccreg), cc_mar_load(i,c,r,ccreg,ccseason,t) } ;
 
 sdbin_size(ccreg,ccseason,sdbin,t)$tload(t) = sdbin_size_load(ccreg,ccseason,sdbin,t) ;
 
@@ -178,7 +178,7 @@ sdbin_size(ccreg,ccseason,sdbin,t)$tload(t) = sdbin_size_load(ccreg,ccseason,sdb
 *                                    = (PV_dc / ILR - PV_dc * BCR) / PV_dc
 *                                    = 1/ILR - BCR
 * marginal capacity credit
-m_cc_mar(i,r,ccseason,t)$[tload(t)$pvb(i)] = min{ m_cc_mar(i,r,ccseason,t), 1 / ilr(i) - bcr(i) } ;
+m_cc_mar(i,c,r,ccseason,t)$[i_c(i,c)$tload(t)$pvb(i)] = min{ m_cc_mar(i,c,r,ccseason,t), 1 / ilr(i) - bcr(i) } ;
 
 * old capacity credit
 * (1) convert cc_old from MW to a fractional basis
@@ -200,7 +200,7 @@ $include reeds%ds%core%ds%solve%ds%2_financials.gms
 
 $ifthene %cur_year%==%startyear%
 *initialize CAP.l for 2010 because it has not been defined yet
-CAP.l(i,v,r,"%startyear%")$[m_capacity_exog(i,v,r,"%startyear%")] = m_capacity_exog(i,v,r,"%startyear%") ;
+CAP.l(i,v,r,"%startyear%")$[sum{c, m_capacity_exog(i,c,v,r,"%startyear%") }] = sum{c, m_capacity_exog(i,c,v,r,"%startyear%") } ;
 $endif
 
 $ifthene %cur_year%==%startyear%
@@ -218,8 +218,8 @@ if(Sw_GrowthPenalties > 0,
 
 *rsc_fin_mult holds the capital costs for sccapcosttech
     cost_growth(i,st,t)$[tmodel(t)$sum{r$[r_st(r,st)], valinv_irt(i,r,t) }$stfeas(st)$sccapcosttech(i)] = 
-        smin{(r,rscbin)$[valinv_irt(i,r,t)$r_st(r,st)$rsc_fin_mult(i,r,t)],
-            rsc_fin_mult(i,r,t) * m_rsc_dat(r,i,rscbin,"cost") } ;
+        smin{(r,c,rscbin)$[i_c(i,c)$valinv_irt(i,r,t)$r_st(r,st)$rsc_fin_mult(i,r,t)],
+            rsc_fin_mult(i,r,t) * m_rsc_dat(r,i,c,rscbin,"cost") } ;
 
     cost_growth(i,st,t)$cost_growth(i,st,t) = round(cost_growth(i,st,t),3) ;
 ) ;

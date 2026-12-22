@@ -38,7 +38,7 @@ tload(t) = no ;
 parameter
     cc_old_load(i,r,ccreg,ccseason,t)        "--MW-- cc_old loading in from the cc_out gdx file"
     sdbin_size_load(ccreg,ccseason,sdbin,t)  "--MW-- bin_size power loading in from the cc_out gdx file"
-    cc_mar_load(i,r,ccreg,ccseason,t)        "--fraction-- cc_mar loading in from the cc_out gdx file"
+    cc_mar_load(i,c,r,ccreg,ccseason,t)      "--fraction-- cc_mar loading in from the cc_out gdx file"
     mean_forced_outage_rate_load(i,r,ccseason,t)  "--fraction-- mean_forced_outage_rate loading in from the cc_out gdx file"
 ;
 
@@ -50,7 +50,7 @@ parameter
 * and all other parameter should be rounded to no more than 3 decimal places
 * Some exceptions might exist due to number scaling (e.g., emission rates)
 acp_price(st,t)$acp_price(st,t) = round(acp_price(st,t),2) ;
-avail_retire_exog_rsc(i,v,r,t)$valcap(i,v,r,t) = round(avail_retire_exog_rsc(i,v,r,t),3) ;
+avail_retire_exog_rsc(i,c,v,r,t)$valcap(i,v,r,t) = round(avail_retire_exog_rsc(i,c,v,r,t),3) ;
 batterymandate(st,t)$batterymandate(st,t) = round(batterymandate(st,t),2) ;
 bcr(i)$bcr(i) = round(bcr(i),4) ;
 biosupply(usda_region,bioclass,"price") = round(biosupply(usda_region,bioclass,"price"),2) ;
@@ -84,12 +84,12 @@ capture_rate(e,i,v,r,t)$valgen(i,v,r,t) = round(capture_rate(e,i,v,r,t),6) ;
 fuel_price(s,i,r,t)$fuel_price(s,i,r,t) = round(fuel_price(s,i,r,t),2) ;
 gasmultterm(s,cendiv,t)$gasmultterm(s,cendiv,t) = round(gasmultterm(s,cendiv,t),3) ;
 heat_rate(i,v,r,t)$heat_rate(i,v,r,t) = round(heat_rate(i,v,r,t),2) ;
-m_capacity_exog(i,v,r,t)$[valcap(i,v,r,t)$(not sameas(i,"smr"))] = round(m_capacity_exog(i,v,r,t),3) ;
+m_capacity_exog(i,c,v,r,t)$[valcap(i,v,r,t)$(not sameas(i,"smr"))] = round(m_capacity_exog(i,c,v,r,t),3) ;
 m_capacity_exog_energy(i,v,r,t)$[valcap(i,v,r,t)] = round(m_capacity_exog_energy(i,v,r,t),3) ;
 * Round up (not round) so rounding can never leave the supply curve short of prescribed builds
-m_rsc_dat(r,i,rscbin,"cap")$m_rsc_dat(r,i,rscbin,"cap") = ceil(m_rsc_dat(r,i,rscbin,"cap") * 1000) / 1000 ;
-m_rsc_dat(r,i,rscbin,"cost")$m_rsc_dat(r,i,rscbin,"cost") = round(m_rsc_dat(r,i,rscbin,"cost"),2) ;
-m_rsc_dat(r,i,rscbin,"cost_trans")$m_rsc_dat(r,i,rscbin,"cost_trans") = round(m_rsc_dat(r,i,rscbin,"cost_trans"),2) ;
+m_rsc_dat(r,i,c,rscbin,"cap")$m_rsc_dat(r,i,c,rscbin,"cap") = ceil(m_rsc_dat(r,i,c,rscbin,"cap") * 1000) / 1000 ;
+m_rsc_dat(r,i,c,rscbin,"cost")$m_rsc_dat(r,i,c,rscbin,"cost") = round(m_rsc_dat(r,i,c,rscbin,"cost"),2) ;
+m_rsc_dat(r,i,c,rscbin,"cost_trans")$m_rsc_dat(r,i,c,rscbin,"cost_trans") = round(m_rsc_dat(r,i,c,rscbin,"cost_trans"),2) ;
 prm(r,t)$prm(r,t) = round(prm(r,t),3) ;
 prod_conversion_rate(i,v,r,t)$prod_conversion_rate(i,v,r,t) = round(prod_conversion_rate(i,v,r,t),6) ;
 ptc_value_scaled(i,v,t)$ptc_value_scaled(i,v,t) = round(ptc_value_scaled(i,v,t),2) ;
@@ -116,10 +116,10 @@ winter_cap_frac_delta(i,v,r)$winter_cap_frac_delta(i,v,r) = round(winter_cap_fra
 $ifthen.seq %timetype%=="seq"
 
 * -- upgrade capacity tracking --
-m_capacity_exog0(i,v,r,t) = m_capacity_exog(i,v,r,t) ;
+m_capacity_exog0(i,c,v,r,t) = m_capacity_exog(i,c,v,r,t) ;
 
 * remove cc_int as it is only used in the intertemporal setting
-cc_int(i,v,r,ccseason,t) = 0 ;
+cc_int(i,c,v,r,ccseason,t) = 0 ;
 
 *for the sequential solve, what matters is the relative ratio of the pvf for capital and the pvf for onm
 *therefore, we set the pvf capital to one, and then pvf_onm to the relative 20 year present value by using the crf
@@ -140,9 +140,9 @@ set
 ;
 
 parameter
-    cc_iter(i,v,r,ccseason,t,cciter)     "--fraction-- Actual capacity value in iteration cciter"
-    cc_mar_load2(loadset,i,r,ccseason,t) "--fraction-- cc_mar loading in from the cc_out gdx file"
-    cc_old_load2(loadset,i,r,ccseason,t) "--MW-- cc_old loading in from the cc_out gdx file"
+    cc_iter(i,c,v,r,ccseason,t,cciter)   "--fraction-- Actual capacity value in iteration cciter"
+    cc_mar_load2(loadset,i,c,r,ccreg,ccseason,t) "--fraction-- cc_mar loading in from the cc_out gdx file"
+    cc_old_load2(loadset,i,r,ccreg,ccseason,t) "--MW-- cc_old loading in from the cc_out gdx file"
     cc_scale(i,r,ccseason,t)             "--unitless-- scaling of marginal capacity value levels in intertemporal runs to equal total capacity value"
     cc_totmarg(i,r,ccseason,t)           "--MW-- original estimate of total capacity value for intertemporal, based on marginals"
     sdbin_size_load2(loadset,ccreg,ccseason,sdbin,t)  "--MW-- bin_size power loading in from the cc_out gdx file"
@@ -173,23 +173,23 @@ cap_energy_iter(i,v,r,t,cciter) = 0 ;
 gen_iter(s,i,v,r,t,cciter) = 0 ;
 
 
-*Assign csp3 and csp4 to use the same initial values as csp2_1
-cc_int(i,v,r,ccseason,t)$[csp3(i) or csp4(i)] = cc_int('csp2_1',v,r,ccseason,t) ;
+*Assign csp3 and csp4 to use the same initial values as csp2
+cc_int(i,c,v,r,ccseason,t)$[i_c(i,c)$(csp3(i) or csp4(i))] = cc_int('csp2',c,v,r,ccseason,t) ;
 
 tmodel(t) = no ;
 tmodel(t)$[tmodel_new(t)$(yeart(t)<=%endyear%)] = yes ;
 
 
 *Cap the maximum CC in the first solve iteration
-cc_int(i,v,r,ccseason,t)$[rsc_i(i)$(cc_int(i,v,r,ccseason,t)>0.4)$wind(i)] = 0.4 ;
-cc_int(i,v,r,ccseason,t)$[rsc_i(i)$(cc_int(i,v,r,ccseason,t)>0.6)$pv(i)] = 0.6 ;
+cc_int(i,c,v,r,ccseason,t)$[rsc_i(i)$(cc_int(i,c,v,r,ccseason,t)>0.4)$wind(i)] = 0.4 ;
+cc_int(i,c,v,r,ccseason,t)$[rsc_i(i)$(cc_int(i,c,v,r,ccseason,t)>0.6)$pv(i)] = 0.6 ;
 
 
 *set objective function to millions of dollars
 cost_scale = 1 ;
 
 *marginal capacity value not used in intertemporal case
-m_cc_mar(i,r,ccseason,t) = 0 ;
+m_cc_mar(i,c,r,ccseason,t) = 0 ;
 *static capacity value for existing capacity not used in intertemporal case
 cc_old(i,r,ccseason,t) = 0 ;
 
@@ -223,11 +223,11 @@ pvf_onm0(t) = pvf_onm(t) ;
 
 cost_scale = 1e-3 ;
 
-*Assign csp3 and csp4 to use the same initial values as csp2_1
-cc_int(i,v,r,ccseason,t)$[csp3(i) or csp4(i)] = cc_int('csp2_1',v,r,ccseason,t) ;
+*Assign csp3 and csp4 to use the same initial values as csp2
+cc_int(i,c,v,r,ccseason,t)$[i_c(i,c)$(csp3(i) or csp4(i))] = cc_int('csp2',c,v,r,ccseason,t) ;
 
 *marginal capacity value not used in intertemporal case
-m_cc_mar(i,r,ccseason,t) = 0 ;
+m_cc_mar(i,c,r,ccseason,t) = 0 ;
 *static capacity value for existing capacity not used in intertemporal case
 cc_old(i,r,ccseason,t) = 0 ;
 

@@ -520,9 +520,9 @@ cf_hyd(i,szn,r,t)$[upgrade(i)$(hydro(i) or psh(i))] =
     sum{ii$upgrade_from(i,ii), cf_hyd(ii,szn,r,t) } ;
 
 * dispatchable hydro has a separate constraint for seasonal generation which uses m_cf_szn
-cf_rsc(i,c,v,r,h,t)$[hydro(i)$valcap(i,v,r,t)$i_c(i,c)] = sum{szn$h_szn(h,szn), cf_hyd(i,szn,r,t) } ;
+cf_rsc(i,c,v,r,h,t)$[hydro(i)$valcap_class(i,c,v,r,t)] = sum{szn$h_szn(h,szn), cf_hyd(i,szn,r,t) } ;
 
-cf_rsc(i,c,v,r,h,t)$[rsc_i(i)$(sum{tt, capacity_exog(i,v,r,tt) })] =
+cf_rsc(i,c,v,r,h,t)$[rsc_i(i)$(sum{tt, capacity_exog(i,c,v,r,tt) })] =
         cf_rsc(i,c,"init-1",r,h,t) ;
 
 * For cap_hyd_szn_adj, which only applies to dispatchable hydro or upgraded disp hydro with added pumping, we first try using the from-tech, but if that is
@@ -536,7 +536,7 @@ cap_hyd_szn_adj(i,szn,r)$[upgrade(i)$hydro_d(i)$(not cap_hyd_szn_adj(i,szn,r))] 
 
 * do not apply "avail" for hybrid PV+battery because "avail" represents the battery availability
 m_cf(i,c,v,r,allh,t)$i_c(i,c) = 0 ;
-m_cf(i,c,v,r,h,t)$[i_c(i,c)$cf_tech(i)$valcap(i,v,r,t)$cf_rsc(i,c,v,r,h,t)$cf_adj_t(i,c,v,t)] =
+m_cf(i,c,v,r,h,t)$[cf_tech(i)$valcap_class(i,c,v,r,t)$cf_rsc(i,c,v,r,h,t)$cf_adj_t(i,c,v,t)] =
     cf_rsc(i,c,v,r,h,t)
     * cf_adj_t(i,c,v,t)
     * (avail(i,r,h)$[not pvb(i) and not hydro(i)] + 1$(pvb(i) or hydro(i)) );
@@ -551,7 +551,7 @@ m_cf(i,c,v,r,h,t)$[(m_cf(i,c,v,r,h,t)<0.01)$valcap(i,v,r,t)] = 0 ;
 m_cf(i,c,v,r,h,t)$[cf_tech(i)$valcap(i,v,r,t)$m_cf(i,c,v,r,h,t)] = round(m_cf(i,c,v,r,h,t),3) ;
 
 * Remove capacity when there is no corresponding capacity factor
-m_capacity_exog(i,v,r,t)$[initv(v)$cf_tech(i)$(not sum{(h,c)$i_c(i,c), m_cf(i,c,v,r,h,t) })] = 0 ;
+m_capacity_exog(i,c,v,r,t)$[initv(v)$cf_tech(i)$(not sum{h, m_cf(i,c,v,r,h,t) })] = 0 ;
 
 * Average CF by season
 m_cf_szn(i,v,r,allszn,t) = 0 ;
@@ -587,7 +587,7 @@ dayhours(h)$[sum{(i,c,v,r,t)$[pv(i)$valgen(i,v,r,t)$i_c(i,c)], m_cf(i,c,v,r,h,t)
 if(%cur_year% = sum{t$tfirst(t), yeart(t) },
     wat_supply_init(wst,r) = sum{(i,v,h,t)$[h_rep(h)$valcap(i,v,r,t)$initv(v)$i_wst(i,wst)$tfirst(t)],
                                 hours(h)
-                                * (sum{w$i_w(i,w), m_capacity_exog(i,v,r,t) * water_rate(i,w)}) 
+                                * (sum{(c,w)$i_w(i,w), m_capacity_exog(i,c,v,r,t) * water_rate(i,w)}) 
                                 * (1 + sum{szn, h_szn(h,szn) * seas_cap_frac_delta(i,v,r,szn,t)})
                                 } / 1E6 ;
 

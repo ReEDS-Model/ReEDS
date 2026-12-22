@@ -151,11 +151,12 @@ def main(t, casedir, iteration=0):
     assert h_dt_szn.timestamp.isnull().sum() == 0, 'mismatched timesetamps'
     h_dt_szn = h_dt_szn.reset_index().set_index('timestamp')
 
-    resources = pd.read_csv(os.path.join(inputs_case, 'resources.csv'))
+    resources = pd.read_csv(
+        os.path.join(inputs_case, 'resources.csv'), dtype={'c': str})
     recf = reeds.io.read_file(os.path.join(inputs_case, 'recf.h5'))
     recf = recf.loc[recf.index.year.isin(sw.resource_adequacy_years_list)].copy()
     recf.columns = pd.MultiIndex.from_tuples([tuple(x.split('|')) for x in recf.columns],
-                                             names=('i','r'))
+                                             names=('i','c','r'))
 
     tech_subset_table = reeds.techs.expand_GAMS_tech_groups(
         reeds.techs.get_tech_subset_table(casedir).reset_index()
@@ -169,11 +170,14 @@ def main(t, casedir, iteration=0):
             ['vre']*len(techs_vre)
         ))
     else:
-        ## Strip the resource class but keep resource type;
-        ## e.g. "upv_5" -> "upv", "csp2_3" -> "csp"
+        ## Reduce to the resource family, stripping any configuration number;
+        ## e.g. "wind-ofs-fixed" -> "wind-ofs", "csp2" -> "csp", "pvb1" -> "pvb"
         techs_vre_simplify = dict(zip(
             techs_vre,
-            [re.sub(r'\d?_\d+$', '', i) for i in techs_vre]
+            [
+                re.sub(r'^(pvb|csp)\d$', r'\1', reeds.techs.TECH_FAMILY.get(i, i))
+                for i in techs_vre
+            ]
         ))
 
     try:
@@ -198,15 +202,15 @@ def main(t, casedir, iteration=0):
 
     #%%### Nameplate capacity
     cap_ivr_realvint = (
-        gdxreeds['cap_ivrt'].loc[gdxreeds['cap_ivrt'].t==t].drop('t', axis=1)
-        .groupby(['i','v','r'], as_index=False).Value.sum()
+        gdxreeds['cap_icvrt'].loc[gdxreeds['cap_icvrt'].t==t].drop('t', axis=1)
+        .groupby(['i','c','v','r'], as_index=False).Value.sum()
     )
     ### Reset the vintages of all storage units to 'new1' to reduce model size
     cap_storage_devint = cap_ivr_realvint.loc[
         cap_ivr_realvint.i.isin(gdxreeds['storage_standalone'].i)].copy()
     cap_storage_devint['v'] = 'new1'
     cap_storage_devint = (
-        cap_storage_devint.groupby(['i','v','r'], as_index=False).Value.sum())
+        cap_storage_devint.groupby(['i','c','v','r'], as_index=False).Value.sum())
 
     def _devint_storage(dfin):
         dfout = pd.concat([
@@ -240,7 +244,7 @@ def main(t, casedir, iteration=0):
     vretechs_i = resources.i.str.lower().unique()
     cap_vre = (
         cap_ivr.loc[cap_ivr.i.str.lower().isin(vretechs_i)]
-        .set_index(['i','v','r']).Value.copy()
+        .set_index(['i','c','v','r']).Value.copy()
     )
 
     #%%### VRE generation, accounting for generation
@@ -250,7 +254,7 @@ def main(t, casedir, iteration=0):
     ### so fill missing values with 1, then drop rows with missing region (indicating no capacity)
     cf_adj_iv = (
         gdxreeds['cf_adj_t_filt'].loc[gdxreeds['cf_adj_t_filt'].t==t].drop('t', axis=1)
-        .set_index(['i','v']).Value
+        .set_index(['i','c','v']).Value
     )
     cap_vre_derated = cap_vre.multiply(cf_adj_iv, fill_value=1).reset_index().dropna()
     if len(cap_vre) != len(cap_vre_derated):
@@ -258,7 +262,7 @@ def main(t, casedir, iteration=0):
             "CF adjustment didn't work; probably missing values in cf_adj_t_filt. "
             f"len(cap_vre) = {len(cap_vre)}; len(cap_vre_derated) = {(len(cap_vre_derated))}."
         )
-    cap_vre_derated = cap_vre_derated.groupby(['i','r']).Value.sum()
+    cap_vre_derated = cap_vre_derated.groupby(['i','c','r']).Value.sum()
 
     ### Multiply derated capacity by CF to get generation
     gen_vre_ir = recf.multiply(cap_vre_derated, axis=1).dropna(axis=1)
@@ -276,7 +280,7 @@ def main(t, casedir, iteration=0):
     gen_vre_r = gen_vre_r.T.groupby(level='r').sum().T
 
     ### Store generation by (i,r) for capacity_credit.py
-    gen_vre_resources = gen_vre_ir.reindex(resources[['i','r']], axis=1).fillna(0).clip(lower=0)
+    gen_vre_resources = gen_vre_ir.reindex(resources[['i','c','r']], axis=1).fillna(0).clip(lower=0)
 
     vre_gen_exist = gen_vre_resources.copy()
     vre_gen_exist.columns = ['|'.join(c) for c in vre_gen_exist.columns]
@@ -318,7 +322,7 @@ def main(t, casedir, iteration=0):
     ### Multiply [CF] * [CF adjustment] to get marginal CF
     vre_cf_marg = (
         recf.multiply(cf_adj_i, level='i', axis=1)
-        .reindex(resources[['i','r']], axis=1)
+        .reindex(resources[['i','c','r']], axis=1)
     )
     vre_cf_marg.columns = ['|'.join(c) for c in vre_cf_marg.columns]
     vre_cf_marg.index = h_dt_szn.set_index(['ccseason','year','h','hour']).index
@@ -508,7 +512,8 @@ def main(t, casedir, iteration=0):
     ])
 
     ### Nameplate capacity
-    max_cap = cap_nonloadtechs.set_index(['i','v','r']).Value.rename('MW')
+    max_cap = (
+        cap_nonloadtechs.groupby(['i','v','r']).Value.sum().rename('MW'))
     ## Drop VRE since it is handled through pras_vre_gen
     max_cap = max_cap.loc[
         ~max_cap.index.get_level_values('i').str.startswith(
