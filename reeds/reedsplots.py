@@ -3906,6 +3906,9 @@ def get_stressperiods(case):
         label = os.path.basename(f)[len('stress'):]
         ## Intertemporal runs keep every year's stress periods in one folder per iteration
         if label.startswith('all'):
+            ## The folder after the last iteration has no merged stress periods
+            if not os.path.isfile(os.path.join(f,'szn_stress_t.csv')):
+                continue
             iteration = int(label[len('alli'):])
             stress_szn_t = pd.read_csv(
                 os.path.join(f,'szn_stress_t.csv'), header=None, names=['szn','t'])

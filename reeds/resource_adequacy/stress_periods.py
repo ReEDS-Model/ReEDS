@@ -1020,14 +1020,9 @@ def merge_intertemporal(casedir, iteration):
     period_update = os.path.join(newpath, 'period_szn_update.csv')
     prm_update = os.path.join(newpath, 'prm_update.csv')
 
-    ## Nothing changed, so reuse this iteration's inputs
+    ## Nothing changed, so leave out set_h.csv to stop iterating
     if not (os.path.isfile(period_update) or os.path.isfile(prm_update)):
-        print(f'No stress period or PRM updates, so copying stressalli{iteration}')
-        shutil.copytree(
-            oldpath, newpath, dirs_exist_ok=True,
-            ignore=shutil.ignore_patterns(
-                'new_stress_periods.csv', 'period_szn_update.csv', 'prm_update.csv'),
-        )
+        print('No stress period or PRM updates')
         return
 
     years = pd.read_csv(

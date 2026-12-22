@@ -1354,11 +1354,14 @@ if __name__ == '__main__':
 
     ### Run for the latest iteration
     if iteration < 0:
-        sw['iteration'] = int(
-            os.path.splitext(
-                sorted(glob(os.path.join(sw.casedir,'lstfiles',f'*{sw.t}i*.lst')))[-1]
-            )[0]
-            .split(f'{sw.t}i')[-1]
+        ## Intertemporal lst files have no year, so use the PRAS files
+        prefix = f'PRAS_{sw.t}i'
+        sw['iteration'] = max(
+            (
+                int(os.path.basename(f)[len(prefix):].split('-')[0].split('.')[0])
+                for f in glob(os.path.join(sw.casedir,'handoff','PRAS',f'{prefix}*.h5'))
+            ),
+            default=0,
         )
     else:
         sw['iteration'] = iteration
