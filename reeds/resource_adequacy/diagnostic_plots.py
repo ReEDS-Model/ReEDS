@@ -82,9 +82,12 @@ def get_inputs(sw):
     resources['tech'] = reeds.reedsplots.simplify_techs(resources.i, display_level = 'diagnostics')
     resources['rb'] = resources.r
 
-    fpath = Path(sw.casedir, 'inputs_case', f'stress{sw.t}i{sw.iteration+1}', 'new_stress_periods.csv')
+    fpath = Path(
+        reeds.io.get_stress_path(sw.casedir, sw.t, sw.iteration+1, sw.timetype),
+        'new_stress_periods.csv')
     if fpath.is_file():
-        new_stress_periods = pd.read_csv(fpath)
+        new_stress_periods = reeds.io.read_stress_file(
+            sw.casedir, sw.t, sw.iteration+1, 'new_stress_periods.csv', sw.timetype)
     else:
         new_stress_periods = pd.DataFrame(columns=['period'])
 
