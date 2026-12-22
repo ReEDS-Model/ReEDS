@@ -457,6 +457,7 @@ tg_rsc_cspagg_tmp.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,const
 tg_rsc_cspagg.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 tg_rsc_upvagg.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 tg.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
+tg_interconnection.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 threads.txt,.txt,1,None,9999,None,9999,0,constant,None,None,done,constant
 trancap_fut_cat.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 tranloss.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant

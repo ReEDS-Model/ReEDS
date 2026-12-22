@@ -783,9 +783,6 @@ tg_i('dr_shift',i)$dr_shift(i) = yes ;
 *add non-numeraire CSPs in index i of already defined set tg_i(tg,i)
 tg_i("csp",i)$[(csp1(i) or csp2(i) or csp3(i) or csp4(i))$Sw_WaterMain] = yes ;
 
-set tg_interconnection(tg) "technology groups limited by interconnection queues"
-    / wind-ons, wind-ofs, pv, csp, gas, coal, nuclear, battery, hydro, h2, geothermal, biomass, pumped-hydro / ;
-
 scalar interconnection_end "--year-- first year after the years in which the interconnection queue limit applies" ;
 interconnection_end = interconnection_start + Sw_QueueConstraintYears ;
 
