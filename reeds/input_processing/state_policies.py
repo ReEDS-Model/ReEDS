@@ -84,6 +84,9 @@ NUCLEAR_BAN = 'nuclear'
 REC_TRADE = {'unbundled': 1, 'bundled': 2}
 ### Values of RecStyle for each recstyle name
 REC_STYLES = {'end_use': 0, 'busbar': 1, 'generation': 2}
+### recstyle keys and the RPS/CES categories each one sets; carve-outs are measured like the
+### overall RPS, and bundled categories have no requirement of their own
+REC_STYLE_CATEGORIES = {'RPS_All': ['RPS_All', 'RPS_Wind', 'RPS_Solar'], 'CES': ['CES']}
 ### Merged policies for a run, written to inputs_case
 RUN_FILE = 'state_policies.yaml'
 ### Folder in inputs_case for copies of the files named in the merged policies
@@ -633,17 +636,20 @@ def get_ces_fraction(policy_dir, inputs_case):
     return df
 
 
-def read_recstyles(styles, rpscats, name):
-    """{RPS/CES category: style} from a map, or from one style for every category"""
+def read_recstyles(styles, name):
+    """{REC_STYLE_CATEGORIES key: style} from a map or from one style for every key"""
+    keys = ' | '.join(REC_STYLE_CATEGORIES)
     if isinstance(styles, str):
-        styles = dict.fromkeys(rpscats, styles)
+        styles = dict.fromkeys(REC_STYLE_CATEGORIES, styles)
     if not isinstance(styles, dict):
-        raise ValueError(f'{name} must be a style or a {{RPS/CES category: style}} map')
-    for rpscat, style in styles.items():
-        if rpscat not in rpscats:
-            raise ValueError(f'Unknown RPS/CES category in {name}: {rpscat}')
+        raise ValueError(f'{name} must be a style or a {{{keys}: style}} map')
+    for key, style in styles.items():
+        if key not in REC_STYLE_CATEGORIES:
+            raise ValueError(
+                f'{name} lists {key}, but only {keys} can be set; RPS_Wind and RPS_Solar follow '
+                'RPS_All, and bundled categories have no requirement of their own')
         if style not in REC_STYLES:
-            raise ValueError(f'{name}:{rpscat} = {style!r} but must be one of {list(REC_STYLES)}')
+            raise ValueError(f'{name}:{key} = {style!r} but must be one of {list(REC_STYLES)}')
     return styles
 
 
@@ -664,9 +670,9 @@ def get_recstyle(policy_dir, inputs_case):
         raise ValueError(f'recstyle has unknown states: {unknown}')
     rows = []
     for st in us_states:
-        # A listed state's categories replace the default's; its others use the default
-        styles = {
-            **default, **read_recstyles(recstyle.get(st, {}), rpscats, f'recstyle:{st}')}
+        # A listed state's keys replace the default's; its others use the default
+        styles = {**default, **read_recstyles(recstyle.get(st, {}), f'recstyle:{st}')}
+        styles = {c: style for key, style in styles.items() for c in REC_STYLE_CATEGORIES[key]}
         rows.extend(
             (st, rpscat, REC_STYLES[styles[rpscat]]) for rpscat in rpscats
             if styles.get(rpscat, 'end_use') != 'end_use'

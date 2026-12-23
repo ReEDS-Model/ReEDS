@@ -114,10 +114,10 @@ rps_ces:
     voluntary: 1
     NS: 1
   recstyle:
-    # Sales that each state requirement applies to, by state and RPS/CES category:
-    # end_use (end-use sales), busbar (bus-bar sales), or generation. `default` applies to every
-    # state, as one style for all categories or a {category: style} map; a listed state's
-    # categories replace it.
+    # Sales that each state requirement applies to, by state, for RPS_All (which RPS_Wind and
+    # RPS_Solar follow) and CES: end_use (end-use sales), busbar (bus-bar sales), or generation.
+    # `default` applies to every state, as one style for both or a {RPS_All | CES: style} map; a
+    # listed state's keys replace it.
     default: end_use
     RI: {RPS_All: busbar, CES: busbar}
     VT: {RPS_All: busbar, CES: busbar}

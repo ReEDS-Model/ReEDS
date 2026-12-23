@@ -296,6 +296,9 @@ def test_repo_defaults_write_every_input(tmp_path, param, columns):
     ('recstyle', {'default': {'not_a_category': 'busbar'}}),
     ('recstyle', {'default': None}),
     ('recstyle', {'XX': {'RPS_All': 'busbar'}}),
+    ('recstyle', {'RI': {'RPS_Wind': 'busbar'}}),
+    ('recstyle', {'RI': {'RPS_Bundled': 'busbar'}}),
+    ('recstyle', {'default': {'CES_Bundled': 'busbar'}}),
     ('unbundled_limit_rps', {'CA': {2010: -0.1}}),
     ('unbundled_limit_rps', {'CA': {2060: 0.1}}),
     ('unbundled_limit_rps', {'CA': {2010: 0}}),
@@ -966,10 +969,12 @@ def test_stale_acp_prices_are_dropped_with_a_warning(fraction_dirs):
 
 
 @pytest.mark.parametrize('default, expected', [
-    # One style for every category; RI and VT keep busbar for the categories they list
-    ('generation', {('AL', 'RPS_All'): 2, ('AL', 'CES'): 2, ('RI', 'RPS_All'): 1, ('RI', 'RPS_Wind'): 2}),
-    # A map changes only its categories
-    ({'RPS_All': 'generation'}, {('AL', 'RPS_All'): 2, ('AL', 'CES'): None, ('RI', 'CES'): 1}),
+    # One style for every category; RI and VT keep busbar for the keys they list
+    ('generation', {('AL', 'RPS_All'): 2, ('AL', 'CES'): 2, ('RI', 'RPS_All'): 1, ('RI', 'RPS_Wind'): 1}),
+    # A map changes only its keys; carve-outs follow RPS_All, and bundled categories are not written
+    ({'RPS_All': 'generation'}, {
+        ('AL', 'RPS_All'): 2, ('AL', 'RPS_Wind'): 2, ('AL', 'RPS_Solar'): 2, ('AL', 'CES'): None,
+        ('AL', 'RPS_Bundled'): None, ('RI', 'CES'): 1}),
 ])
 def test_recstyle_default_applies_to_every_state(fraction_dirs, default, expected):
     policy_dir, inputs_case = fraction_dirs
