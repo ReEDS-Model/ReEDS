@@ -610,14 +610,14 @@ repgasprice(s,cendiv,t)$[(Sw_GasCurve = 2)$tmodel_new(t)$repgasquant(s,cendiv,t)
 * gas price when linked with FINITO [$2004/MMBtu]
 $ifthene.finitogasprice Sw_FINITO_Link == 1
 
-$ifthene.finitodetailedNG Sw_DetailedNG == 0
+$ifthene.finitodetailedNG detailed_ng == 0
 * approach with GSw_FixedCostSupply=1 in FINITO or the default FINITO supply curves
 repgasprice_finito(cendiv,h,t)$[tmodel_new(t)$(tfinito_all(t))] =
     deflator('%FINITO_dollaryear%') * 1/(cost_scale_finito) * 1/(pvf_onm(t)) 
     * eq_supplydemand_fsc.m('NG',cendiv,t)
 ;
 $else.finitodetailedNG
-* approach with detailed natural gas representation (GSw_DetailedNG=1 in FINITO)
+* approach with detailed natural gas representation (`cf_select` includes 'gasp') in FINITO)
 repgasprice_finito(cendiv,h,t)$[tmodel_new(t)$(tfinito_all(t))] =
     deflator('%FINITO_dollaryear%') * [
 *   citygate price of natural gas
@@ -2288,6 +2288,9 @@ $endif.powerfrac
 
 execute_unload "outputs%ds%results.gdx"
 $include reeds%ds%core%ds%terminus%ds%report_data.csv
+$ifthene.unitinv %GSw_UnitInv% == 1
+INV_UNITS
+$endif.unitinv
 ;
 
 * The parameter list in the following file is read from report_params.csv
