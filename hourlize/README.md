@@ -31,6 +31,22 @@ Hourlize is run by a call to `run_hourlize.py`, which assembles information on t
     1. If the results are intended to be used on the main branch, then after testing and quality control, upload the new profiles to the remote host as described in `preprocessing/README.md`.
     1. If the results are not intended for general use, they can still be used locally in ReEDS by setting the `GSw_LoadProfiles` switch to the absolute filepath of the resulting hourly demand file.
 
+## ReEDS-to-reV postprocessing
+
+Run `reeds_to_rev.py` to reconstruct the site-level renewable buildout for a completed ReEDS case:
+
+```bash
+python hourlize/reeds_to_rev.py /path/to/ReEDS /path/to/ReEDS/runs/case priority -t wind-ons -r
+python hourlize/reeds_to_rev.py /path/to/ReEDS /path/to/ReEDS/runs/case simultaneous -t upv -r
+```
+
+The script reads the raw supply curves selected by the case's `inputs_case/rev_paths.csv`.
+If `supply_curve_cost_per_mw` is absent, it is derived from `capital_adder_per_mw` and either `cost_total_trans_usd_per_mw` or `cost_total_trans_usd_per_mw_ac`.
+The case's `site_bin_map.csv`, resource-class assignments, and county-to-zone map govern disaggregation.
+Capacity inputs are read from `outputs/outputs.h5` or their corresponding CSV files through `reeds.io.read_output`.
+When `inputs_case/exog_cap_{tech}.csv` exists, its site-level existing-plant schedule takes precedence over the raw supply curve's existing-plant metadata.
+The reduced buildouts are written to `outputs/df_sc_out_{tech}_reduced.csv` and can be used by R2X.
+
 ## Details on setup
 
 ### Config jsons

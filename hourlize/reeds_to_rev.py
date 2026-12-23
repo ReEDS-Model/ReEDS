@@ -26,6 +26,15 @@ TECH_ALIASES = {
 }
 
 
+def _read_capacity_output(run_folder, filename, columns):
+    """Read named capacity fields from outputs.h5 or the corresponding CSV."""
+    frame = reeds.io.read_output(run_folder, filename).rename(columns={
+        "i": "tech", "v": "vintage", "r": "region", "t": "year",
+        "rscbin": "bin", "Value": "MW",
+    })
+    return frame.loc[:, columns].astype({"year": int, "MW": float}).copy()
+
+
 def get_reeds_years(run_folder, first_year=2009):
     """
     Gets the list of years modeled by ReEDs for the specified model run.
@@ -45,7 +54,7 @@ def get_reeds_years(run_folder, first_year=2009):
         List of years that were modeled by ReEDS, in ascending order.
     """
     year_src = os.path.join(run_folder, "outputs", "systemcost.csv")
-    df_yr = pd.read_csv(year_src, low_memory=False)
+    df_yr = reeds.io.read_output(run_folder, "systemcost")
     if "Dim2" in df_yr.columns:
         year_col = "Dim2"
     elif "t" in df_yr.columns:
@@ -117,8 +126,19 @@ def get_reeds_formatted_rev_supply_curve(sc_file, tech, run_folder):
             tech_site_bin_map = df_site_bin_map[df_site_bin_map["tech"] == tech].copy()
             tech_site_bin_map.drop(columns=["tech"], inplace=True)
             tech_site_bin_map.drop_duplicates(inplace=True)
+            if tech_site_bin_map.empty:
+                raise ValueError(f"No site_bin_map.csv entries found for tech='{tech}' in {run_folder}")
             in_sc_df = in_sc_df.merge(tech_site_bin_map, on="sc_point_gid", how="inner")
             in_sc_df["bin"] = in_sc_df["bin"].astype(int)
+        case_supply_curve = Path(run_folder) / "inputs_case" / f"supplycurve_{tech}.csv"
+        if case_supply_curve.is_file():
+            model_classes = pd.read_csv(case_supply_curve, usecols=["sc_point_gid", "class"])
+            model_classes = model_classes.set_index("sc_point_gid")["class"]
+            mapped_classes = in_sc_df["sc_point_gid"].map(model_classes)
+            changed = mapped_classes.notna() & (mapped_classes != in_sc_df["class"])
+            if changed.any():
+                print(f"Using model resource classes for {changed.sum()} {tech} supply-curve sites")
+            in_sc_df["class"] = mapped_classes.fillna(in_sc_df["class"]).astype(int)
     elif os.path.splitext(sc_file)[1] == ".h5":
         with h5py.File(sc_file, mode="r") as h:
             in_sc_df = pd.DataFrame(np.asarray(h["rev"]["supply_curve"]))
@@ -202,6 +222,20 @@ def subset_supply_curve_columns(df_sc_in, tech, priority_cols):
     KeyError
         _description_
     """
+    df_sc_in = df_sc_in.copy()
+    trans_cost_col = next(
+        (column for column in ("cost_total_trans_usd_per_mw", "cost_total_trans_usd_per_mw_ac")
+         if column in df_sc_in.columns),
+        None,
+    )
+    if (
+        "supply_curve_cost_per_mw" not in df_sc_in.columns
+        and "capital_adder_per_mw" in df_sc_in.columns
+        and trans_cost_col is not None
+    ):
+        df_sc_in["supply_curve_cost_per_mw"] = (
+            df_sc_in["capital_adder_per_mw"] + df_sc_in[trans_cost_col]
+        )
     missing_cols = list(set(priority_cols).difference(set(df_sc_in.columns)))
     if len(missing_cols) > 0:
         raise KeyError(
@@ -228,7 +262,7 @@ def subset_supply_curve_columns(df_sc_in, tech, priority_cols):
         df_sc_in["capacity"] = df_sc_in["capacity_ac_mw"]
         # existing capacity for upv is also in dc. change to ac using derived ILR
         df_sc_in["existing_capacity"] = df_sc_in["existing_capacity"] / df_sc_in["ilr"]
-    elif tech == "egs_allkm":
+    elif tech in ("egs_allkm", "geohydro_allkm"):
         add_cols = ["online_year", "retire_year"]
         for add_col in add_cols:
             if add_col not in df_sc_in.columns:
@@ -310,6 +344,38 @@ def get_preexisting_capacity(df_sc_in, tech, first_model_year=2009):
     return df_bin_exist
 
 
+def get_site_exogenous_capacity(run_folder, tech, df_sc_in):
+    """Read the model's existing-plant site schedule when it is available."""
+    path = Path(run_folder) / "inputs_case" / f"exog_cap_{tech}.csv"
+    if not path.is_file():
+        return None
+    frame = pd.read_csv(path).rename(columns={"*tech": "tech"})
+    if frame.empty:
+        return pd.DataFrame(columns=["sc_point_gid", "year", "MW"])
+    sites = df_sc_in.set_index("sc_point_gid")
+    missing = set(frame.sc_point_gid) - set(sites.index)
+    if missing:
+        raise ValueError(f"Model exogenous {tech} sites missing from raw supply curve: {sorted(missing)}")
+    classes = frame.tech.str.rsplit("_", n=1).str[-1].astype(int)
+    if not (frame.sc_point_gid.map(sites["class"]) == classes).all():
+        raise ValueError(f"Model exogenous {tech} resource classes do not match selected sites")
+    if not (frame.sc_point_gid.map(sites["region"]) == frame.region).all():
+        raise ValueError(f"Model exogenous {tech} regions do not match selected sites")
+    return frame.groupby(["sc_point_gid", "year"], as_index=False).MW.sum()
+
+
+def _use_model_exogenous_capacity(df_sc_in, df_site_exog):
+    """Reserve existing-plant capacity using the model's site-level schedule."""
+    frame = df_sc_in.copy()
+    frame["existing_capacity"] = 0.0
+    peak_existing = df_site_exog.groupby("sc_point_gid").MW.max()
+    # Mapped existing plants can exceed greenfield technical potential at a site.
+    frame["cap_avail"] = np.maximum(
+        frame["cap_avail"], frame.sc_point_gid.map(peak_existing).fillna(0)
+    )
+    return frame
+
+
 def get_capacity_check_data(run_folder, tech):
     """
     Helper function for prepare_data(). Gets summary of capacity by year, region, and
@@ -331,10 +397,7 @@ def get_capacity_check_data(run_folder, tech):
         "MW"].
     """
     # Get check for capacity
-    cap_chk = os.path.join(run_folder, "outputs", "cap.csv")
-    df_cap_chk = pd.read_csv(
-        cap_chk, low_memory=False, names=["tech", "region", "year", "MW"], header=0
-    )
+    df_cap_chk = _read_capacity_output(run_folder, "cap", ["tech", "region", "year", "MW"])
     df_cap_chk[["tech_cat", "class"]] = df_cap_chk["tech"].str.rsplit(
         "_", n=1, expand=True
     )
@@ -366,13 +429,8 @@ def get_new_investments(run_folder, tech):
     """
     # Read in inv_rsc
     # source of New investments by reg/class/bin
-    inv_rsc = os.path.join(run_folder, "outputs", "cap_new_bin_out.csv")
-    df_inv_rsc = pd.read_csv(
-        inv_rsc,
-        low_memory=False,
-        names=["tech", "vintage", "region", "year", "bin", "MW"],
-        usecols=["tech", "region", "year", "bin", "MW"],
-        header=0,
+    df_inv_rsc = _read_capacity_output(
+        run_folder, "cap_new_bin_out", ["tech", "region", "year", "bin", "MW"]
     )
     df_inv_rsc = df_inv_rsc[df_inv_rsc["tech"].str.startswith(tech)].copy()
 
@@ -431,13 +489,8 @@ def get_input_refurbishments(run_folder, tech):
     """
     # Refurbishments
     # source of Refurbishments by reg/class/bin
-    inv_refurb = os.path.join(run_folder, "outputs", "cap_new_ivrt_refurb.csv")
-    df_inv_refurb_in = pd.read_csv(
-        inv_refurb,
-        low_memory=False,
-        names=["tech", "vintage", "region", "year", "MW"],
-        header=0,
-        usecols=["tech", "region", "year", "MW"],
+    df_inv_refurb_in = _read_capacity_output(
+        run_folder, "cap_new_ivrt_refurb", ["tech", "region", "year", "MW"]
     )
     df_inv_refurb_in = df_inv_refurb_in[
         df_inv_refurb_in["tech"].str.startswith(tech)
@@ -589,14 +642,7 @@ def get_exogenous_capacity(run_folder, tech):
     """
 
     # Source of Existing capacity over time. Used for retirements of existing capacity.
-    cap_exog = os.path.join(run_folder, "outputs", "cap_exog.csv")
-    df_cap_exog = pd.read_csv(
-        cap_exog,
-        low_memory=False,
-        names=["tech", "vintage", "region", "year", "MW"],
-        header=0,
-        usecols=["tech", "region", "year", "MW"],
-    )
+    df_cap_exog = _read_capacity_output(run_folder, "cap_exog", ["tech", "region", "year", "MW"])
     df_cap_exog = df_cap_exog[df_cap_exog["tech"].str.startswith(tech)].copy()
 
     return df_cap_exog
@@ -784,8 +830,12 @@ def prepare_data(run_folder, sc_file, tech, priority_cols, check_results=True):
     input_sc_df = reaggregate_supply_curve_regions(input_sc_df, run_folder)
 
     df_sc_in = subset_supply_curve_columns(input_sc_df, tech, priority_cols)
-
-    df_bin_exist = get_preexisting_capacity(df_sc_in, tech, first_model_year=2009)
+    df_site_exog = get_site_exogenous_capacity(run_folder, tech, df_sc_in)
+    if df_site_exog is None:
+        df_bin_exist = get_preexisting_capacity(df_sc_in, tech, first_model_year=2009)
+    else:
+        print(f"Using model site-level exogenous capacity for {tech}")
+        df_bin_exist = pd.DataFrame(columns=["tech", "region", "year", "bin", "MW"])
 
     # Prepare Capital Stock Data
     # new and existing investments
@@ -805,11 +855,13 @@ def prepare_data(run_folder, sc_file, tech, priority_cols, check_results=True):
         df_refurbishments_in, lifetimes, years
     )
     df_ret = combine_retirements(
-        df_ret_preexist, df_ret_new_investments, df_ret_refurbishments, years
+        df_ret_preexist if df_site_exog is None else pd.DataFrame(),
+        df_ret_new_investments, df_ret_refurbishments, years
     )
 
     reeds_to_rev_data = {
         "df_sc_in": df_sc_in,
+        "df_site_exog": df_site_exog,
         "df_ret": df_ret,
         "df_refurbishments": df_refurbishments,
         "df_new_and_preexisting_investments": df_new_and_preexisting_investments,
@@ -845,10 +897,10 @@ def add_accounting_columns(df_sc_in):
     df_sc = df_sc_in.copy()
     df_sc["cap_expand"] = df_sc["cap_avail"]
     df_sc["cap_left"] = df_sc["cap_avail"]
-    df_sc["cap"] = 0
-    df_sc["inv_rsc"] = 0
-    df_sc["ret"] = 0
-    df_sc["refurb"] = 0
+    df_sc["cap"] = 0.0
+    df_sc["inv_rsc"] = 0.0
+    df_sc["ret"] = 0.0
+    df_sc["refurb"] = 0.0
     df_sc["expanded"] = "no"
 
     return df_sc
@@ -936,6 +988,7 @@ def disaggregate_reeds_to_rev(
     tech_lifetimes,
     tech,
     constrain_to_bins=True,
+    df_site_exog=None,
     **kwargs,
 ):
     # pylint: disable=too-many-branches,too-many-statements,unused-argument
@@ -994,6 +1047,8 @@ def disaggregate_reeds_to_rev(
         "expanded", "year"]).
     """
     print("Adding accounting columns")
+    if df_site_exog is not None:
+        df_sc_in = _use_model_exogenous_capacity(df_sc_in, df_site_exog)
     df_sc = add_accounting_columns(df_sc_in)
     df_sc["lifetime_cap_left"] = np.nan
     df_sc.drop(columns=["cap_expand"], inplace=True)
@@ -1066,6 +1121,9 @@ def disaggregate_reeds_to_rev(
         0,
     )
     df_sc_out["cap"] += carryover_exog_capacity
+    if df_site_exog is not None:
+        schedule = df_site_exog.set_index(["sc_point_gid", "year"]).MW
+        df_sc_out["cap"] = schedule.reindex(df_sc_out.index, fill_value=0).astype(float)
     # update the capacity left that is available in each supply curve point by year
     df_sc_out["cap_left"] = df_sc_out["cap_sc"] - df_sc_out["cap"]
 
@@ -1165,7 +1223,7 @@ def disaggregate_reeds_to_rev(
             # make the investments, looping over each of the sites and filling up
             # capacity up to the lifetime_cap_left.
             inv_left = new_inv["MW"]
-            candidate_sites_year["site_inv"] = 0
+            candidate_sites_year["site_inv"] = 0.0
             for i in range(0, stop_site):
                 site_inv = np.maximum(
                     np.minimum(
@@ -1321,7 +1379,7 @@ def disaggregate_reeds_to_rev(
                 stop_site = len(enough_capacity_left)
             # make the investments
             inv_left = refurb_inv["MW"]
-            candidate_sites_year["site_inv"] = 0
+            candidate_sites_year["site_inv"] = 0.0
             for i in range(0, stop_site):
                 site_inv = np.maximum(
                     np.minimum(
@@ -1429,6 +1487,7 @@ def simultaneous_fill(
     df_cap_chk,
     years,
     constrain_to_bins=True,
+    df_site_exog=None,
     **kwargs,
 ):
     # pylint: disable=too-many-branches,too-many-statements,unused-argument
@@ -1480,6 +1539,8 @@ def simultaneous_fill(
         disaggregation (["cap_expand", "cap_left", "cap", "inv_rsc", "ret",  "refurb",
         "expanded", "year"]).
     """
+    if df_site_exog is not None:
+        df_sc_in = _use_model_exogenous_capacity(df_sc_in, df_site_exog)
     df_sc = add_accounting_columns(df_sc_in)
     # for simultanous fill, sort by available capacity for each gid
     df_sc_sorted = sort_sites_by_priority(df_sc, {"cap_avail": "ascending"})
@@ -1493,11 +1554,18 @@ def simultaneous_fill(
     for year in years:
         print(f"Starting {year}")
         df_sc_sorted["year"] = year
+        if df_site_exog is not None:
+            current_exog = df_site_exog[df_site_exog.year == year].set_index("sc_point_gid").MW
+            previous_exog = df_sc_sorted.get("model_exog_capacity", pd.Series(0.0, index=df_sc_sorted.index))
+            model_exog = df_sc_sorted.sc_point_gid.map(current_exog).fillna(0)
+            df_sc_sorted["cap"] += model_exog - previous_exog
+            df_sc_sorted["model_exog_capacity"] = model_exog
+            df_sc_sorted["cap_left"] = df_sc_sorted["cap_expand"] - df_sc_sorted["cap"]
 
         # First retirements; sort by built capacity (smallest first) and
         # reset retirements associated with gids for each year.
         df_sc_sorted = sort_sites_by_priority(df_sc_sorted, {"cap": "ascending"})
-        df_sc_sorted["ret"] = 0
+        df_sc_sorted["ret"] = 0.0
         df_ret_yr = df_ret[df_ret["year"] == year].copy()
 
         for _, r in df_ret_yr.iterrows():
@@ -1540,7 +1608,7 @@ def simultaneous_fill(
                     break
                 # check to make sure inv_left isn't negative
                 if ret_left < 0:
-                    print(f"ERROR at rcby={rcby}: ret_left is negative: {ret_left}")
+                    print(f"ERROR at rcy={rcy}: ret_left is negative: {ret_left}")
 
             if np.floor(ret_left * 100) / 100 != 0:
                 print(
@@ -1553,7 +1621,7 @@ def simultaneous_fill(
         # Next refurbishments
         # reset refurbishments associated with gids for each year.
         df_sc_sorted = sort_sites_by_priority(df_sc_sorted, {"cap": "ascending"})
-        df_sc_sorted["refurb"] = 0
+        df_sc_sorted["refurb"] = 0.0
         df_inv_refurb_yr = df_refurbishments[df_refurbishments["year"] == year].copy()
 
         for _, r in df_inv_refurb_yr.iterrows():
@@ -1607,7 +1675,7 @@ def simultaneous_fill(
                 # check to make sure inv_left isn't negative
                 if refurb_left < 0:
                     print(
-                        f"ERROR at rcby={rcby}: refurb_left is negative: {refurb_left}"
+                        f"ERROR at rcy={rcy}: refurb_left is negative: {refurb_left}"
                     )
 
             if round(refurb_left, 2) != 0:
@@ -1621,7 +1689,7 @@ def simultaneous_fill(
         # Finally, new site investments
         # reset investments associated with gids for each year.
         df_sc_sorted = sort_sites_by_priority(df_sc_sorted, {"cap_avail": "ascending"})
-        df_sc_sorted["inv_rsc"] = 0
+        df_sc_sorted["inv_rsc"] = 0.0
         df_inv_yr = df_new_and_preexisting_investments[
             df_new_and_preexisting_investments["year"] == year
         ].copy()
@@ -1646,6 +1714,8 @@ def simultaneous_fill(
             df_sc_rcb_list = df_sc_rcb.index
             rcby = f"{r['region']}_{r['class']}_{bin_label}{year}"
             inv_left = r["MW"]
+            if df_sc_rcb.empty and abs(inv_left) > 1e-2:
+                raise ValueError(f"No candidate sites for investment {rcby}: {inv_left:.6f} MW")
 
             for sc_i in df_sc_rcb_list:
                 # get available capacity at this site
@@ -2014,10 +2084,7 @@ def check_tech(run_folder, tech):
     bool
         Returns True if the technology is present in the ReEDS outputs, False if not.
     """
-    cap_chk = os.path.join(run_folder, "outputs", "cap.csv")
-    df_cap = pd.read_csv(
-        cap_chk, low_memory=False, names=["tech", "region", "year", "MW"], header=0
-    )
+    df_cap = _read_capacity_output(run_folder, "cap", ["tech", "region", "year", "MW"])
     tech_included = df_cap["tech"].str.startswith(tech).any()
 
     return tech_included
@@ -2109,7 +2176,9 @@ def run(
 
     print("Copying source code to output directory")
     source_code_path = Path(__file__)
-    shutil.copy(source_code_path, out_dir_path)
+    archive_path = out_dir_path / source_code_path.name
+    if source_code_path.resolve() != archive_path.resolve():
+        shutil.copyfile(source_code_path, archive_path)
 
     # iterate over technologies
     for _, rev_row in sc_info_df.iterrows():
