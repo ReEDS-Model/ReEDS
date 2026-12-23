@@ -530,8 +530,8 @@ def setupEnvironment(
         df_cases.loc['debug'] = str(debug)
     ## State policy switches are set by defaults.yaml plus each case's statepolicyscen overrides
     for case in df_cases:
-        # If --single/-s was passed, keep only those cases (regardless of ignore); 
-        # otherwise, drop any case marked ignore, so a bad override file in an ignored 
+        # If --single/-s was passed, keep only those cases (regardless of ignore);
+        # otherwise, drop any case marked ignore, so a bad override file in an ignored
         # case can't stop the launch
         if single:
             if case not in single.split(','):
@@ -540,7 +540,7 @@ def setupEnvironment(
             continue
         derived = reeds.input_processing.state_policies.derive_switches(
             reeds.input_processing.state_policies.get_policies(
-                os.path.join(reeds_path, 'inputs', 'state_policies'),
+                Path(reeds_path, 'inputs', 'state_policies'),
                 df_cases.loc['statepolicyscen', case],
             )
         )
@@ -896,7 +896,7 @@ def write_batch_script(
 
     ## Record the state policies for this run (defaults plus statepolicyscen overrides)
     reeds.input_processing.state_policies.write_run_policies(
-        policy_dir=os.path.join(reeds_path, 'inputs', 'state_policies'),
+        policy_dir=Path(reeds_path, 'inputs', 'state_policies'),
         statepolicyscen=caseSwitches['statepolicyscen'],
         inputs_case=inputs_case,
     )

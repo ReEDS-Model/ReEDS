@@ -277,7 +277,7 @@ def check_policy_files(policy_dir, policies):
     """Named files must exist inside inputs/state_policies, so every run can copy them"""
     policy_dir = Path(policy_dir).resolve()
     for name in get_policy_files(policies):
-        path = (policy_dir / name).resolve()
+        path = policy_dir.joinpath(name).resolve()
         if Path(name).is_absolute() or not path.is_relative_to(policy_dir):
             raise ValueError(f'{name} must be a path inside inputs/state_policies')
         if not path.is_file():
@@ -465,7 +465,8 @@ def check_fractions(values, name):
 
 
 def read_rpscats(policy_dir):
-    return pd.read_csv(Path(policy_dir).parent / 'sets' / 'RPSCat.csv', header=None)[0].tolist()
+    rpscat_path = Path(policy_dir).parent.joinpath('sets', 'RPSCat.csv')
+    return pd.read_csv(rpscat_path, header=None)[0].tolist()
 
 
 def get_oosfrac(policy_dir, inputs_case):
@@ -789,8 +790,8 @@ def get_rectable(policy_dir, inputs_case):
 def read_techs(policy_dir):
     """Tech names and {tech group: [techs]}"""
     inputs = Path(policy_dir).parent
-    techs = pd.read_csv(inputs / 'sets' / 'i.csv', header=None)[0].tolist()
-    tech_groups = reeds.techs.import_tech_groups(inputs / 'tech-subset-table.csv')
+    techs = pd.read_csv(inputs.joinpath('sets', 'i.csv'), header=None)[0].tolist()
+    tech_groups = reeds.techs.import_tech_groups(inputs.joinpath('tech-subset-table.csv'))
     return techs, tech_groups
 
 

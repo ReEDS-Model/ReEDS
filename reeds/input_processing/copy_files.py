@@ -364,19 +364,19 @@ def subset_to_valid_regions(
     if filename.startswith('supplycurve'):
         df = reeds.io.get_supplycurve(full_path, case=inputs_case)
     elif Path(filename).stem in state_policies.POLICY_INPUTS:
-        # State policy inputs are built from the run's merged policies (defaults.yaml plus
-        # statepolicyscen overrides); the files they name sit next to defaults.yaml
+        # runfiles.csv points to defaults.yaml, but the builders need its folder to find the files
+        # the policies name
         policy_dir = Path(full_path).parent
-        if not os.path.isfile(os.path.join(inputs_case, state_policies.RUN_FILE)):
-            # Runs set up before runreeds.py recorded the merged policies
+        if not Path(inputs_case, state_policies.RUN_FILE).is_file():
+            # In case a run was set up before runreeds.py recorded the merged policies
             state_policies.write_run_policies(
                 policy_dir, sw.get('statepolicyscen', 'default'), inputs_case)
         param = Path(filename).stem
+        # techs_banned also needs the run's counties and writes the nuclear ban zones
         if param == 'techs_banned':
             df, nuclear_ban_regions = state_policies.get_techs_banned(
                 policy_dir, inputs_case, r_county=regions_and_agglevel['r_county'])
-            nuclear_ban_regions.to_csv(
-                os.path.join(inputs_case, 'nuclear_ba_ban_list.csv'), index=False)
+            nuclear_ban_regions.to_csv(Path(inputs_case, 'nuclear_ba_ban_list.csv'), index=False)
         else:
             df = getattr(state_policies, f'get_{param}')(policy_dir, inputs_case)
     ## Filetype conditions
