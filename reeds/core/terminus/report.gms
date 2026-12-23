@@ -1829,8 +1829,7 @@ queue_penalty_cost(tg,r,t)$tmodel_new(t) = queue_penalty * INV_ABOVE_LIM.l(tg,r,
 *=========================
 * Penalty costs
 *=========================
-* Modeling penalties in the objective function by type [model-year value as in systemcost],
-* reported as positive values (the retirement penalty is a cost reduction in the objective).
+* Modeling penalties in the objective function by type [model-year value as in systemcost].
 * They are not included in systemcost.
 penalty_cost('queue',t)$tmodel_new(t) = sum{(tg,r), queue_penalty_cost(tg,r,t) } ;
 
