@@ -2118,13 +2118,32 @@ These minimum growth sizes are shown in <a class="reference internal" href="#min
 </section>
 <section id="interconnection-queues">
 <h4>Interconnection queues<a class="headerlink" href="#interconnection-queues" title="Link to this heading"></a></h4>
-<p>To incentivize near-term capacity deployments to be more aligned with the current grid interconnection capacity queues as of the end of 2024 <span class="bibtex-citation" id="id138">[<a class="reference internal" href="#id2207" title="Joseph Rand, Nick Manderlink, Steven Zhang, Chris Talley, Will Gorman, Ryan H Wiser, Joachim Seel, Julie Mulvaney Kemp, Seongeun Jeong, and Fredrich Kahrl. U.S. Interconnection Queue Data Through 2024: Complete Interconnection Request Dataset and Summarized Data Workbook. August 2025. URL: https://emp.lbl.gov/publications/us-interconnection-queue-data (visited on 2025-08-21).">Rand <em>et al.</em>, 2025</a>]</span>,
-ReEDS includes a constraint that limits capacity deployment and refurbishment by technology and ReEDS region,
-starting in by default in 2025 and ending in 2030.
-The 2026 limits are based on plants with a signed interconnection agreement, and the 2030 limits are based on the total amount of capacity seeking interconnection.
-Values between years are interpolated based on the 2026 and 2030 points.
-The limits are applied regionally by technology.</p>
-<p>To avoid infeasibility, the constraint allows a technology to be built over the capacity limits with a penalty of $10,000/kW.</p>
+<p>To incentivize near-term capacity deployments to be more aligned with the current grid interconnection queues <span class="bibtex-citation" id="id138">[<a class="reference internal" href="#id2203" title="Joseph Rand, Anna Cheyette, Chris Talley, Steven Zhang, Will Gorman, Ryan H Wiser, Joachim Seel, Seongeun Jeong, and Fredrich Kahrl. Queued Up: 2026 Edition, Characteristics of Power Plants Seeking Transmission Interconnection As of the End of 2025. Technical Report, Lawrence Berkeley National Laboratory, Berkeley, CA, May 2026. URL: https://emp.lbl.gov/publications/queued-2026-edition-characteristics.">Rand <em>et al.</em>, 2026</a>]</span>,
+ReEDS includes a constraint that limits cumulative capacity deployment and refurbishment since the year after the queue data vintage by technology group and ReEDS region.
+The queue data give the active queue capacity by county and technology group in two categories:
+“IA Executed” capacity (active requests with an executed interconnection agreement) and “All Active” capacity (all active requests, including those with a missing agreement status).
+The annual limit is built within ReEDS from these two values:
+it equals the IA Executed capacity in the first constrained year and rises linearly to the All Active capacity over a phase-in period, after which it is held constant.
+The constraint is applied for a limited number of calendar years and is only enforced in modeled years that fall inside that window;
+with sparse model years (for example 5-year steps) it may apply in fewer years or not at all.</p>
+<p>To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty of $10,000/kW.
+Each unit of capacity above the limit is penalized once, so capacity that was penalized in an earlier year is not charged again in later years.
+The penalty is a modeling penalty rather than a system cost: it is reported separately and is not included in the reported system costs.</p>
+<div class="admonition-interconnection-queue-settings admonition">
+<p class="admonition-title">Interconnection queue settings</p>
+<ul class="simple">
+<li><p>The queue data are in <code class="docutils literal notranslate"><span class="pre">inputs/capacity_exogenous/interconnection_queues.csv</span></code>.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">interconnection_data</span></code> (default <code class="docutils literal notranslate"><span class="pre">2026</span></code>) in <code class="docutils literal notranslate"><span class="pre">inputs/scalars.csv</span></code>: First year of capacity deployment that counts against the limit (the year after the queue data vintage).</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">interconnection_start</span></code> (default <code class="docutils literal notranslate"><span class="pre">2027</span></code>) in <code class="docutils literal notranslate"><span class="pre">inputs/scalars.csv</span></code>: First constrained year, in which the limit equals the IA Executed capacity.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GSw_QueuePhaseinYears</span></code> (default <code class="docutils literal notranslate"><span class="pre">3</span></code>): Number of years over which the limit rises to the All Active capacity.
+If set to <code class="docutils literal notranslate"><span class="pre">0</span></code>, the All Active capacity applies from the first constrained year on.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">GSw_QueueConstraintYears</span></code> (default <code class="docutils literal notranslate"><span class="pre">3</span></code>): Number of calendar years, starting in <code class="docutils literal notranslate"><span class="pre">interconnection_start</span></code>, in which the constraint is applied.
+If set to <code class="docutils literal notranslate"><span class="pre">0</span></code>, the constraint is turned off.
+With the default <code class="docutils literal notranslate"><span class="pre">yearset</span></code> of 5-year steps no modeled year falls in the default window, so the constraint is inactive; setting <code class="docutils literal notranslate"><span class="pre">GSw_QueueConstraintYears</span></code> to <code class="docutils literal notranslate"><span class="pre">4</span></code> applies it in 2030 with the All Active capacity as the limit.</p></li>
+<li><p><code class="docutils literal notranslate"><span class="pre">queue_penalty</span></code> in <code class="docutils literal notranslate"><span class="pre">inputs/scalars.csv</span></code> (in 2004$/MW): Penalty for capacity deployed above the limit.</p></li>
+<li><p>The <code class="docutils literal notranslate"><span class="pre">cap_above_limit</span></code> output gives the capacity newly above the limit (and so penalized) in each modeled year, and the <code class="docutils literal notranslate"><span class="pre">queue_penalty_cost</span></code> output gives the resulting penalty.</p></li>
+</ul>
+</div>
 </section>
 <section id="unit-level-investments">
 <h4>Unit-level investments<a class="headerlink" href="#unit-level-investments" title="Link to this heading"></a></h4>
@@ -5320,9 +5339,9 @@ The ReEDS-reV linkage is a key component in the translation of ReEDS capacity ex
 <span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id227">109</a><span class="fn-bracket">]</span></span>
 <p>Manish Ram, Arman Aghahosseini, and Christian Breyer. Job creation during the global energy transition towards 100% renewable power system by 2050. <em>Technological Forecasting and Social Change</em>, 151:119682, February 2020. URL: <a class="reference external" href="https://www.sciencedirect.com/science/article/pii/S0040162518314112">https://www.sciencedirect.com/science/article/pii/S0040162518314112</a> (visited on 2025-11-18), <a class="reference external" href="https://doi.org/10.1016/j.techfore.2019.06.008">doi:10.1016/j.techfore.2019.06.008</a>.</p>
 </div>
-<div class="citation" id="id2207" role="doc-biblioentry">
+<div class="citation" id="id2203" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span><a role="doc-backlink" href="#id138">110</a><span class="fn-bracket">]</span></span>
-<p>Joseph Rand, Nick Manderlink, Steven Zhang, Chris Talley, Will Gorman, Ryan H Wiser, Joachim Seel, Julie Mulvaney Kemp, Seongeun Jeong, and Fredrich Kahrl. U.S. Interconnection Queue Data Through 2024: Complete Interconnection Request Dataset and Summarized Data Workbook. August 2025. URL: <a class="reference external" href="https://emp.lbl.gov/publications/us-interconnection-queue-data">https://emp.lbl.gov/publications/us-interconnection-queue-data</a> (visited on 2025-08-21).</p>
+<p>Joseph Rand, Anna Cheyette, Chris Talley, Steven Zhang, Will Gorman, Ryan H Wiser, Joachim Seel, Seongeun Jeong, and Fredrich Kahrl. Queued Up: 2026 Edition, Characteristics of Power Plants Seeking Transmission Interconnection As of the End of 2025. Technical Report, Lawrence Berkeley National Laboratory, Berkeley, CA, May 2026. URL: <a class="reference external" href="https://emp.lbl.gov/publications/queued-2026-edition-characteristics">https://emp.lbl.gov/publications/queued-2026-edition-characteristics</a>.</p>
 </div>
 <div class="citation" id="id2238" role="doc-biblioentry">
 <span class="label"><span class="fn-bracket">[</span>111<span class="fn-bracket">]</span></span>
@@ -6611,7 +6630,7 @@ Prescribed retirements are power plant retirements that are forced into the mode
 
   <div role="contentinfo">
     <p>&#169; Copyright 2024, NREL.
-      <span class="lastupdated">Last updated on December 22, 2026.
+      <span class="lastupdated">Last updated on December 23, 2026.
       </span></p>
   </div>
 
