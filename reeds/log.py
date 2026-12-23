@@ -237,7 +237,16 @@ def get_model_dimensions(casedir, t):
                 'peak_memory':0
                 }
 
-    file_path = sorted(glob(os.path.join(casedir,'lstfiles',f'*{t}i*.lst')))[-1]
+    file_paths = sorted(glob(os.path.join(casedir,'lstfiles',f'*{t}i*.lst')))
+    if not file_paths:
+        ## timetype=int writes one lst file per iteration as {case}_{iteration}.lst
+        case = os.path.basename(os.path.normpath(casedir))
+        file_paths = sorted(
+            [f for f in glob(os.path.join(casedir,'lstfiles',f'{case}_*.lst'))
+             if os.path.basename(f)[len(case)+1:-len('.lst')].isdigit()],
+            key=lambda f: int(os.path.basename(f)[len(case)+1:-len('.lst')]),
+        )
+    file_path = file_paths[-1]
     profile_memory = []
     profile_summary = False
     with open(file_path, 'r') as f:
