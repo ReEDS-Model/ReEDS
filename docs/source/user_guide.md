@@ -464,9 +464,51 @@ if a single unit is larger than the planning reserve margin, unserved energy is 
 This approach should therefore be used with caution.
 
 
+## State policies
+
+State policy inputs (RPS/CES requirements and their trading rules, alternative compliance payments, offshore wind and battery storage mandates, state and county technology bans, nuclear subsidies, and forced retirements) are set in `inputs/state_policies/defaults.yaml`.
+Input processing (`reeds/input_processing/state_policies.py`) builds every state policy input for a run from that file; the format of each parameter is described in the [state policies inputs](inputs.md) and in the comments in `defaults.yaml`.
+State CO2 caps and RGGI are not part of this file and keep their own switches (`GSw_StateCap` and `GSw_RGGI`).
+
+### Choosing a state policy scenario
+
+The `statepolicyscen` switch selects override files in `inputs/state_policies/scenarios/`, which change the defaults for a scenario:
+
+- `default`: use `defaults.yaml` with no overrides.
+- A period-delimited list of file names (e.g. `nuclear_ban_off` or `nuclear_ban_only.example_rps_ces_fractions`): apply `scenarios/{name}.yaml` in order, so a later file wins where two change the same entry.
+- `none`: turn off every policy in `defaults.yaml`.
+
+An override file uses the same layout as `defaults.yaml` and lists only what it changes. For example, this file replaces New Jersey's offshore wind mandate and leaves the other states unchanged:
+
+```yaml
+offshore_wind_mandates:
+  offshore_req:
+    NJ: {2032: 1222.6, 2035: 5936.8, 2040: 7500}
+```
+
+Some parameters (`rps_fraction`, `ces_fraction`, `acp_prices`, `unbundled_limit_rps`, `unbundled_limit_ces`, `offshore_req`, and `storage_mandates`) can also take an `override_file`, a CSV in `inputs/state_policies/` whose states replace the YAML values.
+See `inputs/state_policies/scenarios/README.md` for the merge rules and the example override files.
+The merged result for each run is written to `inputs_case/state_policies.yaml`.
+
+### Switches set by the state policy inputs
+
+Six GAMS switches are settings in `defaults.yaml` rather than rows in `cases.csv`: `GSw_StateRPS`, `GSw_StateRPS_Carveouts`, `GSw_BatteryMandate`, `GSw_OfsWindMandate`, `GSw_NukeStateBan`, and `GSw_NukeStateBanCostMult`.
+When a run is launched, the merged YAML sets them; to change one, use an override file (e.g. `nuclear_ban_cost_mult` sets `GSw_NukeStateBan: 2`). A cases file that still sets one of them raises an error, since the switch is no longer in `cases.csv`.
+The values used are recorded with the run's other switches in `inputs_case/switches.csv`.
+
+- `GSw_StateRPS` turns the state RPS/CES requirements on or off.
+- `GSw_OfsWindMandate` turns the state offshore wind mandates on or off, independently of `GSw_StateRPS`; it has no effect with `GSw_OfsWind=0`.
+- `GSw_BatteryMandate` turns the state battery storage mandates on or off; it has no effect with `GSw_Storage=0`.
+- `GSw_NukeStateBan` sets how state and county nuclear bans are applied: `0` off, `1` new nuclear banned, `2` capital cost of new nuclear multiplied by `GSw_NukeStateBanCostMult`.
+
+The inputs for a policy that is off are written with no rows, so the model has no data for it.
+Settings that would have no effect (e.g. `GSw_StateRPS_Carveouts: 1` with `GSw_StateRPS: 0`) raise a warning when the run is launched.
+
+The offshore wind mandate scenarios previously selected with `GSw_OfsWindForceScen` are now written as override files.
+
 ## State RPS/CES stress-period requirement
 
-By default, state RPS/CES compliance (`GSw_StateRPS`) is calculated over representative periods only. `GSw_StateRPS_Stress` adds a parallel requirement over stress periods, reusing the same compliance target. Settings `1` and `2` require `GSw_StateRPS=1`, and `GSw_PRM_CapCredit=0` since stress periods are modeled only with the stress-period PRM formulation:
+By default, state RPS/CES compliance (`GSw_StateRPS`) is calculated over representative periods only. `GSw_StateRPS_Stress` adds a parallel requirement over stress periods, reusing the same compliance target. Settings `1` and `2` require `GSw_StateRPS=1` (set through `statepolicyscen`), and `GSw_PRM_CapCredit=0` since stress periods are modeled only with the stress-period PRM formulation:
 
 - `0` (default): off.
 - `1`: weight all modeled stress hours equally.

@@ -3,6 +3,7 @@
 ### ===========================================================================
 
 import reeds
+import reeds.input_processing.state_policies
 import os
 import git
 import queue
@@ -470,6 +471,24 @@ def setupEnvironment(
     ## Propagate debug setting
     if debug:
         df_cases.loc['debug'] = str(debug)
+    ## State policy switches are set by defaults.yaml plus each case's statepolicyscen overrides
+    for case in df_cases:
+        # If --single/-s was passed, keep only those cases (regardless of ignore);
+        # otherwise, drop any case marked ignore, so a bad override file in an ignored
+        # case can't stop the launch
+        if single:
+            if case not in single.split(','):
+                continue
+        elif int(df_cases.loc['ignore', case]) == 1:
+            continue
+        derived = reeds.input_processing.state_policies.derive_switches(
+            reeds.input_processing.state_policies.get_policies(
+                Path(reeds_path, 'inputs', 'state_policies'),
+                df_cases.loc['statepolicyscen', case],
+            )
+        )
+        for switchname, value in derived.items():
+            df_cases.loc[switchname, case] = str(value)
 
     caseSwitches, casenames, caseList = create_case_lists(
         df_cases=df_cases,
@@ -817,6 +836,13 @@ def write_batch_script(
 
     pd.Series(caseSwitches).to_csv(
         os.path.join(inputs_case,'switches.csv'), header=False)
+
+    ## Record the state policies for this run (defaults plus statepolicyscen overrides)
+    reeds.input_processing.state_policies.write_run_policies(
+        policy_dir=Path(reeds_path, 'inputs', 'state_policies'),
+        statepolicyscen=caseSwitches['statepolicyscen'],
+        inputs_case=inputs_case,
+    )
 
     solveyears = reeds.inputs.parse_yearset(caseSwitches['yearset'])
 

@@ -1284,6 +1284,9 @@ $onlisting
 / ;
 $offempty
 
+* Without the mandate, the above inputs should not allow batteries before their first year
+batterymandate(st,allt)$[not Sw_BatteryMandate] = 0 ;
+
 scalar firstyear_battery "--year-- the first year battery technologies can be built, used to enforce storage mandate" ;
 firstyear_battery = smin(i$battery(i),firstyear(i)) ;
 
@@ -1296,6 +1299,9 @@ $offdelim
 $onlisting
 ;
 $offempty
+
+* Without the mandate, the above inputs should not allow offshore wind before its first year
+offshore_cap_req(st,allt)$[not Sw_OfsWindMandate] = 0 ;
 
 parameter r_offshore(r,t) "regions where offshore wind is required by a mandate" ;
 r_offshore(r,t)$[sum{st$r_st(r,st), offshore_cap_req(st,t) }] = 1 ;
@@ -2495,6 +2501,7 @@ $onlisting
 ;
 $offempty
 
+$onempty
 table acp_price(st,allt) "$/REC - alternative compliance payment price for RPS constraint"
 $offlisting
 $ondelim
@@ -2502,6 +2509,7 @@ $include inputs_case%ds%acp_prices.csv
 $offdelim
 $onlisting
 ;
+$offempty
 
 RecStates(RPSCat,st,t)$[sum{htype, RecPerc(RPSCat,st,htype,t) } or sum{ast, rectable(ast,st) }] = yes ;
 

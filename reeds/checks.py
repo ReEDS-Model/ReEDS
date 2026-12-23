@@ -481,6 +481,24 @@ def check_GSw_StateRPS_Stress(sw):
         )
 
 
+def check_statepolicyscen(sw):
+    """
+    Make sure the override files named by statepolicyscen exist and merge onto
+    defaults.yaml with valid settings, and warn about mandates that can't apply
+    """
+    from reeds.input_processing import state_policies
+    policies = state_policies.get_policies(
+        Path(reeds.io.reeds_path, 'inputs', 'state_policies'), sw['statepolicyscen'])
+    # GAMS turns off the storage mandate when storage is banned
+    if policies['storage_mandates']['GSw_BatteryMandate'] and int(sw['GSw_Storage']) == 0:
+        warn(f'{sw.name}: storage_mandates:GSw_BatteryMandate = 1 has no effect with GSw_Storage=0')
+    # GAMS bans offshore wind, and with it the mandates, when GSw_OfsWind=0
+    if policies['offshore_wind_mandates']['GSw_OfsWindMandate'] and int(sw['GSw_OfsWind']) == 0:
+        warn(
+            f'{sw.name}: offshore_wind_mandates:GSw_OfsWindMandate = 1 has no effect with '
+            'GSw_OfsWind=0')
+
+
 def estimate_numperiods(sw):
     """
     Estimate the number of representative periods for the supplied switch settings.
@@ -682,3 +700,4 @@ def check_switches(dfcases:pd.DataFrame, force=0):
             check_dr_data(sw)
             check_GSw_LoadSiteReg(sw)
             check_GSw_StateRPS_Stress(sw)
+            check_statepolicyscen(sw)
