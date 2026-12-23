@@ -378,7 +378,7 @@ def subset_to_valid_regions(
                 policy_dir, inputs_case, r_county=regions_and_agglevel['r_county'])
             nuclear_ban_regions.to_csv(Path(inputs_case, 'nuclear_ba_ban_list.csv'), index=False)
         else:
-            df = getattr(state_policies, f'get_{param}')(policy_dir, inputs_case)
+            df = state_policies.INPUT_BUILDERS[param](policy_dir, inputs_case)
     ## Filetype conditions
     elif filetype_in == 'h5':
         df = reeds.io.read_file(full_path)

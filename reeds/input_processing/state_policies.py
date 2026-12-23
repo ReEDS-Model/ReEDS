@@ -12,6 +12,7 @@ it like any other region-indexed input.
 import copy
 import shutil
 import warnings
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -53,6 +54,8 @@ PARAMETERS = {
 POLICIES = {
     policy: list(SETTINGS[policy]) + PARAMETERS.get(policy, []) for policy in SETTINGS
 }
+### Inputs (runfiles.csv filename stems) built from the YAML, one per parameter
+POLICY_INPUTS = [param for params in PARAMETERS.values() for param in params]
 ### Parameters with {year: value} maps, which set how years between listed years are filled
 FILL_KEY = 'fill_missing_values'
 FILL_METHODS = ['linear_interpolation', 'step_fill']
@@ -77,14 +80,6 @@ ACP_UNWRITTEN = ['RPS_Bundled', 'CES_Bundled']
 ### is written as (all zeros, since the nuclear ban is applied with the zone list)
 NUCLEAR_BAN_GROUP = 'NUCLEAR'
 NUCLEAR_BAN = 'nuclear'
-### Inputs (runfiles.csv filename stems) built from the YAML
-POLICY_INPUTS = [
-    'acp_disallowed', 'acp_prices', 'ces_fraction', 'forced_retirements', 'hydrofrac_policy',
-    'nuclear_subsidies', 'offshore_req',
-    'oosfrac', 'recstyle', 'rectable', 'rps_fraction', 'storage_mandates', 'techs_banned',
-    'techs_banned_ces', 'techs_banned_imports_rps', 'techs_banned_rps',
-    'unbundled_limit_ces', 'unbundled_limit_rps',
-]
 ### rectable values for each kind of credit trade
 REC_TRADE = {'unbundled': 1, 'bundled': 2}
 ### Values of RecStyle for each recstyle name
@@ -1008,3 +1003,29 @@ def get_techs_banned(policy_dir, inputs_case, r_county):
         else:
             df.loc[tech, ban_regions] = 1
     return df.reset_index(names=['i']), nuclear_ban_regions
+
+
+### Builder of each input made from the YAML except techs_banned, which also returns the
+### nuclear ban zones and needs the run's counties
+INPUT_BUILDERS = {
+    'acp_disallowed': get_acp_disallowed,
+    'acp_prices': get_acp_prices,
+    'ces_fraction': get_ces_fraction,
+    'forced_retirements': get_forced_retirements,
+    'hydrofrac_policy': get_hydrofrac_policy,
+    'nuclear_subsidies': get_nuclear_subsidies,
+    'offshore_req': get_offshore_req,
+    'oosfrac': get_oosfrac,
+    'recstyle': get_recstyle,
+    'rectable': get_rectable,
+    'rps_fraction': get_rps_fraction,
+    'storage_mandates': get_storage_mandates,
+    **{
+        param: partial(get_rps_ces_techs_banned, param=param)
+        for param in ['techs_banned_ces', 'techs_banned_imports_rps', 'techs_banned_rps']
+    },
+    **{
+        param: partial(get_unbundled_limit, param=param)
+        for param in ['unbundled_limit_ces', 'unbundled_limit_rps']
+    },
+}
