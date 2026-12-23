@@ -869,6 +869,7 @@ def validate_zoneset(GSw_ZoneSet):
             'z132',
             'z134',
             'z3109',
+            'CO6USAz90',
             'UTcounty',
             'PJMcounty',
             'WIcounty',
