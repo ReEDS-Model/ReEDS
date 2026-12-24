@@ -367,7 +367,7 @@ reqt_price(s,'res_marg_ann','na',r,'ann',t)$tmodel_new(t) =
 ;
 *The marginal on the total load constraint, eq_loadcon is converted to $/MW-yr.
 *We can't convert to $/MWh because stress periods have no hours.
-reqt_price(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$h_t(allh,t)] =
+reqt_price(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$valh(allh,t)] =
     opex_scale(s,t) * eq_loadcon.m(s,r,allh,t) ;
 
 
@@ -456,7 +456,7 @@ reqt_quant(s,'nat_gen','na',r,'ann',t)$tmodel_new(t) =
 reqt_quant(s,'annual_cap',e,r,'ann',t)$tmodel_new(t) = emit_cap(s,e,t) * load_frac_rt(s,r,t) ;
 
 *We keep quantity of eq_loadcon in MW
-reqt_quant(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$h_t(allh,t)] = LOAD.l(s,r,allh,t) ;
+reqt_quant(s,'eq_loadcon','na',r,allh,t)$[tmodel_new(t)$valh(allh,t)] = LOAD.l(s,r,allh,t) ;
 
 *System-wide quantities:
 reqt_quant_sys(s,'load','na',h,t)$tmodel_new(t) = sum{r, reqt_quant(s,'load','na',r,h,t)} ;
@@ -1888,7 +1888,7 @@ error_check('z') = (
 * Hurdle costs
         + pvf_onm(t) * sum{(r,rr,trtype)$cost_hurdle(r,rr,t), tran_hurdle_cost_ann(s,r,rr,trtype,t) }
 * Penalty cost for dropped/excess load before Sw_StartMarkets
-        + pvf_onm(t) * sum{(r,h), (DROPPED.l(s,r,h,t) + EXCESS.l(s,r,h,t)) * hours(h) * cost_dropped_load }
+        + pvf_onm(t) * sum{(r,allh)$valh(allh,t), (DROPPED.l(s,r,allh,t) + EXCESS.l(s,r,allh,t)) * hours_t(allh,t) * cost_dropped_load }
 * Retail adder for electricity consuming technologies
         + pvf_onm(t) * sum{(p,i,v,r,h)$[valcap(i,v,r,t)$i_p(i,p)$h_rep(h)$Sw_RetailAdder$Sw_Prod],
               hours(h) * Sw_RetailAdder * PRODUCE.l(s,p,i,v,r,h,t) / prod_conversion_rate(i,v,r,t) }
@@ -1908,12 +1908,6 @@ error_check('z') = (
             cost_fom_energy(i,v,r,t) * CAP_ENERGY.l(i,v,r,t)
             - sum{(tt)$[inv_cond(i,v,r,t,tt)$(not retiretech(i,v,r,tt))],
                 INV_ENERGY.l(i,v,r,tt) * cost_fom_energy(i,v,r,tt) * ilr(i) } }
-* Objective function uses cumulative interzonal transmission capex but we report
-* model-year investment, so subtract the difference between the two
-        - (
-            sum{r, systemcost_ba(s,"inv_transmission_interzone_ac_investment",r,t) }
-            - sum{r, capex_transmission_interzone_ac(r,t) }
-        )
 * Account for difference in capital costs of objective, which use cost_cap_fin_mult,
 * and outputs, which use cost_cap_fin_mult_out
         + pvf_capital(t) * (

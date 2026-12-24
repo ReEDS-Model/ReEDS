@@ -1176,10 +1176,16 @@ def write_miscellaneous_files(
     prm_initial.columns = hierarchy.index.rename('*r')
     prm_initial = prm_initial.stack('*r').reorder_levels(['*r','t']).round(4).rename('fraction')
     prm_initial.to_csv(os.path.join(inputs_case, 'prm_initial.csv'))
-    for t in solveyears:
-        stresspath = os.path.join(inputs_case, f'stress{t}i0')
+    if sw['timetype'] == 'seq':
+        for t in solveyears:
+            stresspath = os.path.join(inputs_case, f'stress{t}i0')
+            os.makedirs(stresspath, exist_ok=True)
+            prm_initial.xs(t, 0, 't').to_csv(os.path.join(stresspath, 'prm.csv'))
+    ## Intertemporal solves share one stress folder, so PRM keeps its year index
+    else:
+        stresspath = os.path.join(inputs_case, 'stressalli0')
         os.makedirs(stresspath, exist_ok=True)
-        prm_initial.xs(t, 0, 't').to_csv(os.path.join(stresspath, 'prm.csv'))
+        prm_initial.to_csv(os.path.join(stresspath, 'prm.csv'))
 
     # Add capacity deployment limits based on interconnection queue data.
     # interconnection_queues.csv gives the active queue capacity by county, technology

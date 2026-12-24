@@ -3901,12 +3901,27 @@ def get_stressperiods(case):
         i for i in sorted(glob(os.path.join(case,'inputs_case','stress*')))
         if os.path.isdir(i)
     ]
-    dictin_stressperiods = {
-        tuple([int(x) for x in os.path.basename(f)[len('stress'):].split('i')]):
-        pd.read_csv(os.path.join(f,'set_szn.csv'), index_col='*szn').squeeze(1)
-        for f in inpaths
-    }
-    dfstress = pd.concat(dictin_stressperiods, names=['year','iteration']).sort_index()
+    dictin_stressperiods = {}
+    for f in inpaths:
+        label = os.path.basename(f)[len('stress'):]
+        ## Intertemporal runs keep every year's stress periods in one folder per iteration
+        if label.startswith('all'):
+            ## The folder after the last iteration has no merged stress periods
+            if not os.path.isfile(os.path.join(f,'szn_stress_t.csv')):
+                continue
+            iteration = int(label[len('alli'):])
+            stress_szn_t = pd.read_csv(
+                os.path.join(f,'szn_stress_t.csv'), header=None, names=['szn','t'])
+            for t, szns in stress_szn_t.groupby('t').szn:
+                dictin_stressperiods[int(t), iteration] = szns.tolist()
+        else:
+            dictin_stressperiods[tuple([int(x) for x in label.split('i')])] = (
+                pd.read_csv(os.path.join(f,'set_szn.csv'))['*szn'].tolist())
+    dfstress = pd.concat(
+        {k: pd.DataFrame(index=pd.Index(v, name='*szn'))
+         for k, v in dictin_stressperiods.items()},
+        names=['year','iteration'],
+    ).sort_index()
     dfstress['date'] = dfstress.index.get_level_values('*szn').map(
         lambda x: reeds.timeseries.h2timestamp(x.strip('s')+'h01').strftime('%Y-%m-%d')
     )
@@ -5040,9 +5055,7 @@ def plot_seed_stressperiods(
     ### Get seed Stress periods
     dictin_seed = {}
     for year in years:
-        dictin_seed[year] = pd.read_csv(
-            os.path.join(case, 'inputs_case', f'stress{year}i0', 'forceperiods.csv')
-        )
+        dictin_seed[year] = reeds.io.read_stress_file(case, year, 0, 'forceperiods.csv')
         dictin_seed[year]['timestamp'] = dictin_seed[year].szn.map(reeds.timeseries.h2timestamp)
         dictin_seed[year]['date'] = dictin_seed[year].timestamp.map(lambda x: x.strftime('%Y-%m-%d'))
         dictin_seed[year]['monthday'] = dictin_seed[year].timestamp.map(lambda x: x.strftime('%m-%d'))
@@ -6496,9 +6509,7 @@ def map_stressors(
     _plot_days = []
     if seed:
         forceperiods = (
-            pd.read_csv(
-                os.path.join(case, 'inputs_case', f'stress{t}i0', 'forceperiods.csv')
-            )
+            reeds.io.read_stress_file(case, t, 0, 'forceperiods.csv')
             .drop(columns=['reason', 'yperiod', 'year'], errors='ignore')
             .rename(columns={'region':'r', 'property':'reason'})
         )
@@ -6506,11 +6517,11 @@ def map_stressors(
         _plot_days.append(forceperiods)
     ## If this iteration didn't meet the reliability threshold, include the added stress periods
     fpath_new_stress_periods = os.path.join(
-        case, 'inputs_case', f'stress{t}i{iteration+1}', 'new_stress_periods.csv'
+        reeds.io.get_stress_path(case, t, iteration+1), 'new_stress_periods.csv'
     )
     if os.path.exists(fpath_new_stress_periods) and not onlyseed:
         new_stress_periods = (
-            pd.read_csv(fpath_new_stress_periods)
+            reeds.io.read_stress_file(case, t, iteration+1, 'new_stress_periods.csv')
             .drop(columns=['Unnamed: 0', 'criterion'], errors='ignore')
             .rename(columns={'periodtype':'reason', 'period':'szn', 'region':'r'})
         )
