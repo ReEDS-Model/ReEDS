@@ -1095,6 +1095,14 @@ scalar model_builds_start_yr "--integer-- Start year allowing new generators to 
 *Ignore gas units because gas-ct's are allowed in historical years
 model_builds_start_yr = smin{i$[(not gas_ct(i))$(not distpv(i))$(not upgrade(i))$(not ban(i))$firstyear(i)], firstyear(i) } ;
 
+scalar interconnection_end "--year-- first year after the years in which the interconnection queue limit applies" ;
+interconnection_end = interconnection_start + Sw_QueueConstraintYears ;
+
+set tqueue(t) "years in which the interconnection queue limit applies" ;
+tqueue(t)$[(yeart(t)>=model_builds_start_yr)
+         $(yeart(t)>=interconnection_start)
+         $(yeart(t)<interconnection_end)] = yes ;
+
 firstyear(i)$[i_water_cooling(i)$Sw_WaterMain] = sum{ii$ctt_i_ii(i,ii), firstyear(ii) } ;
 
 firstyear(i)$[not firstyear(i)] = model_builds_start_yr ;
@@ -1230,11 +1238,11 @@ $onlisting
 ;
 
 *created by reeds/input_processing/writehintage.py
-*Existing classes made up of combined heat and power (CHP) units. CHP units are only
-*binned separately from non-CHP units (resulting in this set being populated) when
+*created by reeds/input_processing/writehintage.py
+*Pre-startyear (initv) vintages made up of combined heat and power (CHP) units. CHP units are only
 *Sw_MingenCHP > 0, Sw_MinCFCHP > 0, or Sw_RetireYearCHP >= the model start year.
 $onempty
-set chp_ivr(i,v,r) "existing (initv) classes made up of combined heat and power units"
+set chp_ivr(i,v,r) "pre-startyear (initv) vintages made up of combined heat and power units"
 /
 $offlisting
 $ondelim
@@ -3971,8 +3979,8 @@ chp_ivr(i,v,r)$[upgrade(i)$sum{ii$upgrade_from(i,ii), chp_ivr(ii,v,r) }] = yes ;
 chp_ivr(i,v,r)$[not valcap_ivr(i,v,r)] = no ;
 
 *Combine the technology-level fixed minimum generation level with the minimum
-*generation level for CHP classes
-parameter mingen_fixed_ivr(i,v,r) "--fraction-- minimum generation level across all hours by technology, class, and region" ;
+*generation level for CHP vintages
+parameter mingen_fixed_ivr(i,v,r) "--fraction-- minimum generation level across all hours by technology, vintage, and region" ;
 mingen_fixed_ivr(i,v,r)$[Sw_MingenFixed$mingen_fixed(i)$valcap_ivr(i,v,r)] = mingen_fixed(i) ;
 mingen_fixed_ivr(i,v,r)$[(Sw_MingenCHP > 0)$chp_ivr(i,v,r)] =
     max(mingen_fixed_ivr(i,v,r), Sw_MingenCHP) ;
@@ -4437,29 +4445,9 @@ gaslimit_nat(s,"gb1",t) = gaslimit_nat(s,"gb1",t)
 *final category gets a huge bonus so we make sure we do not run out of gas
 gaslimit_nat(s,gb,t)$(ord(gb)=smax(gbb,ord(gbb))) = 5 * gaslimit_nat(s,gb,t) ;
 
-*Penalizing new gas built within cost recovery period of 30 years for states that
+*Penalizing new gas built within the cost recovery period for states that
 * require fossil plants to retire in some future model period.
-* This value is calculated as the ratio of CRF_X / CRF_30 where X is the number of
-* years until the required retirement year.
-$onempty
-parameter ng_crf_penalty_st(allt,st) "--unitless-- cost adjustment for NG in states where all NG techs must be retired by a certain year"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%ng_crf_penalty_st.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
-
-parameter ng_carb_lifetime_cost_adjust(allt) "--unitless-- cost adjustment for NG with full-region zero-carbon policy"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%ng_crf_penalty.csv
-$offdelim
-$onlisting
-/ ;
+* ng_crf_penalty_st is the ratio of the CRF for the remaining life to the CRF for sys_eval_years.
 
 parameter ng_crf_penalty_nat(i,t) "--unitless-- cost adjustment for NG techs that must be retired by a certain year" ;
 * Penalize new gas that can be upgraded to recover upgrade costs prior to upgrade within 20 years of a zero-carbon policy
@@ -5066,7 +5054,7 @@ if(Sw_NukeNoRetire = 1,
          retiretech(i,v,r,t)$[nuclear(i)$(yeart(t)<=Sw_NukeNoRetireYear)] = no ;
 ) ;
 
-* do not allow CHP classes to retire endogenously before Sw_RetireYearCHP
+* do not allow CHP vintages to retire endogenously before Sw_RetireYearCHP
 * (their economics depend on their thermal output, which ReEDS does not represent)
 * Scheduled retirements from the unit database still apply
 retiretech(i,v,r,t)$[chp_ivr(i,v,r)$(yeart(t) < Sw_RetireYearCHP)] = no ;

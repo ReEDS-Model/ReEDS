@@ -138,8 +138,23 @@ def check_compatibility(sw):
     if not (0 <= alpha < 1):
         raise ValueError(f"GSw_PRM_CVARalpha must be in [0, 1). Got {alpha}")
 
-    ### CHP minimum generation and minimum capacity factor are fractions
-    for switch in ['GSw_MingenCHP', 'GSw_MinCFCHP']:
+    ### Fractional switches must be in [0,1]
+    switches_float_0to1 = [
+        'GSw_MingenCHP',
+        'GSw_MinCFCHP',
+        'GSw_CCS_Rate_New_mod',
+        'GSw_CCS_Rate_New_max',
+        'GSw_CCS_Rate_Upgrade_mod',
+        'GSw_CCS_Rate_Upgrade_max',
+        'GSw_HydroCostFracCapUp',
+        'GSw_HydroCostFracEnerUp',
+        'GSw_LoadSiteCF',
+        'GSw_MGA_CostDelta',
+        'GSw_PRM_UpdateFraction',
+        'GSw_TransInvPRMderate',
+        'GSw_TransGroupDerate',
+    ]
+    for switch in switches_float_0to1:
         value = float(sw[switch])
         if not (0 <= value <= 1):
             raise ValueError(f"{switch} must be in [0, 1]. Got {value}")
@@ -285,6 +300,22 @@ def check_compatibility(sw):
         if invalid_regions:
             err = f"GSw_Region: {', '.join(invalid_regions)} need to be in {hierarchy[level].unique()}"
             raise Exception(err)
+
+    ## Make sure discrete-investment techs have unit sizes
+    unitsize = reeds.inputs.get_unitsizes(pras_unitsize_source=sw['pras_unitsize_source'])
+    discrete_techs = reeds.inputs.parse_discrete_techs(sw['GSw_UnitInvTechs'])
+    _fpath = Path(reeds.io.reeds_path, 'inputs', 'sets', 'i.csv')
+    techs = pd.read_csv(_fpath, header=None).squeeze().str.lower()
+    valid_techs = [i for i in unitsize.index if i in techs.values]
+    wrong = [i for i in discrete_techs if i not in valid_techs]
+    if len(wrong):
+        err = (
+            f"{sw['GSw_UnitInvTechs']=} includes {wrong}, which are not in the unit size table "
+            f"specified by {sw['pras_unitsize_source']=} or inputs/sets/i.csv"
+        )
+        raise ValueError(err)
+    if len(discrete_techs) and int(sw['GSw_WaterMain']):
+        raise NotImplementedError('GSw_UnitInvTechs is incompatible with GSw_WaterMain')
 
     ### Compatible switch combinations
     if sw['GSw_LoadProfiles'] == 'historic':
@@ -627,6 +658,77 @@ def check_cases_format(dfcases:pd.DataFrame):
         raise ValueError(err)
 
 
+def warn_experimental(sw, force=0):
+    """Warn the user when experimental feature are turned on"""
+    experimental_features = {
+        'GSw_UnitInvTechs': '\n'.join([
+            ('  - Investments for specified technologies are discretized to the unit capacities '
+             'in the file specified by `pras_unitsize_source`, but retirements and upgrades '
+             'are not. Consider setting `GSw_Retire = 0`, or modifying `yearset` to specify a '
+             'single future year (e.g. `2010..2025..5_2040`), to avoid partial retirement '
+             'of endogenously added units.'),
+            ('  - The default CPLEX solver options have not been optimized for MILP problems. '
+             'If solve times are slow, consider creating a new reeds/solver/cplex.op* file with '
+             'different settings.'),
+        ]),
+        'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.'
+    }
+    off_if = {
+        'GSw_UnitInvTechs': 'none',
+        'GSw_LoadSiteCF': '0',
+    }
+    assert set(off_if.keys()) == set(experimental_features.keys())
+    for key, off_val in off_if.items():
+        if sw[key] != off_val:
+            msg = f'\n{key} is an experimental feature:\n' + experimental_features[key]
+            print(msg)
+            if force:
+                warn(msg)
+            else:
+                proceed = str(input(f'Do you want to proceed with {key} = {sw[key]} ? y/[n] '))
+                if proceed.lower() not in ['y','yes']:
+                    quit()
+
+
+def check_emissions_cap(sw):
+    """
+    Raise an error if the national emissions cap is on but the switches that should
+    change along with it are still at values meant for uncapped scenarios
+    """
+    if not int(sw['GSw_AnnualCap']):
+        return
+    co2_cap = pd.read_csv(
+        Path(reeds.io.reeds_path, 'inputs', 'emission_constraints', 'co2_cap.csv'),
+        index_col='t',
+    )
+    final_cap_year = int(co2_cap.columns[-1])
+    problems = []
+    if sw['GSw_AnnualCapScen'] == 'none':
+        problems.append(
+            "GSw_AnnualCapScen=none, so the cap has no effect. "
+            "Choose a trajectory from inputs/emission_constraints/co2_cap.csv."
+        )
+    if sw['GSw_NG_CRF_penalty'] == 'none':
+        problems.append(
+            "GSw_NG_CRF_penalty=none, so the cost of new gas capacity does not reflect "
+            "its shorter useful life under the cap. Choose the ramp that best matches "
+            "the cap trajectory (e.g. ramp_2045 for a cap that reaches zero in 2045)."
+        )
+    if int(sw['GSw_RetireYearCHP']) > final_cap_year:
+        problems.append(
+            f"GSw_RetireYearCHP={sw['GSw_RetireYearCHP']}, so combined heat and power "
+            "(CHP) capacity cannot be retired to help meet the cap. "
+            f"Set it to {final_cap_year} or earlier (e.g. 2035)."
+        )
+    if problems:
+        raise ValueError(
+            f"\n{sw.name}:\nGSw_AnnualCap={sw['GSw_AnnualCap']} but:\n"
+            + '\n'.join(f'  - {problem}' for problem in problems)
+            + "\nSee USA_decarb in cases_test.csv for an example, or use the -f flag to "
+            "override this check and run with these settings."
+        )
+
+
 def check_switches(dfcases:pd.DataFrame, force=0):
     """Run all the checks"""
     for case in dfcases:
@@ -634,6 +736,8 @@ def check_switches(dfcases:pd.DataFrame, force=0):
         if force < 1:
             check_numperiods(sw)
             check_islands(sw)
+            check_emissions_cap(sw)
+            warn_experimental(sw)
         if force < 2:
             check_compatibility(sw)
             check_dr_data(sw)

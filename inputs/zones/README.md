@@ -35,6 +35,7 @@ Start by copying the `county2zone.csv` and `hierarchy.csv` file for an existing 
 
 
 #### Deciding on the zones
+
 The [ReEDS_Input_Processing/zones/make_maps.py](https://github.com/ReEDS-Model/ReEDS_Input_Processing/tree/main/zones/make_maps.py) script creates a collection of static and interactive maps based on the user-supplied `county2zone.csv` and `hierarchy.csv` files, intended to help decide on the new zone boundaries.
 These maps show the new zones alongside existing grid features (transmission lines and planning area boundaries from various sources) and geographic features (mountain ranges).
 Maps are also created to show the average load and sum of existing generation capacity by zone.
@@ -42,7 +43,8 @@ The resulting static maps are saved to a `.pptx` file, and an interactive/zoomab
 
 
 #### Generating the rest of the inputs
-```{CEII}
+
+```{admonition} CEII
 The following steps require CEII access and are only available to NLR staff.
 For questions, contact [Patrick Brown](patrick.brown@nlr.gov).
 ```
@@ -77,6 +79,7 @@ Once you're happy with your zone and hierarchy level definitions, run the follow
         - `hierarchy.csv` should have all the required columns (`st`, `interconnect`, `transreg`, `transgrp`, and `nercr`)
 
 ### Additional input files
+
 - `county_state.csv`: Mapping from 5-digit county FIPS codes to county names and 2-letter state abbreviations.
 
 - `hierarchy_offshore.csv`: Spatial hierarchy levels for offshore zones.

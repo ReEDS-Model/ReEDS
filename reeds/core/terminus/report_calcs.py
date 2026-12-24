@@ -1,8 +1,11 @@
 #%% Imports
+import sys
 import gdxpds
 import pandas as pd
 from pathlib import Path
 from typing import Literal
+sys.path.append(str(Path(__file__).parent.parent.parent.parent))
+import reeds
 
 
 #%% Helper functions
@@ -62,7 +65,7 @@ def calc_iq(g):
     """Capacity above interconnection queue limit"""
     dfs = {}
     ## (tg,r,t)
-    dfs['cap_above_limit'] = g['CAP_ABOVE_LIM'].Level
+    dfs['cap_above_limit'] = g['INV_ABOVE_LIM'].Level
     return dfs
 
 
@@ -158,15 +161,26 @@ def calc_transmission(g):
     return dfs
 
 
+def calc_integers(g, sw):
+    """Value of integer variables"""
+    dfs = {}
+    if int(sw['GSw_UnitInv']):
+        ## (i,v,r,t)
+        dfs['units_added'] = g['INV_UNITS'].Level
+    return dfs
+
+
 #%% Procedure
 def main(case):
     ## NOTE: If calculations slow down for large runs, consider dropping zeros upfront
     ## in get_gams_results() to speed up processing
     dictin = get_gams_results(case)
+    sw = reeds.io.get_switches(case)
     dictout = {
         **calc_iq(dictin),
         **calc_co2_stor(dictin),
         **calc_transmission(dictin),
+        **calc_integers(dictin, sw),
     }
     ## Drop zeros to reduce file size and match GAMS convention
     for key, df in dictout.items():

@@ -89,7 +89,7 @@ National Laboratory of the Rockies. ({{ cite_date_last_updated }}). *Model docum
 | m | meter |
 | MACRS | Modified Accelerated Cost Recovery System |
 | MATS | Mercury and Air Toxic Standards |
-| MILP | mixed integer/linear problem|
+| MILP | mixed-integer linear problem|
 | MISO | Midcontinent Independent System Operator |
 | MMBtu | million British thermal units |
 | MTTR | mean time to repair |
@@ -284,8 +284,10 @@ Schematic illustrating the iteration between ReEDS and PRAS in each model year.
 
 ### Model Formulation
 
-ReEDS uses a linear program that governs the evolution and operation of the generation and transmission system.
+By default, ReEDS is formulated as a linear program[^milp] that governs the evolution and operation of the generation and transmission system.
 It seeks to minimize power sector costs as it makes various operational and investment decisions, subject to a set of constraints on those decisions.
+
+[^milp]: ReEDS can alternatively be formulated as a mixed-integer linear problem (MILP) to force generation capacity to be added in integer numbers of fixed-size units, as discussed in the [Unit-level investments](#unit-level-investments) section.
 
 The objective function is a minimization of both capital and operating costs for the U.S. electric sector, including the following:
 
@@ -460,7 +462,7 @@ Because some aspects of system operations are modeled with interday constraints 
 each actual day must then be mapped to one of the modeled representative days,
 allowing a reconstructed chronological representation of the year ({numref}`figure-temporal-repdays`**c**).
 This mapping is performed in a second optimization,
-formulated as a mixed integer/linear problem (MILP),
+formulated as an assignment problem,
 to minimize the sum of absolute differences between each day's actual regional feature values and the feature values on the representative day to which it is mapped.
 
 ```{figure} figs/docs/temporal-repdays.png
@@ -514,9 +516,10 @@ Choices are `optimized` (for the method described above), `hierarchical` (for hi
 The default value of 33 periods is chosen as a trade-off between runtime and accuracy (both of which increase with the number of representative periods modeled).
 When using `GSw_HourlyClusterAlgorithm = optimized`, fewer periods may be required.
 If more periods are desired than the number identified by the optimized method, either set `GSw_HourlyClusterRegionLevel` to a finer region level (such as `r` or `st`) or set `GSw_HourlyClusterAlgorithm` to `hierarchical`.
-- `GSw_HourlyClusterMapMethod` (default `milp`): How to map actual periods to representative periods.
-'milp' minimizes the sum of absolute errors between representative and actual periods using a Mixed Integer Linear Program (MILP), but is slow;
-'bestfirst' is orders of magnitude faster when using many weather years in `GSw_HourlyWeatherYears`.
+- `GSw_HourlyClusterMapMethod` (default `assignment`): How to map actual periods to representative periods.
+'assignment' and 'milp' both find the mapping that minimizes the sum of absolute errors between representative and actual periods.
+'assignment' precomputes the error for every pairing of actual and representative periods and solves the resulting assignment problem using `scipy.optimize.linear_sum_assignment` {cite}`2016_crouse`;
+'milp' solves the same problem as a mixed integer linear program (MILP).
 The `bestfirst` algorithm iteratively matches representative periods to actual periods that are closest in (feature × region)-dimensional space,
 working its way out from each representative period until the representative period is mapped to a number of actual periods equal to its weight.
 ```
@@ -624,7 +627,7 @@ Example national dispatch profiles for gas CCS and nuclear in illustrative low-c
 ```{admonition} Unit startup considerations
 Three switches control unit startup considerations:
 - `GSw_MingenFixed` (default `1`): Turn on (if `1`) or off (if `0`) the minimum generation constraint for the technologies included in `inputs/plant_characteristics/mingen_fixed.csv` (affects only nuclear by default).
-- `GSw_MingenCHP` (default `0`): Fixed minimum generation level [fraction of available capacity] applied in all hours to existing combined heat and power (CHP) classes. If a CHP class also has a technology-level minimum from `GSw_MingenFixed`, the larger of the two is used.
+- `GSw_MingenCHP` (default `0`): Fixed minimum generation level [fraction of available capacity] applied in all hours to existing combined heat and power (CHP) vintages. If a CHP vintage also has a technology-level minimum from `GSw_MingenFixed`, the larger of the two is used.
 - `GSw_StartCost` (default `3`): Specifies generation technologies for which to apply startup costs.
 Startup costs are found in `inputs/plant_characteristics/startcost.csv`.
 The available options for this switch are:
@@ -1434,15 +1437,15 @@ The number of bins formed is then equal to the smaller of the maximum bin number
 For each bin, the assigned heat rate is equal to the capacity-weighted average of the heat rates for the units inside the bin.
 
 Combined heat and power (CHP) units are identified separately in the unit database to allow them to be given specific treatment.
-By default, CHP plants are not allowed to be retired endogenously because the model is not explicitly representing the value they receive by providing heat in addition to the electricity.
-Additionally, CHP plants have a minimum annual capacity factor of 40%, which is used to approximate CHP operations as reported by EIA-923 from 2019-2025.
+By default, CHP capacity is not allowed to be retired endogenously because ReEDS does not explicitly represent the value of the heat they produce.
+By default, we enforce a minimum CHP capacity factor of 40% to approximate observed operations from 2019--2025 as reported by EIA Form 923 {cite}`u.s.energyinformationadministrationeiaFormEIA923Detailed2024`.
 CHP-specific treatment only applies to CHP plants that are online before the model start year.
 CHP plants coming online after the start year are treated as non-CHP plants.
 
 ```{admonition} Combined heat and power switches
-To adjust the endogenous retirement eligibility of CHP plants, set `GSw_RetireYearCHP` to the first year you want to allow endogenous CHP retirements to occur.
-The minimum annual capacity factor for CHP plants is controlled by `GSw_MinCFCHP`.
-The fixed minimum generation level for CHP plants is controlled by `GSw_MingenCHP`.
+To adjust the endogenous retirement eligibility of the CHP plants, set `GSw_RetireYearCHP` to the first year you want to allow endogenous CHP retirements to occur.
+The minimum annual capacity factor for the CHP fleet is controlled by `GSw_MinCFCHP`.
+A fixed minimum generation level for the CHP fleet (turned off by default) can be applied using the `GSw_MingenCHP` switch.
 When any of these switches is active, CHP units are binned separately from non-CHP units, with vintage names of `init-chp-1`, `init-chp-2`, etc.
 ```
 
@@ -1533,6 +1536,7 @@ If the value is not sufficient to recover the costs, the plant is retired.
 ReEDS includes a "retirement friction" parameter that allows a plant to stay online as long as it is recovering at least a portion of its fixed operating costs.
 For example, if this retirement friction parameter is set to 0.5, a plant will retire only if it does not recover at least half of its fixed costs.
 In addition, ReEDS includes a minimum retirement age for existing fossil and nuclear plants of 20 years, meaning a fossil or nuclear plant is not allowed to be endogenously retired until it is at least 20 years old.
+Finally, CHP plants are not allowed to endogenously retire under default conditions because their heat value is not explicitly represented in ReEDS.
 
 #### Growth constraints
 
@@ -1573,14 +1577,54 @@ These minimum growth sizes are shown in {numref}`min-growth-size-per-tech` and a
 ```
 
 #### Interconnection queues
-To incentivize near-term capacity deployments to be more aligned with the current grid interconnection capacity queues as of the end of 2024 {cite}`randUSInterconnectionQueue2025`,
-ReEDS includes a constraint that limits capacity deployment and refurbishment by technology and ReEDS region,
-starting in by default in 2025 and ending in 2030.
-The 2026 limits are based on plants with a signed interconnection agreement, and the 2030 limits are based on the total amount of capacity seeking interconnection.
-Values between years are interpolated based on the 2026 and 2030 points.
-The limits are applied regionally by technology.
+To incentivize near-term capacity deployments to be more aligned with the current grid interconnection queues {cite}`randQueued2026Edition2026`,
+ReEDS includes a constraint that limits cumulative capacity deployment and refurbishment since the year after the queue data vintage by technology group and ReEDS region.
+The queue data give the active queue capacity by county and technology group in two categories:
+"IA Executed" capacity (active requests with an executed interconnection agreement) and "All Active" capacity (all active requests, including those with a missing agreement status).
+The annual limit is built within ReEDS from these two values:
+it equals the IA Executed capacity in the first constrained year and rises linearly to the All Active capacity over a phase-in period, after which it is held constant.
+The constraint is applied for a limited number of calendar years and is only enforced in modeled years that fall inside that window;
+with sparse model years (for example 5-year steps) it may apply in fewer years or not at all.
 
-To avoid infeasibility, the constraint allows a technology to be built over the capacity limits with a penalty of $10,000/kW.
+To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty of \$10,000/kW.
+Each unit of capacity above the limit is penalized once, so capacity that was penalized in an earlier year is not charged again in later years.
+The penalty is a modeling penalty rather than a system cost: it is reported separately and is not included in the reported system costs.
+
+```{admonition} Interconnection queue settings
+- The queue data are in `inputs/capacity_exogenous/interconnection_queues.csv`.
+- `interconnection_data` (default `2026`) in `inputs/scalars.csv`: First year of capacity deployment that counts against the limit (the year after the queue data vintage).
+- `interconnection_start` (default `2027`) in `inputs/scalars.csv`: First constrained year, in which the limit equals the IA Executed capacity.
+- `GSw_QueuePhaseinYears` (default `3`): Number of years over which the limit rises to the All Active capacity.
+If set to `0`, the All Active capacity applies from the first constrained year on.
+- `GSw_QueueConstraintYears` (default `3`): Number of calendar years, starting in `interconnection_start`, in which the constraint is applied.
+If set to `0`, the constraint is turned off.
+With the default `yearset` of 5-year steps no modeled year falls in the default window, so the constraint is inactive; setting `GSw_QueueConstraintYears` to `4` applies it in 2030 with the All Active capacity as the limit.
+- `queue_penalty` in `inputs/scalars.csv` (in 2004\$/MW): Penalty for capacity deployed above the limit.
+- The `cap_above_limit` output gives the capacity newly above the limit (and so penalized) in each modeled year, and the `queue_penalty_cost` output gives the resulting penalty.
+```
+
+
+#### Unit-level investments
+
+ReEDS is formulated as a linear program by default.
+If desired, the user can choose to formulate and solve ReEDS as a mixed-integer linear program (MILP),
+forcing generation capacity for specified technology types to be added in integer multiples of a fixed technology-dependent unit size.
+
+This experimental capability has been demonstrated on systems with up to 54 model zones and 3 technologies using the whole-unit constraint.
+Only new endogenous capacity investments are subject to the whole-unit constraint;
+retirements, upgrades, and exogenous planned capacity additions are not.
+
+Because solve time for MILPs can increase exponentially with the number of integer variables,
+and because individual unit capacities represent a small fraction of zonal capacity in most of the 90 default ReEDS zones
+(meaning that the integer-unit constraint has a small effect on zonal capacity),
+this capability is turned off by default.
+
+```{admonition} Unit-level investments
+Unit-level investments can be activated by setting the `GSw_UnitInvTechs` switch to a `/`-delimited list of technologies, using the naming conventions and unit sizes found in `inputs/plant_characteristics/unitsize_atb.csv`.
+For example, setting `GSw_UnitInvTechs` to `nuclear/nuclear-smr/gas-cc` will require large nuclear capacity investments to occur in 1000 MW chunks, small nuclear in 300 MW chunks, and gas combined cycle in 247 MW chunks.
+Large MILPs can take a very long time to solve;
+solve time may be able to be reduced by increasing the MIP gap via the `epgap` parameter (default 1%) in the appropriate solver file in the `reeds/solver` folder.
+```
 
 
 ### Regional Parameter Variations and Adjustments
@@ -1706,7 +1750,7 @@ Gas prices vary by census division.
 To avoid sharp boundaries between regions, the gas price in each model zone can be defined as the average over multiple census divisions, weighted by the distance from the zone centroid to the census division boundary.
 The distance weighting is controlled by the `GSw_GasRegionSmooth` switch;
 an exponential decay length of 150 km is used by default.
-If `GSw_GasRegionSmooth` is set to 0, the 1:1 zone:census-division mapping in {numref}`figure-hierarchy` is instead used directly.
+If `GSw_GasRegionSmooth` is set to 0, the 1:1 zone:census-division mapping in {numref}`figure-spatial_layers_states` is instead used directly.
 ```
 
 The natural gas fuel prices also include time-based price adjustors.
@@ -3617,8 +3661,10 @@ The AEO scenarios were used to estimate parameters for the following NG price-co
 P_{r,t} = \alpha + \alpha_r + \alpha_t + \alpha_{r,t} + \beta_{\text{nat}}Q_{\text{nat},t} + \beta_rQ_{r,t}
 ```
 
-where $P_{r,t}$ is the price of natural gas (in \$/MMBtu) in region $r$ and year $t$; the $\alpha$ parameters are the intercept terms of the supply curves with adjustments made based on region ($\alpha_r$), year ($\alpha_t$), and the region-year interaction ($\alpha_{r,t}$); $\beta_{\text{nat}}$ is the coefficient for the national NG demand ($Q_{\text{nat}}$, in quads); and $\beta_r$ is the coefficient for the regional NG demand ($Q_{r,t}$) in region $r$.
+where $P_{r,t}$ is the price of natural gas (in \$/MMBtu) in region $r$ and year $t$; the $\alpha$ parameters are the intercept terms of the supply curves with adjustments made based on region ($\alpha_r$), year ($\alpha_t$), and the region-year interaction ($\alpha_{r,t}$); $\beta_{\text{nat}}$ is the coefficient for the national NG demand ($Q_{\text{nat}}$, in quads[^quad]); and $\beta_r$ is the coefficient for the regional NG demand ($Q_{r,t}$) in region $r$.
 Note that the four $\alpha$ parameters in {eq}`ng-price-consumption` can in practice be represented using only $\alpha_{r,t}$.
+
+[^quad]: A quad is a quadrillion Btu, or 10<sup>15</sup> Btu.
 
 The $\beta$ terms are regressed from AEO scenarios using a demeaned fixed-effects ordinary least squares approach in two stages.
 
@@ -3641,8 +3687,6 @@ $$d\text{Price}(r, t, s) = \beta_{\text{reg}}(r) \cdot dQ_{\text{reg}}(r, t, s) 
 
 The 9 regional $\beta_{\text{reg}}$ values and 1 national $\beta_{\text{nat}}$ are then estimated jointly via ordinary least squares.
 The national and regional $\beta$ terms are reported in {numref}`figure-census-division-values`.
-
-[^ref65]: A quad is a quadrillion Btu, or 10<sup>15</sup> Btu.
 
 ```{figure} figs/docs/census-division-values.png
 :name: figure-census-division-values

@@ -777,3 +777,97 @@ def inv_param_exporter(
     reeds.io.write_to_inputs_h5(
         df_param, file_name, inputs_case, gamstype='parameter', units=units, comment=comment,
     )
+
+
+def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw, tech_groups):
+    """
+    Compute the CRF-based cost penalty for natural gas plants in states with
+    forced retirement policies.
+
+    A state's forced-retirement year is the earliest of:
+    - the forced retirement year of its GAS techs in forced_retirements
+    - the first year its CO2 cap in state_cap.csv reaches zero (if GSw_StateCap is on)
+
+    For each (state, forced-retirement year) pair, this function calculates
+    how much of a plant's remaining economic life is cut short by the policy.
+    The penalty is the ratio of the CRF over the truncated remaining life to
+    the CRF over the full evaluation period:
+    - value = 100 in or after the forced retirement year
+    - value > 1   if the plant would be forced to retire before its full economic life
+
+    If no forced-retirement states are in the modeled region, returns an
+    empty DataFrame with columns ['allt', 'st', 'value'].
+    """
+    # Earliest forced retirement year of GAS techs in each state
+    forced = reeds.io.read_input(inputs_case, 'forced_retirements')
+    forced.columns = ['i', 'st', 't']
+    gas_techs = [i.lower() for i in tech_groups['GAS']]
+    forced = forced.loc[forced['i'].str.lower().isin(gas_techs)]
+    retire_years = [forced.groupby('st')['t'].min()]
+
+    # A zero CO2 cap also discourages new gas builds
+    if int(sw['GSw_StateCap']):
+        state_cap = pd.read_csv(os.path.join(inputs_case, 'state_cap.csv'))
+        zero_cap = state_cap.loc[state_cap['metrictonCO2'] <= 0]
+        retire_years.append(zero_cap.groupby('*st')['t'].min().rename_axis('st'))
+
+    ng_st_forced = (
+        pd.concat(retire_years).groupby(level='st').min().astype(int)
+        .rename('*t').reset_index()
+    )
+
+    # No forced retirements in this region — write an empty parameter so GAMS still declares it
+    if ng_st_forced.empty:
+        ng_crf_penalty_st = pd.DataFrame(columns=['allt', 'st', 'value'])
+        reeds.io.write_to_inputs_h5(
+            ng_crf_penalty_st, 'ng_crf_penalty_st', inputs_case, gamstype='parameter',
+            units='unitless',
+            comment='cost adjustment for NG in states where all NG techs must be retired by a certain year',
+        )
+        return ng_crf_penalty_st
+
+    # Years when retirements are forced, and the model's active year range
+    forced_years = ng_st_forced['*t'].astype(int).unique()
+
+    # Real discount rate and full-life CRF for each year (the baseline)
+    fin = financials_sys.set_index('t').reindex(modeled_years)
+    d_real = fin['d_real'].values
+    base_crf = fin['crf'].values
+
+    # How many years remain between each build year t and each forced retirement year
+    diff = forced_years[None, :] - modeled_years[:, None]
+    # Effective remaining life: at least 1 year, at most the full evaluation period
+    n_eff = np.clip(diff, 1, sw['sys_eval_years'])
+
+    # CRF over the truncated life, then normalize by the full-life baseline
+    crf_vals = calc_crf(d_real[:, None], n_eff)
+
+    # 100 = prohibitive cost multiplier that blocks new NG builds in and after the forced retirement year
+    value_matrix = np.where(diff <= 0, 100.0, crf_vals / base_crf[:, None])
+
+    # Wrap results in a DataFrame indexed by build year, columns = forced years
+    crf_table = pd.DataFrame(value_matrix, index=modeled_years,
+                             columns=forced_years, dtype=float)
+    crf_table.index.name = 't'
+
+    # Reshape to long format: one row per (build year, forced year)
+    crf_long = (
+        crf_table.stack().rename('value')
+        .rename_axis(['t', '*t']).reset_index()
+    )
+
+    # Attach state labels by merging on the forced retirement year
+    ng_crf_penalty_st = (
+        ng_st_forced[['*t', 'st']].merge(crf_long, on='*t', how='left')
+        .rename(columns={'t': 'allt'})
+        [['allt', 'st', 'value']]
+        .round({'value': 2})
+    )
+
+    reeds.io.write_to_inputs_h5(
+        ng_crf_penalty_st, 'ng_crf_penalty_st', inputs_case, gamstype='parameter',
+        units='unitless',
+        comment='cost adjustment for NG in states where all NG techs must be retired by a certain year',
+    )
+
+    return ng_crf_penalty_st

@@ -1044,10 +1044,19 @@ def write_miscellaneous_files(
 
     ### Single column from input table ###
 
-    pd.read_csv(
-        os.path.join(reeds_path,'inputs','emission_constraints','ng_crf_penalty.csv'), index_col='t',
-    )[sw['GSw_NG_CRF_penalty']].rename_axis('*t').to_csv(
-        os.path.join(inputs_case,'ng_crf_penalty.csv')
+    ng_carb_lifetime_cost_adjust = (
+        pd.read_csv(
+            os.path.join(reeds_path, 'inputs', 'emission_constraints', 'ng_crf_penalty.csv'),
+            index_col='t',
+        )
+        [sw['GSw_NG_CRF_penalty']]
+        .rename_axis('allt')
+        .rename('value')
+    )
+    reeds.io.write_to_inputs_h5(
+        ng_carb_lifetime_cost_adjust, 'ng_carb_lifetime_cost_adjust', inputs_case,
+        gamstype='parameter', units='unitless',
+        comment='cost adjustment for NG with full-region zero-carbon policy',
     )
 
     gwp = pd.read_csv(
@@ -1172,22 +1181,26 @@ def write_miscellaneous_files(
         os.makedirs(stresspath, exist_ok=True)
         prm_initial.xs(t, 0, 't').to_csv(os.path.join(stresspath, 'prm.csv'))
 
-    # Add capacity deployment limits based on interconnection queue data
-    queue_limit = pd.read_csv(
-        os.path.join(reeds_path,'inputs','capacity_exogenous','interconnection_queues.csv'))
-    # Only keep the next GSw_QueueConstraintYears
-    keepyears = [
-        i for i in queue_limit.set_index(['r','tg']).columns
-        if int(i) < scalars.this_year + int(sw.GSw_QueueConstraintYears)
-    ]
-    if len(keepyears):
-        print(f"Applying interconnection queue cap in {','.join(keepyears)}")
-    queue_limit = queue_limit[['r','tg']+keepyears].copy()
-    # Map counties to zones
-    queue_limit['r'] = queue_limit['r'].map(county2zone)
-    queue_limit = queue_limit.dropna(subset='r')
-
-    queue_limit = queue_limit.groupby(['tg', 'r']).sum().stack().rename_axis(['tg', 'r', 'allt'])
+    # Add capacity deployment limits based on interconnection queue data.
+    # interconnection_queues.csv gives the active queue capacity by county, technology
+    # group, and interconnection agreement (IA) status; the annual limit trajectory
+    # (IA Executed capacity in interconnection_start, rising linearly to the
+    # All Active capacity over GSw_QueuePhaseinYears) is built here in
+    # reeds.inputs.get_queue_limit() for the GSw_QueueConstraintYears calendar years
+    # starting in interconnection_start.
+    queue_capacity = reeds.inputs.get_queue_capacity(
+        county2zone=county2zone, case=reeds.io.standardize_case(inputs_case))
+    queue_limit = reeds.inputs.get_queue_limit(queue_capacity, sw, scalars)
+    queue_years = sorted(set(queue_limit.index.get_level_values('allt')))
+    if len(queue_years):
+        print(f"Applying interconnection queue cap in {','.join(map(str, queue_years))}")
+        # The constraint is only enforced in modeled years inside the window
+        if not any(y in queue_years for y in solveyears):
+            print(
+                'WARNING: No modeled year falls in the interconnection queue constraint '
+                f'window ({queue_years[0]}-{queue_years[-1]}), so the constraint is inactive; '
+                'adjust yearset or GSw_QueueConstraintYears if you intend the constraint to be active.'
+            )
     reeds.io.write_to_inputs_h5(
         queue_limit, 'queue_limit', inputs_case, gamstype='parameter', units='MW',
         comment='capacity deployment limit by region and technology based on interconnection queues',
@@ -1221,23 +1234,17 @@ def write_miscellaneous_files(
         comment='scenario probability (for stochastic optimization)',
     )
 
-    ## Unit sizes for ReEDS2PRAS
-    fpath_out = os.path.join(inputs_case, 'unitsize.csv')
-    if sw['pras_unitsize_source'] == 'atb':
-        shutil.copy(
-            os.path.join(reeds_path, 'inputs', 'plant_characteristics', 'unitsize_atb.csv'),
-            fpath_out,
-        )
-    elif sw['pras_unitsize_source'] == 'r2x':
-        fpath_in = os.path.join(reeds_path, 'inputs', 'plant_characteristics', 'pcm_defaults.json')
-        with open(fpath_in) as f:
-            pcm_defaults = json.load(f)
-        unitsize = pd.Series(
-            index=pcm_defaults.keys(),
-            data=[pcm_defaults[tech]['avg_capacity_MW'] for tech in pcm_defaults.keys()],
-            name='MW',
-        ).rename_axis('tech').dropna().astype(int)
-        unitsize.to_csv(fpath_out)
+    ### Unit sizes
+    unitsize = reeds.inputs.get_unitsizes(inputs_case)
+    ## Write csv for all techs for ReEDS2PRAS
+    unitsize.to_csv(Path(inputs_case, 'unitsize.csv'))
+    ## Write for only the techs subject to the discrete unit investment constraint for ReEDS
+    discrete_techs = reeds.inputs.parse_discrete_techs(sw.GSw_UnitInvTechs)
+    unitsize = unitsize.loc[discrete_techs]
+    reeds.io.write_to_inputs_h5(
+        unitsize.rename_axis('i'), 'unitsize', inputs_case, gamstype='parameter', units='MW',
+        comment='Characteristic unit sizes for generation technologies',
+    )
 
     # Rewrite report_params as GAMS-readable definitions
     param_csv_to_txt(
