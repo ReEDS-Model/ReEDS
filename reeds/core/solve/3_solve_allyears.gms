@@ -162,7 +162,7 @@ cc_scale(i,r,ccseason,t) = round(cc_scale(i,r,ccseason,t), 4) ;
 * --- Solve Supply Side ---
 *==============================
 
-solve ReEDSmodel using lp minimizing z ;
+solve ReEDSmodel using %GSw_ModelType% minimizing z ;
 
 * record objective function values 
 z_rep_inv(t)$tmodel(t) = Z_inv.l(t) ;
@@ -184,6 +184,26 @@ execute_unload 'gdxfiles%ds%%case%_load.gdx' ;
 
 *** Emission rates from this solve set import emissions in state CO2 caps in the next iteration
 $include reeds%ds%core%ds%solve%ds%4_post_solve_adjustments.gms
+
+* Recheck state CO2 caps with the updated import emission rates to decide whether to iterate
+state_cap_excess(s,st,t) = 0 ;
+state_cap_excess(s,st,t)
+    $[tmodel(t)
+    $(yeart(t)>=state_cap_start_yr)
+    $sum{tt, state_cap(st,tt) }
+    $Sw_StateCap] =
+    max(0, round(
+        sum{r$r_st(r,st), EMIT.l(s,"process","CO2",r,t) }
+        + sum{(h,r,rr,trtype)
+              $[r_st(r,st)$(not r_st(rr,st))$routes(rr,r,trtype,t)
+              $h_rep(h)
+              $(not (sum{e, emit_capped(s,e)} and not emit_cap(s,"CO2",t) and not emit_cap(s,"CO2e",t)))],
+              hours(h) * FLOW.l(s,rr,r,h,t,trtype)
+              * sum{tt$tprev(t,tt), co2_emit_rate_r(s,rr,tt) }
+        }
+        - state_cap(st,t)
+    )) ;
+execute_unload 'handoff%ds%reeds_data%ds%state_cap_check_%niter%.gdx' state_cap_excess ;
 
 *============================
 * --- Iteration Tracking ---

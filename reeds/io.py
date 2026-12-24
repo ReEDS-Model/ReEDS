@@ -810,13 +810,28 @@ def get_stress_period_szn(case, t, iteration, timetype=None):
     return period_szn
 
 
+def read_stress_file(case, t, iteration, fname, timetype=None):
+    """Read a stress period file for solve year t; intertemporal files keep year t's rows"""
+    path = get_stress_path(case, t, iteration, timetype)
+    df = pd.read_csv(Path(path, fname))
+    if path.name.startswith('stressalli') and ('t' in df.columns):
+        df = df.loc[df.t == int(t)].drop(columns='t')
+    return df
+
+
+def get_stress_szns(case, t, iteration, timetype=None):
+    """Stress periods (labeled as in set_szn.csv) modeled in solve year t"""
+    path = get_stress_path(case, t, iteration, timetype)
+    if path.name.startswith('stressalli'):
+        stress_szn_t = pd.read_csv(
+            Path(path, 'szn_stress_t.csv'), header=None, names=['szn', 't'])
+        return stress_szn_t.loc[stress_szn_t.t == int(t), 'szn'].tolist()
+    return pd.read_csv(Path(path, 'set_szn.csv'))['*szn'].tolist()
+
+
 def get_stress_prm(case, t, iteration, timetype=None):
     """Planning reserve margin (fraction) by region for solve year t, indexed by *r"""
-    path = get_stress_path(case, t, iteration, timetype)
-    prm = pd.read_csv(Path(path, 'prm.csv'))
-    if 't' in prm.columns:
-        prm = prm.loc[prm.t == int(t)].drop(columns='t')
-    return prm.set_index('*r')
+    return read_stress_file(case, t, iteration, 'prm.csv', timetype).set_index('*r')
 
 
 def get_scalars(case=None, full=False):

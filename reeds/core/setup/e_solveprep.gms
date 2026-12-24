@@ -10,7 +10,7 @@ Model ReEDSmodel /all/ ;
 * -- MODEL AND SOLVER OPTIONS --
 *=================================
 
-OPTION lp = %solver% ;
+OPTION %GSw_ModelType% = %solver% ;
 ReEDSmodel.optfile = %GSw_gopt% ;
 *treat fixed variables as parameters
 ReEDSmodel.holdfixed = 1 ;
@@ -167,6 +167,7 @@ parameter cap_iter(i,v,r,t,cciter)                      "--MW-- Power apacity by
           gen_iter(s,i,v,r,t,cciter)                      "--MWh-- Annual uncurtailed generation by iteration"
           cap_firm_iter(i,v,r,ccseason,t,cciter)        "--MW-- VRE Firm capacity by iteration"
           cap_energy_firm_iter(i,v,r,ccseason,t,cciter) "--MWh-- VRE Firm energy capacity by iteration"
+          state_cap_excess(s,st,t)                      "--metric tons CO2-- state CO2 cap excess using import emission rates from the latest solve"
 ;
 cap_iter(i,v,r,t,cciter) = 0 ;
 cap_energy_iter(i,v,r,t,cciter) = 0 ;

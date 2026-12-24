@@ -88,7 +88,7 @@ National Laboratory of the Rockies. ({{ cite_date_last_updated }}). *Model docum
 | m | meter |
 | MACRS | Modified Accelerated Cost Recovery System |
 | MATS | Mercury and Air Toxic Standards |
-| MILP | mixed integer/linear problem|
+| MILP | mixed-integer linear problem|
 | MISO | Midcontinent Independent System Operator |
 | MMBtu | million British thermal units |
 | MTTR | mean time to repair |
@@ -283,8 +283,10 @@ Schematic illustrating the iteration between ReEDS and PRAS in each model year.
 
 ### Model Formulation
 
-ReEDS uses a linear program that governs the evolution and operation of the generation and transmission system.
+By default, ReEDS is formulated as a linear program[^milp] that governs the evolution and operation of the generation and transmission system.
 It seeks to minimize power sector costs as it makes various operational and investment decisions, subject to a set of constraints on those decisions.
+
+[^milp]: ReEDS can alternatively be formulated as a mixed-integer linear problem (MILP) to force generation capacity to be added in integer numbers of fixed-size units, as discussed in the [Unit-level investments](#unit-level-investments) section.
 
 The objective function is a minimization of both capital and operating costs for the U.S. electric sector, including the following:
 
@@ -459,7 +461,7 @@ Because some aspects of system operations are modeled with interday constraints 
 each actual day must then be mapped to one of the modeled representative days,
 allowing a reconstructed chronological representation of the year ({numref}`figure-temporal-repdays`**c**).
 This mapping is performed in a second optimization,
-formulated as a mixed integer/linear problem (MILP),
+formulated as an assignment problem,
 to minimize the sum of absolute differences between each day's actual regional feature values and the feature values on the representative day to which it is mapped.
 
 ```{figure} figs/docs/temporal-repdays.png
@@ -513,9 +515,10 @@ Choices are `optimized` (for the method described above), `hierarchical` (for hi
 The default value of 33 periods is chosen as a trade-off between runtime and accuracy (both of which increase with the number of representative periods modeled).
 When using `GSw_HourlyClusterAlgorithm = optimized`, fewer periods may be required.
 If more periods are desired than the number identified by the optimized method, either set `GSw_HourlyClusterRegionLevel` to a finer region level (such as `r` or `st`) or set `GSw_HourlyClusterAlgorithm` to `hierarchical`.
-- `GSw_HourlyClusterMapMethod` (default `milp`): How to map actual periods to representative periods.
-'milp' minimizes the sum of absolute errors between representative and actual periods using a Mixed Integer Linear Program (MILP), but is slow;
-'bestfirst' is orders of magnitude faster when using many weather years in `GSw_HourlyWeatherYears`.
+- `GSw_HourlyClusterMapMethod` (default `assignment`): How to map actual periods to representative periods.
+'assignment' and 'milp' both find the mapping that minimizes the sum of absolute errors between representative and actual periods.
+'assignment' precomputes the error for every pairing of actual and representative periods and solves the resulting assignment problem using `scipy.optimize.linear_sum_assignment` {cite}`2016_crouse`;
+'milp' solves the same problem as a mixed integer linear program (MILP).
 The `bestfirst` algorithm iteratively matches representative periods to actual periods that are closest in (feature × region)-dimensional space,
 working its way out from each representative period until the representative period is mapped to a number of actual periods equal to its weight.
 ```
@@ -1560,6 +1563,29 @@ The limits are applied regionally by technology.
 To avoid infeasibility, the constraint allows a technology to be built over the capacity limits with a penalty of $10,000/kW.
 
 
+#### Unit-level investments
+
+ReEDS is formulated as a linear program by default.
+If desired, the user can choose to formulate and solve ReEDS as a mixed-integer linear program (MILP),
+forcing generation capacity for specified technology types to be added in integer multiples of a fixed technology-dependent unit size.
+
+This experimental capability has been demonstrated on systems with up to 54 model zones and 3 technologies using the whole-unit constraint.
+Only new endogenous capacity investments are subject to the whole-unit constraint;
+retirements, upgrades, and exogenous planned capacity additions are not.
+
+Because solve time for MILPs can increase exponentially with the number of integer variables,
+and because individual unit capacities represent a small fraction of zonal capacity in most of the 90 default ReEDS zones
+(meaning that the integer-unit constraint has a small effect on zonal capacity),
+this capability is turned off by default.
+
+```{admonition} Unit-level investments
+Unit-level investments can be activated by setting the `GSw_UnitInvTechs` switch to a `/`-delimited list of technologies, using the naming conventions and unit sizes found in `inputs/plant_characteristics/unitsize_atb.csv`.
+For example, setting `GSw_UnitInvTechs` to `nuclear/nuclear-smr/gas-cc` will require large nuclear capacity investments to occur in 1000 MW chunks, small nuclear in 300 MW chunks, and gas combined cycle in 247 MW chunks.
+Large MILPs can take a very long time to solve;
+solve time may be able to be reduced by increasing the MIP gap via the `epgap` parameter (default 1%) in the appropriate solver file in the `reeds/solver` folder.
+```
+
+
 ### Regional Parameter Variations and Adjustments
 
 For most generation technologies, regional cost multipliers are applied to reflect variations in installation costs across the United States (see {numref}`figure-regional-capital-cost-multipliers`).
@@ -1683,7 +1709,7 @@ Gas prices vary by census division.
 To avoid sharp boundaries between regions, the gas price in each model zone can be defined as the average over multiple census divisions, weighted by the distance from the zone centroid to the census division boundary.
 The distance weighting is controlled by the `GSw_GasRegionSmooth` switch;
 an exponential decay length of 150 km is used by default.
-If `GSw_GasRegionSmooth` is set to 0, the 1:1 zone:census-division mapping in {numref}`figure-hierarchy` is instead used directly.
+If `GSw_GasRegionSmooth` is set to 0, the 1:1 zone:census-division mapping in {numref}`figure-spatial_layers_states` is instead used directly.
 ```
 
 The natural gas fuel prices also include time-based price adjustors.
@@ -3594,8 +3620,10 @@ The AEO scenarios were used to estimate parameters for the following NG price-co
 P_{r,t} = \alpha + \alpha_r + \alpha_t + \alpha_{r,t} + \beta_{\text{nat}}Q_{\text{nat},t} + \beta_rQ_{r,t}
 ```
 
-where $P_{r,t}$ is the price of natural gas (in \$/MMBtu) in region $r$ and year $t$; the $\alpha$ parameters are the intercept terms of the supply curves with adjustments made based on region ($\alpha_r$), year ($\alpha_t$), and the region-year interaction ($\alpha_{r,t}$); $\beta_{\text{nat}}$ is the coefficient for the national NG demand ($Q_{\text{nat}}$, in quads); and $\beta_r$ is the coefficient for the regional NG demand ($Q_{r,t}$) in region $r$.
+where $P_{r,t}$ is the price of natural gas (in \$/MMBtu) in region $r$ and year $t$; the $\alpha$ parameters are the intercept terms of the supply curves with adjustments made based on region ($\alpha_r$), year ($\alpha_t$), and the region-year interaction ($\alpha_{r,t}$); $\beta_{\text{nat}}$ is the coefficient for the national NG demand ($Q_{\text{nat}}$, in quads[^quad]); and $\beta_r$ is the coefficient for the regional NG demand ($Q_{r,t}$) in region $r$.
 Note that the four $\alpha$ parameters in {eq}`ng-price-consumption` can in practice be represented using only $\alpha_{r,t}$.
+
+[^quad]: A quad is a quadrillion Btu, or 10<sup>15</sup> Btu.
 
 The $\beta$ terms are regressed from AEO scenarios using a demeaned fixed-effects ordinary least squares approach in two stages.
 
@@ -3618,8 +3646,6 @@ $$d\text{Price}(r, t, s) = \beta_{\text{reg}}(r) \cdot dQ_{\text{reg}}(r, t, s) 
 
 The 9 regional $\beta_{\text{reg}}$ values and 1 national $\beta_{\text{nat}}$ are then estimated jointly via ordinary least squares.
 The national and regional $\beta$ terms are reported in {numref}`figure-census-division-values`.
-
-[^ref65]: A quad is a quadrillion Btu, or 10<sup>15</sup> Btu.
 
 ```{figure} figs/docs/census-division-values.png
 :name: figure-census-division-values

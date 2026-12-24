@@ -987,7 +987,7 @@ def main(sw, t, iteration=0, logging=True):
 
     #%% Raise an error if it's the final iteration and metrics still exceed the threshold
     if (
-        ((iteration + 1) == int(sw.GSw_PRM_StressIterateMax))
+        (iteration == int(sw.GSw_PRM_StressIterateMax))
         and (len(failed))
     ):
         err = (
@@ -1007,6 +1007,18 @@ def main(sw, t, iteration=0, logging=True):
             raise ValueError(err)
 
 
+def copy_intertemporal(casedir, iteration):
+    """Reuse stressalli{iteration} for the next iteration when only other inputs changed"""
+    inputs_case = os.path.join(casedir, 'inputs_case')
+    shutil.copytree(
+        os.path.join(inputs_case, f'stressalli{iteration}'),
+        os.path.join(inputs_case, f'stressalli{iteration+1}'),
+        dirs_exist_ok=True,
+        ignore=shutil.ignore_patterns(
+            'new_stress_periods.csv', 'period_szn_update.csv', 'prm_update.csv'),
+    )
+
+
 def merge_intertemporal(casedir, iteration):
     """
     Combine each solve year's stress periods and PRM into inputs_case/stressalli{iteration+1}
@@ -1020,10 +1032,9 @@ def merge_intertemporal(casedir, iteration):
     period_update = os.path.join(newpath, 'period_szn_update.csv')
     prm_update = os.path.join(newpath, 'prm_update.csv')
 
-    ## Nothing changed, so reuse this iteration's inputs
+    ## Nothing changed, so leave out set_h.csv to stop iterating
     if not (os.path.isfile(period_update) or os.path.isfile(prm_update)):
-        print(f'No stress period or PRM updates, so copying stressalli{iteration}')
-        shutil.copytree(oldpath, newpath, dirs_exist_ok=True)
+        print('No stress period or PRM updates')
         return
 
     years = pd.read_csv(

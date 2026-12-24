@@ -52,7 +52,10 @@ def writescripterrorcheck(script, errorcode=18):
     """
     """
     if LINUXORMAC:
-        return f'if [ $? != 0 ]; then echo "{script} returned $?" >> gamslog.txt; exit {errorcode}; fi\n'
+        return (
+            f'rc=$?; if [ $rc != 0 ]; then echo "{script} returned $rc" >> gamslog.txt; '
+            f'exit {errorcode}; fi\n'
+        )
     else:
         return f'if not %errorlevel% == 0 (echo {script} returned %errorlevel%\ngoto:eof\n)\n'
 
@@ -207,71 +210,13 @@ def stop_after_input_processing(OPATH, reeds_path, casedir, caseSwitches):
     OPATH.writelines('\n' + ('exit' if LINUXORMAC else 'goto:eof') + '\n\n')
 
 
-def setup_sequential_year(
-        cur_year, prev_year, next_year,
-        caseSwitches, hpc,
-        solveyears, casedir, batch_case, toLogGamsString, OPATH, logger,
-    ):
-    ## Get save file (for this year) and restart file (from previous year)
-    savefile = f"{batch_case}_{cur_year}i0"
-    restartfile = batch_case if cur_year == min(solveyears) else f"{batch_case}_{prev_year}i0"
-
-    ## Run the ReEDS LP
-    if (cur_year >= min(solveyears)):
-        ## solve one year
-        OPATH.writelines(
-            reeds.inputs.solvestring_sequential(
-                batch_case, caseSwitches,
-                cur_year, next_year, prev_year, restartfile,
-                toLogGamsString, hpc,
-            ))
-        OPATH.writelines(writescripterrorcheck(f"3_solve_oneyear.gms_{cur_year}"))
-        OPATH.writelines(f'python {logger} --year={cur_year}\n')
-
-        if int(caseSwitches['GSw_ValStr']):
-            OPATH.writelines("python valuestreams.py" + '\n')
-
-        ## check to see if the restart file exists
-        OPATH.writelines(writeerrorcheck(os.path.join("g00files", savefile + ".g*")))
-
-    ## Run resource adequacy (RA) calculations if it not the final solve year and if not skipping RA
-    if ((
-        (cur_year < max(solveyears))
-        and (next_year > int(caseSwitches['GSw_SkipRAyear']))
-    ) or (cur_year == max(solveyears))):
-        OPATH.writelines(
-            f"\npython {Path('reeds', 'resource_adequacy', 'ra_calcs.py')} {next_year} {cur_year} {casedir}\n")
-        ## Check to make sure RA ran successfully; quit otherwise
-        OPATH.writelines(
-            writeerrorcheck(os.path.join(
-                "handoff", "reeds_data", f"ccdata_{cur_year}.gdx")))
-
-    ## delete the previous restart file unless we're keeping them
-    if (cur_year > min(solveyears)) and (not int(caseSwitches['keep_g00_files'])):
-        write_delete_file(
-            checkfile=os.path.join("g00files", savefile + ".g00"),
-            deletefile=os.path.join("g00files", restartfile + '.g00'),
-            PATH=OPATH,
-        )
-
-
 def setup_sequential(
-        caseSwitches, reeds_path, hpc,
-        solveyears, casedir, batch_case, toLogGamsString, OPATH, logger,
+        caseSwitches, reeds_path, solveyears, casedir, OPATH,
     ):
     ### loop over solve years
     for i in range(len(solveyears)):
         ## current year is the value in solveyears
         cur_year = solveyears[i]
-
-        if cur_year < max(solveyears):
-            ## next year becomes the next item in the solveyears vector
-            next_year = solveyears[i+1]
-        ## Get previous year if after first year
-        if i:
-            prev_year = solveyears[i-1]
-        else:
-            prev_year = solveyears[i]
 
         ### make an indicator in the batch file for what year is being solved
         big_comment(f'Year: {cur_year}', OPATH)
@@ -279,18 +224,11 @@ def setup_sequential(
         ### Write the tax credit phaseout call
         OPATH.writelines(f"python {Path('reeds','core','solve','1_tc_phaseout.py')} {cur_year} {casedir}\n\n")
 
-        ### Write the GAMS LP and resource adequacy calls
-        if int(caseSwitches['GSw_PRM_StressIterateMax']):
-            OPATH.writelines(
-                f"python {Path('reeds','core','solve','solve.py')} {casedir} {cur_year}\n"
-            )
-            OPATH.writelines(writescripterrorcheck(f"solve.py_{cur_year}"))
-        else:
-            setup_sequential_year(
-                cur_year, prev_year, next_year,
-                caseSwitches, hpc,
-                solveyears, casedir, batch_case, toLogGamsString, OPATH, logger,
-            )
+        ### Write the GAMS CEM and resource adequacy calls
+        OPATH.writelines(
+            f"python {Path('reeds','core','solve','solve.py')} {casedir} {cur_year}\n"
+        )
+        OPATH.writelines(writescripterrorcheck(f"solve.py_{cur_year}"))
 
         if int(caseSwitches['GSw_CheckInputs']):
             ### Run input parameter error checks after the first solve year (since financial
@@ -307,21 +245,15 @@ def setup_sequential(
             f"python {Path('reeds','resource_adequacy','diagnostic_plots.py')} "
             f"--reeds_path={reeds_path} --casedir={casedir} --t={cur_year} &\n")
 
+        ## Run value streams postprocessing if turned on and this is the last solve year
+        if int(caseSwitches['GSw_ValStr']) and (cur_year == max(solveyears)):
+            OPATH.writelines(f"python {Path(reeds_path,'postprocessing','valuestreams.py')}\n")
+            OPATH.writelines(writescripterrorcheck('valuestreams.py')+'\n')        
+
 
 def setup_intertemporal(
-        caseSwitches, startiter, hpc,
-        solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
+        caseSwitches, reeds_path, solveyears, casedir, batch_case, OPATH,
     ):
-    ### first save file from e_solveprep is just the case name
-    savefile = batch_case
-    ### if this is the first iteration
-    if startiter == 0:
-        ## restart file becomes the previous calls save file
-        restartfile = savefile
-    elif startiter > 0:
-        ## resume from the previous save, not the current iteration number
-        restartfile = f"{batch_case}_{startiter - 1}"
-
     ### 6_data_dump.gms uses compile-time years, so include it once per solve year,
     ### in order since some parameters accumulate
     Path(casedir, 'reeds', 'core', 'solve', '6_data_dump_allyears.gms').write_text(''.join(
@@ -330,68 +262,18 @@ def setup_intertemporal(
         for t, tnext in zip(solveyears, solveyears[1:] + solveyears[-1:])
     ))
 
-    ## Validate the initial restart file before the first solved iteration in either
-    ## a fresh or resumed intertemporal run.
-    OPATH.writelines(writeerrorcheck(os.path.join("g00files", restartfile + ".g*")))
+    ### Write the GAMS CEM and resource adequacy calls for all iterations
+    OPATH.writelines(writeerrorcheck(os.path.join("g00files", batch_case + ".g*")))
+    OPATH.writelines(
+        f"python {Path('reeds','core','solve','solve.py')} {casedir}\n"
+    )
+    OPATH.writelines(writescripterrorcheck("solve.py"))
 
-    ### GSw_Int_MaxIter counts iterations after the initial solve
-    niter = int(caseSwitches['GSw_Int_MaxIter']) + 1
-
-    ### for the number of iterations we have...
-    for i in range(startiter,niter):
-        ## make an indicator in the batch file for what iteration is being solved
-        big_comment(f'Iteration: {i}', OPATH)
-        ## call the intertemporal solve
-        savefile = batch_case + "_" + str(i)
-        ## create tcphaseout multiplier files for all solve years
-        OPATH.writelines(f"python {Path('reeds','core','solve','1_tc_phaseout.py')} all {casedir}\n")
-        OPATH.writelines(writescripterrorcheck("1_tc_phaseout.py_all"))
+    ### Run resource adequacy plots in background
+    for t in solveyears:
         OPATH.writelines(
-            reeds.inputs.solvestring_intertemporal(
-                batch_case, caseSwitches, i, restartfile, toLogGamsString, hpc,
-                stress_year=f'alli{i}',
-            )
-        )
-
-        ## check to see if the save file exists
-        OPATH.writelines(writeerrorcheck(os.path.join("g00files",savefile + ".g*")))
-
-        ## Run resource adequacy calculations for each solve year
-        for t, tnext in zip(solveyears, solveyears[1:] + solveyears[-1:]):
-            if (tnext > int(caseSwitches['GSw_SkipRAyear'])) or (t == max(solveyears)):
-                OPATH.writelines(
-                    f"\npython {Path('reeds', 'resource_adequacy', 'ra_calcs.py')} "
-                    f"{tnext} {t} {casedir} --iteration={i}\n")
-                OPATH.writelines(writeerrorcheck(os.path.join(
-                    "handoff", "reeds_data", f"ccdata_{t}.gdx")))
-
-        ## Combine the years' stress periods and PRM for the next iteration
-        if i < niter-1:
-            OPATH.writelines(
-                f"python {Path('reeds', 'resource_adequacy', 'stress_periods.py')} "
-                f"{casedir} --iteration={i}\n")
-            OPATH.writelines(writeerrorcheck(os.path.join(
-                "inputs_case", f"stressalli{i+1}", "set_h.csv")))
-
-        ## Run resource adequacy calculations (no need to run for final iteration);
-        ## the ccdata handoff only exists for the capacity credit formulation
-        if (i < niter-1) and int(caseSwitches['GSw_PRM_CapCredit']):
-            ## TODO: Run the RA calculations via ra_calcs.py for each solve year
-            ## (needs to be reimplemented)
-
-            ## merge all the resulting gdx files
-            ## the output file will be for the next iteration
-            nextiter = i+1
-            gdxmergedfile = os.path.join(
-                'handoff', 'reeds_data', f'ccdata_merged_{nextiter}')
-            OPATH.writelines(
-                'gdxmerge ' + os.path.join('handoff', 'reeds_data', 'ccdata*')
-                + f' output={gdxmergedfile} \n')
-            ## check to make sure previous calls were successful
-            OPATH.writelines(writeerrorcheck(gdxmergedfile+".gdx"))
-
-        ## restart file becomes the previous save file
-        restartfile = savefile
+            f"python {Path('reeds','resource_adequacy','diagnostic_plots.py')} "
+            f"--reeds_path={reeds_path} --casedir={casedir} --t={t} &\n")
 
     if caseSwitches['GSw_ValStr'] != '0':
         OPATH.writelines( "python valuestreams.py" + '\n')
@@ -656,7 +538,8 @@ def setupEnvironment(
         if WORKERS <= 0:
             raise ValueError(f'Provided {WORKERS} but must be a positive integer')
 
-    if 'int' in df_cases.loc['timetype'].tolist() or 'win' in df_cases.loc['timetype'].tolist():
+    ## Intertemporal runs skip finished iterations on their own
+    if 'win' in df_cases.loc['timetype'].tolist():
         if reschoice==1:
             startiter = int(input('Iteration to start from (recall it starts at zero): '))
 
@@ -1004,13 +887,11 @@ def write_batch_script(
         ################################
         if caseSwitches['timetype'] == 'seq':
             setup_sequential(
-                caseSwitches, reeds_path, hpc,
-                solveyears, casedir, batch_case, toLogGamsString, OPATH, logger,
+                caseSwitches, reeds_path, solveyears, casedir, OPATH,
             )
         elif caseSwitches['timetype'] == 'int':
             setup_intertemporal(
-                caseSwitches, startiter, hpc,
-                solveyears, casedir, endyear, batch_case, toLogGamsString, modeledyears, OPATH,
+                caseSwitches, reeds_path, solveyears, casedir, batch_case, OPATH,
             )
         elif caseSwitches['timetype'] == 'win':
             setup_window(
@@ -1027,10 +908,13 @@ def write_batch_script(
             OPATH.writelines("setlocal enabledelayedexpansion\n")
         ### Intertemporal solves save all years together, so use the last iteration
         if caseSwitches['timetype'] == 'int':
-            restartfile = os.path.join(
-                'g00files', f"{batch_case}_{int(caseSwitches['GSw_Int_MaxIter'])}")
+            fpath = os.path.join(casedir, "reeds", "core", "terminus", "get_last_iter.py")
             OPATH.writelines(
-                f'r={restartfile}\n' if LINUXORMAC else f'set "r={restartfile}"\n'
+                f'r=$(python {fpath} {batch_case})\n'
+                if LINUXORMAC else
+                f'for /f "delims=" %%i in '
+                f'(\'python {fpath} {batch_case}\')'
+                f' do set "r=%%i"\n'
             )
         ### If not iterating, run for iteration 0
         elif not int(caseSwitches['GSw_PRM_StressIterateMax']):
@@ -1049,6 +933,7 @@ def write_batch_script(
                 f'(\'python {fpath} {batch_case} {max(solveyears)}\')'
                 f' do set "r=%%i"\n'
             )
+        report_switches = ['GSw_calc_powfrac', 'FINITO_dollaryear', 'GSw_UnitInv']
         OPATH.writelines(
             f"gams {Path('reeds','core','terminus','report.gms')}"
             + f" o={os.path.join('lstfiles',f'report_{batch_case}.lst')}"
@@ -1057,8 +942,8 @@ def write_batch_script(
             + ' gdxcompress=1'
             + toLogGamsString
             + f"--fname={batch_case}"
-            + f" --GSw_calc_powfrac={caseSwitches['GSw_calc_powfrac']}"
-            + f" --FINITO_dollaryear={caseSwitches['FINITO_dollaryear']} \n"
+            + ''.join([f' --{s}={caseSwitches[s]}' for s in report_switches])
+            + '\n'
         )
         OPATH.writelines(writescripterrorcheck("report.gms"))
         if not LINUXORMAC and int(caseSwitches['GSw_FINITO_Link']) != 1:

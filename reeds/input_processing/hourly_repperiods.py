@@ -182,9 +182,10 @@ def cluster_profiles(profiles_fitperiods, sw, forceperiods_yearperiod):
         )
         ### Optimize the assignment of actual days to representative days
         mapfunc = {
+            'assignment': reeds.timeseries.match_act2rep_assignment,
             'milp': reeds.timeseries.match_act2rep_milp,
             'bestfirst': reeds.timeseries.match_act2rep_bestfirst,
-        }[sw.get('GSw_HourlyClusterMapMethod', 'milp')]
+        }[sw.get('GSw_HourlyClusterMapMethod', 'assignment')]
         a2r = mapfunc(
             profiles_period_mean=profiles_keepyears.round(4),
             iweights=iweights,
@@ -727,6 +728,13 @@ def main(
         }).to_csv(os.path.join(stresspath, 'period_szn.csv'), index=False)
         stressperiods_seed[['szn','t']].drop_duplicates().to_csv(
             os.path.join(stresspath, 'szn_stress_t.csv'), index=False, header=False)
+        ## Seed stress periods with the reason they were chosen, for plots
+        forceperiods_t = (
+            pd.DataFrame(columns=['property','region','reason','year','yperiod','szn','t'])
+            if 'user' in sw.GSw_PRM_StressModel
+            else stressperiods_write.rename_axis('t').reset_index()
+        )
+        forceperiods_t.to_csv(os.path.join(stresspath, 'forceperiods.csv'), index=False)
         ## User-defined stress periods have no state peak days (as in the per-year files above)
         ces_peakday_t = (
             pd.DataFrame(columns=['st','szn','t']) if 'user' in sw.GSw_PRM_StressModel
