@@ -5,7 +5,6 @@ beccs_max
 can-imports
 coal-CCS_mod
 coal-CCS_max
-* flexible CCS technology options that use coal as fuel
 coal-CCS-F1
 coal-CCS-F2
 coal-CCS-F3
@@ -17,6 +16,7 @@ CofireNew
 CofireOld
 csp-ns
 distpv
+h2-fuel-cell
 Gas-CC
 Gas-CC_H_1x1
 Gas-CC_H_2x1
@@ -26,7 +26,6 @@ Gas-CC_H_1x1-CCS_mod
 Gas-CC_H_1x1-CCS_max
 Gas-CC_H_2x1-CCS_mod
 Gas-CC_H_2x1-CCS_max
-* flexible CCS technology options that use natural gas as fuel
 Gas-CC-CCS-F1
 Gas-CC-CCS-F2
 Gas-CC-CCS-F3
@@ -155,26 +154,10 @@ csp4_11
 csp4_12
 dr_shed_1
 dr_shed_2
-evmc_storage_1
-evmc_storage_2
-evmc_storage_3
-evmc_storage_4
-evmc_storage_5
-evmc_storage_6
-evmc_storage_7
-evmc_storage_8
-evmc_storage_9
-evmc_storage_10
-evmc_shape_1
-evmc_shape_2
-evmc_shape_3
-evmc_shape_4
-evmc_shape_5
-evmc_shape_6
-evmc_shape_7
-evmc_shape_8
-evmc_shape_9
-evmc_shape_10
+dr_shape_1
+dr_shape_2
+dr_shift_1
+dr_shift_2
 hydD
 hydND
 hydSD
@@ -215,17 +198,11 @@ egs_nearfield_7
 egs_nearfield_8
 egs_nearfield_9
 egs_nearfield_10
-* consuming technologies
-* electrolyzer == h2 production from electricity
 electrolyzer
-* smr = steam methane reforming
 smr
 smr_ccs
-* dac == direct air capture
 dac
-* dac_gas == direct air capture fueled by natural gas
 dac_gas
-* upgrade technologies
 Gas-CT_H2-CT
 Gas-CC_H2-CC
 CoalOldUns_CoalOldScr

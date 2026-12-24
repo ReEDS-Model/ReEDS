@@ -63,6 +63,7 @@ nuclear-smr,Nuclear-SMR
 caes,CAES
 pumped-hydro,Pumped-Hydro
 can-imports,Canadian Imports
+h2-fuel-cell,H2-Fuel-Cell
 canada,Canadian Imports
 h2-ct,H2-CT
 h2-cc,H2-CC
@@ -92,8 +93,8 @@ wind-ons*,Onshore Wind
 csp*,CSP
 csp-ns*,CSP
 dr_shed*,DR Shed
-evmc_storage*,EVMC_Storage
-evmc_shape*,EVMC_Shape
+dr_shape*,DR Shape
+dr_shift*,DR Shift
 hyd*,Hydropower
 egs_allkm_*,Geothermal
 geohydro_allkm_*,Geothermal

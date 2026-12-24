@@ -15,10 +15,6 @@
 
 ### Relevant sources or documentation <!-- if any, otherwise delete -->
 
-
-## Charge code for review
-
-
 ## Validation, testing, and comparison report(s)
 
 <!--
@@ -44,7 +40,7 @@ Include additional illustrative plots describing input data, methods, testing, a
 
 ### Details to double-check
 <!-- Delete or ~~strikethrough~~ if not relevant for this PR -->
-- [ ] Charge code provided for review
+- [ ] Charge code provided to reviewers
 - [ ] Included comparison reports for appropriate test cases
 - [ ] Documentation updated if necessary
   <!--
@@ -54,20 +50,23 @@ Include additional illustrative plots describing input data, methods, testing, a
   - postprocessing_tools.md: User/developer-facing description of scripts in postprocessing folder
   - README.md files: User/developer facing description of individual input folders
   -->
+- [ ] If switches have been added or modified in `cases.csv`, allowed values are specified in the "Choices" column or checked in `reeds/checks.py`
 - If input data added/modified:
   - [ ] Dollar year recorded and converted to 2004$ for GAMS
   - [ ] Timeseries are in Central Time
   - [ ] Units are specified
   - [ ] Preprocessing steps have been documented and committed to [ReEDS_Input_Processing](https://github.com/ReEDS-Model/ReEDS_Input_Processing)
   - [ ] New large data files handled with .h5 instead of .csv
+  - [ ] New .csv data files are rounded to a reasonable number of decimal places (≤2 for costs and capacity, ≤6 for lat/lon)
+  - [ ] If new parameters are added to `d_objective.gms`, they are included in `objective_function_params.yaml` for completeness checking
   - [ ] If spatially resolved inputs are modified, the following visualizations for each file are included in the PR description (time-averaged if the inputs are time-resolved):
     - [ ] Map of absolute values before
     - [ ] Map of absolute values after
     - [ ] Map of differences: (after - before) or (after / before)
-  - If entries are added/removed/changed in the EIA-NEMS unit database:
-    - [ ] Changes have been committed to [ReEDS_Input_Processing](https://github.com/ReEDS-Model/ReEDS_Input_Processing)
-    - [ ] `hourlize/resource.py` was rerun to regenerate the existing/prescribed VRE capacity data
-- [ ] Code formatting standardized <!-- Coding conventions: https://pages.github.nrel.gov/ReEDS/ReEDS-2.0/internal/developer_best_practices.html#coding-standards-and-conventions -->
+  - [ ] If entries are added/removed/changed in the EIA-NEMS unit database, associated changes have been committed to [ReEDS_Input_Processing](https://github.com/ReEDS-Model/ReEDS_Input_Processing)
+- [ ] If new variables related to system operations have been added to `c_model.gms`/`d_objective.gms`, they have an `s` (stochastic scenario) index and they are included in `unfix_op.gms` (to release them when using dispatch mode)
+- [ ] If new constraints related to capacity investments have been added to `c_model.gms`, they have a `$(not Sw_PCM)` conditional (to release them when using dispatch mode)
+- [ ] Code formatting standardized <!-- Coding conventions: https://reeds-model.github.io/ReEDS/developer_best_practices.html#coding-standards-and-conventions -->
 - [ ] Reusable functions used where possible instead of copy/pasted code
 
 ### General information to guide review
@@ -76,7 +75,7 @@ Include additional illustrative plots describing input data, methods, testing, a
 - [ ] No large data file(s) added/modified
 - [ ] No substantive impact on runtime for full-US reference case
 - [ ] No substantive impact on folder size for full-US reference case
-- [ ] No change to process flow (runbatch.py, d_solve_iterate.py)
+- [ ] No change to process flow (runreeds.py, reeds/core/solve/solve.py)
 - [ ] No change to code organization
 - [ ] No change to package requirements (environment.yml or Project.toml)
 
@@ -84,41 +83,41 @@ Include additional illustrative plots describing input data, methods, testing, a
 
 ### Tag points of contact here if you would like additional review of the relevant parts of the model
 <!-- Model dimensions -->
-<!-- - [ ] County resolution: @lserpe -->
-<!-- - [ ] Demand data: @ahamilto -->
-<!-- - [ ] Emissions: @apham -->
-<!-- - [ ] Financial calculations: @wcole -->
-<!-- - [ ] FINITO: @molmezt or @cavraam -->
+<!-- - [ ] County resolution: @louisaserpe -->
+<!-- - [ ] Demand data: @ahamilton5 -->
+<!-- - [ ] Emissions: @atpham88 -->
+<!-- - [ ] Financial calculations: @wesleyjcole -->
+<!-- - [ ] FINITO: @bsergi or @cavraam -->
 <!-- - [ ] Hybrids: @aschleif -->
-<!-- - [ ] Monte Carlo: @vduraes -->
-<!-- - [ ] Sparse chronology or interday diurnal storage: @ychen10 -->
-<!-- - [ ] State policies: @wcole or @aschleif -->
-<!-- - [ ] Stress periods, resource adequacy, or ReEDS2PRAS/Julia: @pbrown -->
+<!-- - [ ] Monte Carlo: @bsergi -->
+<!-- - [ ] Sparse chronology or interday diurnal storage: @Yunzhi-Chen -->
+<!-- - [ ] State policies: @wesleyjcole or @aschleif -->
+<!-- - [ ] Stress periods, resource adequacy, or ReEDS2PRAS/Julia: @patrickbrown4 -->
 <!-- - [ ] Supply curves, hourlize, reeds_to_rev: @bsergi -->
-<!-- - [ ] Time resolution: @pbrown -->
-<!-- - [ ] Water cooling: @jcarag or @scohen -->
+<!-- - [ ] Time resolution: @patrickbrown4 -->
+<!-- - [ ] Water cooling: @jcarag or @stuartcohen8 -->
 
 <!-- Pre/Postprocessing -->
-<!-- - [ ] Dispatch mode (run_pcm.py): @pbrown -->
-<!-- - [ ] Github actions: @kminderm -->
+<!-- - [ ] Dispatch mode (run_pcm.py): @patrickbrown4 -->
+<!-- - [ ] Github actions: @kennedy-mindermann -->
 <!-- - [ ] Health impacts: @bsergi -->
-<!-- - [ ] Input data structure and processing: @cobika -->
+<!-- - [ ] Input data structure and processing: @kodiobika -->
 <!-- - [ ] Interactive plots (bokeh, vizit): @mmowers -->
 <!-- - [ ] Land use: @bsergi -->
-<!-- - [ ] R2X: @psanchez -->
-<!-- - [ ] Retail rates: @wcole -->
-<!-- - [ ] Static plots (single_case_plots.py, compare_cases.py): @pbrown -->
-<!-- - [ ] Tableau: @ahamilto -->
+<!-- - [ ] R2X: @pesap -->
+<!-- - [ ] Retail rates: @wesleyjcole -->
+<!-- - [ ] Static plots (single_case_plots.py, compare_cases.py): @patrickbrown4 -->
+<!-- - [ ] Tableau: @ahamilton5 -->
 <!-- - [ ] Technology value (reValue, valuestreams.py): @mmowers -->
 
 <!-- Technologies -->
-<!-- - [ ] Batteries: @wcole -->
-<!-- - [ ] EV managed charging (EVMC): @mvanatta -->
+<!-- - [ ] Batteries: @wesleyjcole -->
+<!-- - [ ] Demand Response (DR): @louisaserpe -->
 <!-- - [ ] Fossil, CCS, or DAC: @mbrown1 -->
-<!-- - [ ] Geothermal: @ssharma2 -->
-<!-- - [ ] Hydropower or PSH: @scohen -->
+<!-- - [ ] Geothermal: @shashwatsharma24 -->
+<!-- - [ ] Hydropower or PSH: @stuartcohen8 -->
 <!-- - [ ] Hydrogen: @bsergi -->
-<!-- - [ ] Nuclear: @wcole -->
-<!-- - [ ] Solar: @wcole -->
-<!-- - [ ] Transmission: @pbrown -->
+<!-- - [ ] Nuclear: @wesleyjcole -->
+<!-- - [ ] Solar: @wesleyjcole -->
+<!-- - [ ] Transmission: @patrickbrown4 -->
 <!-- - [ ] Wind: @mmowers -->

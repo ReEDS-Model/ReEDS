@@ -3,8 +3,8 @@ import numpy as np
 import os
 import sys
 import itertools
-
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
+from pathlib import Path
+sys.path.append(str(Path(__file__).parent.parent))
 import reeds
 
 
@@ -110,25 +110,22 @@ def build_dfs(years, techs, vintage_definition, year_map):
 
 
 def import_sys_financials(
-    financials_sys_suffix,
+    sw,
+    scalars,
     inflation_df,
     modeled_years,
     years,
     year_map,
-    sys_eval_years,
     scen_settings,
-    co2_incentive_length,
-    h2_incentive_length,
 ):
     '''
     Import system-wide financial parameters, and calculate discount rate from them
-
     '''
 
     # Import and merge on inflation rate data
     sys_financials = import_data(
         file_root='financials_sys',
-        file_suffix=financials_sys_suffix,
+        file_suffix=sw['financials_sys_suffix'],
         indices=['t'],
         scen_settings=scen_settings,
     )
@@ -153,7 +150,7 @@ def import_sys_financials(
     sys_financials = sys_financials.set_index('t')
 
     # Calculate pvf_capital.
-    sys_financials['pvf_capital'] = 1
+    sys_financials['pvf_capital'] = 1.
     for year in np.arange(np.min(modeled_years) + 1, np.max(years) + 1):
         sys_financials.loc[year, 'pvf_capital'] = (
             sys_financials.loc[year - 1, 'pvf_capital'] / sys_financials.loc[year - 1, 'd_real']
@@ -171,10 +168,13 @@ def import_sys_financials(
     sys_financials = sys_financials.reset_index()
 
     # Calculate the capital recovery factor for each year (for pvf_onm for sequential mode).
-    sys_financials['crf'] = calc_crf(sys_financials['d_real'], sys_eval_years)
+    sys_financials['crf'] = calc_crf(sys_financials['d_real'], sw['sys_eval_years'])
 
-    sys_financials['crf_co2_incentive'] = calc_crf(sys_financials['d_real'], co2_incentive_length)
-    sys_financials['crf_h2_incentive'] = calc_crf(sys_financials['d_real'], h2_incentive_length)
+    sys_financials['crf_co2_incentive'] = calc_crf(
+        sys_financials['d_real'],
+        scalars['co2_capture_incentive_length'],
+    )
+    sys_financials['crf_h2_incentive'] = calc_crf(sys_financials['d_real'], scalars['h2_ptc_length'])
 
     # Merge on year_map for the model year column
     # As an inner merge, this removes any extraneous years, that weren't part of year_map
@@ -183,12 +183,12 @@ def import_sys_financials(
     return sys_financials
 
 
-def read_regional_cap_cost_diff(inputs_case):
+def read_regional_cap_cost_diff(fpath):
     """
     Read file and reshape to long format.
     Column names are |-delimited tech groups, so broadcast to individual tech groups.
     """
-    dfin = pd.read_csv(os.path.join(inputs_case, 'regional_cap_cost_diff.csv'), index_col='r')
+    dfin = pd.read_csv(fpath, index_col='r')
     dictout = {}
     for tech_groups in dfin:
         for tech_group in tech_groups.split('|'):
@@ -221,10 +221,11 @@ def import_data(
 
 
     '''
-    if file_root == 'regional_cap_cost_diff':
-        df = read_regional_cap_cost_diff(os.path.join(scen_settings.inputs_case))
+    fpath = Path(reeds.io.reeds_path, 'inputs', 'financials', f'{file_root}_{file_suffix}.csv')
+    if file_root == 'reg_cap_cost_diff':
+        df = read_regional_cap_cost_diff(fpath)
     else:
-        df = pd.read_csv(os.path.join(scen_settings.inputs_case, f'{file_root}.csv'))
+        df = pd.read_csv(fpath)
 
     # Expand tech groups, if there is an 'i' column and the argument is True
     if 'i' in df.columns and expand_tech_groups is True:
@@ -290,8 +291,8 @@ def import_data(
     if check_for_dups is True:
         df_index_check = df[indices].copy()
         if len(df_index_check) != len(df_index_check.drop_duplicates()):
-            print('Error: Duplicate entries for', file_root, file_suffix, 'on indices', indices)
-            sys.exit()
+            err = f'Error: Duplicate entries for {file_root} {file_suffix} on indices {indices}'
+            raise ValueError(err)
 
     return df
 
@@ -445,9 +446,6 @@ def import_and_mod_incentives(
             'itc_energy_comm_bonus',
         ]
     ].copy()
-    itc_df.loc[itc_df['itc_energy_comm_bonus'] != 0, 'itc_energy_comm_bonus'] = (
-        1 - itc_df['itc_energy_comm_bonus']
-    )
     itc_df = itc_df[itc_df['itc_frac'] != 0.0]
     itc_df = itc_df.merge(expander, on=['safe_harbor'], how='left')
     itc_df['t'] = itc_df['t_start_construction'] + itc_df['safe_harbor_buffer']
@@ -744,7 +742,9 @@ def adjust_ptc_values(df_ivt):
     return df_ivt
 
 
-def inv_param_exporter(df, modeled_years, parameter, indices, file_name, output_dir):
+def inv_param_exporter(
+    df, modeled_years, parameter, indices, file_name, inputs_case, units='', comment='',
+):
     '''
     General exporter for investment parameters, to be used in the GAMS model.
 
@@ -756,35 +756,118 @@ def inv_param_exporter(df, modeled_years, parameter, indices, file_name, output_
 
     # For investment parameters we only care about modeled_year values
     # Skip this step if there is no 't' index, inducated by modeled_years=None
-    if 't' in indices:
-        df = df[df['t'].isin(modeled_years)]
+    for tcol in ['t', 'allt']:
+        if tcol in indices:
+            df = df[df[tcol].isin(modeled_years)]
 
     df_param = df[indices + [parameter]].drop_duplicates()
     df_check_size = df[indices].drop_duplicates()
 
     if len(df_param) != len(df_check_size):
-        print(
+        err = (
             'Attempting to collapse parameter down, but it varies across a non-specified '
-            'index\nParameter:',
-            parameter,
-        )
-        print(
+            f'index\nParameter: {parameter}\n'
             'To debug, use df_param.duplicated(indices), pick something that is duplicated, '
             'then filter down to that\nin the larger df, looking for reasons why it would '
             'vary across the indices given.'
         )
-        sys.exit()
+        raise ValueError(err)
 
     df_param[parameter] = np.round(df_param[parameter], 6)
-    ### Add '*' to first column name so GAMS reads it as a comment
-    df_param = df_param.rename(
-        columns={c: (f'*{c}' if not i else c) for i, c in enumerate(df_param.columns)}
+    reeds.io.write_to_inputs_h5(
+        df_param, file_name, inputs_case, gamstype='parameter', units=units, comment=comment,
     )
-    df_param.to_csv(os.path.join(output_dir, f'{file_name}.csv'), index=False, header=True)
 
 
-def param_exporter(df, parameter, file_name, output_dir):
-    """Export parameters"""
-    ### Add '*' to first column name so GAMS reads it as a comment
-    df = df.rename(columns={c: (f'*{c}' if not i else c) for i, c in enumerate(df.columns)})
-    df.round(5).to_csv(os.path.join(output_dir, f'{file_name}.csv'), index=False, header=True)
+def calc_ng_crf_penalty_st(inputs_case, modeled_years, financials_sys, sw, tech_groups):
+    """
+    Compute the CRF-based cost penalty for natural gas plants in states with
+    forced retirement policies.
+
+    A state's forced-retirement year is the earliest of:
+    - the forced retirement year of its GAS techs in forced_retirements
+    - the first year its CO2 cap in state_cap.csv reaches zero (if GSw_StateCap is on)
+
+    For each (state, forced-retirement year) pair, this function calculates
+    how much of a plant's remaining economic life is cut short by the policy.
+    The penalty is the ratio of the CRF over the truncated remaining life to
+    the CRF over the full evaluation period:
+    - value = 100 in or after the forced retirement year
+    - value > 1   if the plant would be forced to retire before its full economic life
+
+    If no forced-retirement states are in the modeled region, returns an
+    empty DataFrame with columns ['allt', 'st', 'value'].
+    """
+    # Earliest forced retirement year of GAS techs in each state
+    forced = reeds.io.read_input(inputs_case, 'forced_retirements')
+    forced.columns = ['i', 'st', 't']
+    gas_techs = [i.lower() for i in tech_groups['GAS']]
+    forced = forced.loc[forced['i'].str.lower().isin(gas_techs)]
+    retire_years = [forced.groupby('st')['t'].min()]
+
+    # A zero CO2 cap also discourages new gas builds
+    if int(sw['GSw_StateCap']):
+        state_cap = pd.read_csv(os.path.join(inputs_case, 'state_cap.csv'))
+        zero_cap = state_cap.loc[state_cap['metrictonCO2'] <= 0]
+        retire_years.append(zero_cap.groupby('*st')['t'].min().rename_axis('st'))
+
+    ng_st_forced = (
+        pd.concat(retire_years).groupby(level='st').min().astype(int)
+        .rename('*t').reset_index()
+    )
+
+    # No forced retirements in this region — write an empty parameter so GAMS still declares it
+    if ng_st_forced.empty:
+        ng_crf_penalty_st = pd.DataFrame(columns=['allt', 'st', 'value'])
+        reeds.io.write_to_inputs_h5(
+            ng_crf_penalty_st, 'ng_crf_penalty_st', inputs_case, gamstype='parameter',
+            units='unitless',
+            comment='cost adjustment for NG in states where all NG techs must be retired by a certain year',
+        )
+        return ng_crf_penalty_st
+
+    # Years when retirements are forced, and the model's active year range
+    forced_years = ng_st_forced['*t'].astype(int).unique()
+
+    # Real discount rate and full-life CRF for each year (the baseline)
+    fin = financials_sys.set_index('t').reindex(modeled_years)
+    d_real = fin['d_real'].values
+    base_crf = fin['crf'].values
+
+    # How many years remain between each build year t and each forced retirement year
+    diff = forced_years[None, :] - modeled_years[:, None]
+    # Effective remaining life: at least 1 year, at most the full evaluation period
+    n_eff = np.clip(diff, 1, sw['sys_eval_years'])
+
+    # CRF over the truncated life, then normalize by the full-life baseline
+    crf_vals = calc_crf(d_real[:, None], n_eff)
+
+    # 100 = prohibitive cost multiplier that blocks new NG builds in and after the forced retirement year
+    value_matrix = np.where(diff <= 0, 100.0, crf_vals / base_crf[:, None])
+
+    # Wrap results in a DataFrame indexed by build year, columns = forced years
+    crf_table = pd.DataFrame(value_matrix, index=modeled_years,
+                             columns=forced_years, dtype=float)
+    crf_table.index.name = 't'
+
+    # Reshape to long format: one row per (build year, forced year)
+    crf_long = (
+        crf_table.stack().rename('value')
+        .rename_axis(['t', '*t']).reset_index()
+    )
+
+    # Attach state labels by merging on the forced retirement year
+    ng_crf_penalty_st = (
+        ng_st_forced[['*t', 'st']].merge(crf_long, on='*t', how='left')
+        .rename(columns={'t': 'allt'})
+        [['allt', 'st', 'value']]
+        .round({'value': 2})
+    )
+
+    reeds.io.write_to_inputs_h5(
+        ng_crf_penalty_st, 'ng_crf_penalty_st', inputs_case, gamstype='parameter',
+        units='unitless',
+        comment='cost adjustment for NG in states where all NG techs must be retired by a certain year',
+    )
+
+    return ng_crf_penalty_st
