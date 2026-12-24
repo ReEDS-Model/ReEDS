@@ -21,14 +21,14 @@ reValue has two main purposes:
      - **res_marg_style**: *max_net_load_2012* is the only currently supported option, and assigns reserve margin prices equally to the peak net load hours. *max_load_price*, the other option, would assign reserve margin prices to the associated timeslice with max load prices, but this option only works on older versions of ReEDS.
      - **netload_num_hrs**: When **res_marg_style** = *max_net_load_2012*, this allows the user to specify the number of max net load hours to assign the reserve margin prices (default in ReEDS is 20, but the default here is 50 so that technologies don't randomly align with peak net load hours as often). Higher **netload_num_hrs** mean lower reserve margin prices in each hour, such that total value of firm capacity stays constant.
      - **netload_time_style**: When **res_marg_style** = *max_net_load_2012*, This allows the user to keep reserve margin prices at the hour level (**netload_time_style**=*hour*), or to assign prices to the entire timeslice(s) containing the hour(s) (**netload_time_style**=*timeslice*).
- 3. Run activated scenarios with `python reValue.py` (from the reeds2 conda environment).
- 4. Gather price and value metric outputs from output folder at *ReEDS-2.0/postprocessing/reValue/outputs_[timestamp]*. Here are the main outputs:
+ 3. Run activated scenarios with `python reValue.py` (from the `reeds` conda environment).
+ 4. Gather price and value metric outputs from output folder at *ReEDS/postprocessing/reValue/outputs_[timestamp]*. Here are the main outputs:
      - **reValue_out.csv**: This file contains the various value metrics:
          - *LVOE*: Value per unit energy
          - *LVOE_load*: Value per unit energy (load, or energy requirement, component. For *load* technology, this includes influence on operating reserves, state rps, and all model requirements that are linked to the LOAD variable)
          - *LVOE_rm*: Value per unit energy (reserve margin component)
          - *LVOE_or*: Value per unit energy (operating reserve component, only present if tech is not *load*)
-         - *LVOE_rps*: Value per unit energy (state rps component, only present if the tech is not *load*)
+         - *LVOE_rps*: Value per unit energy (state rps component, only present if the tech is not *load*). Based on representative-period prices only; value from the stress-period RPS/CES requirement (`GSw_StateRPS_Stress`) is not included.
          - *Pb_load_loc*: A benchmark price for the load component at this location (assuming flat block technology).
          - *Pb_rm_loc*: A benchmark price for the reserve margin component at this location (assuming flat block technology).
          - *Pb_load_nat*: A national benchmark price for the load component (assuming flat block technology).
@@ -38,4 +38,3 @@ reValue has two main purposes:
          - *VF_spatial*: Spatial component of value factor
          - *VF_interaction*: Spatio-temporal interaction, where *VF=VF_temporal\*VF_spatial\*VF_interaction*
      - **prices.csv**: This file contains prices for each ReEDS run and model year considered. The *type* column reflects total price by hour, *tot*, as well as the breakdown by service.
-

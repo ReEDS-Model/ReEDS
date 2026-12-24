@@ -3,6 +3,7 @@ Hydro,1
 Biopower,0.04
 beccs_mod,0.04
 beccs_max,0.04
+h2-fuel-cell,1
 gas-CT,0.08
 gas-CT_aero,0.08
 gas-CC,0.05
@@ -45,5 +46,5 @@ pvb1_1*pvb1_10,1
 pvb2_1*pvb2_10,1
 pvb3_1*pvb3_10,1
 dr_shed_1*dr_shed_2,1
-evmc_storage_1*evmc_storage_10,1
-evmc_shape_1*evmc_shape_10,1
+dr_shape_1*dr_shape_2,1
+dr_shift_1*dr_shift_2,1

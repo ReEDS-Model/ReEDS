@@ -62,6 +62,7 @@ This script creates a powerpoint file comparing the results of the cases provide
 The list of cases to compare can be provided in one of two ways: as a space-delimited list of filepaths, or as a single filepath to a .csv file in the format of postprocessing/example.csv.
 The first case in the list is treated as the base case, and other cases are all compared to that same case.
 `compare_cases.py` accepts command line arguments to modify the figures:
+
 - `--casenames` or `-n`: comma-delimited list of shorter case names to use in plots
 - `--titleshorten` or `-s`: characters to cut from start of case name (only used if no casenames)
 - `--startyear` or `-t`: First year to show
@@ -82,19 +83,19 @@ The first case in the list is treated as the base case, and other cases are all 
 Example for two cases:
 
 ```bash
-python postprocessing/compare_cases.py /Users/username/github/ReEDS-2.0/runs/v20250310_main_USA /Users/username/github/ReEDS-2.0/runs/v20250310_newthing_USA
+python postprocessing/compare_cases.py /Users/username/github/ReEDS/runs/v20250310_main_USA /Users/username/github/ReEDS/runs/v20250310_newthing_USA
 ```
 
 Example for three cases:
 
 ```bash
-python postprocessing/compare_cases.py /Users/username/github/ReEDS-2.0/runs/v20250310_main_USA /Users/username/github/ReEDS-2.0/runs/v20250310_newthing1_USA /Users/username/github/ReEDS-2.0/runs/v20250310_newthing2_USA
+python postprocessing/compare_cases.py /Users/username/github/ReEDS/runs/v20250310_main_USA /Users/username/github/ReEDS/runs/v20250310_newthing1_USA /Users/username/github/ReEDS/runs/v20250310_newthing2_USA
 ```
 
 Example for a .csv file of cases:
 
 ```bash
-python postprocessing/compare_cases.py /Users/username/github/ReEDS-2.0/postprocessing/example.csv
+python postprocessing/compare_cases.py /Users/username/github/ReEDS/postprocessing/example.csv
 ```
 
 ### Run PRAS: `postprocessing/run_reeds2pras.py`
@@ -103,10 +104,28 @@ The PRAS model is typically run multiple times during each ReEDS case (as long a
 This script reruns PRAS on a finished ReEDS case (provided by the single required command-line argument) and allows the settings to be changed.
 For example, to use a different number of samples than are specified by the default `pras_samples` switch, use the `-s/--samples` command-line argument.
 
-### Run a dispatch model: `run_pcm.py`
+### Parse a run for R2X: `postprocessing/run_r2x.py`
+
+This script converts a completed ReEDS run into an R2X system using `r2x-reeds`.
+Run it against a copy of the run directory because the parser can update input files in place.
+For example, with `uv` and Python 3.11:
+
+```bash
+uv run --python 3.11 --script postprocessing/run_r2x.py \
+  --reeds-run-path runs/example_case \
+  --scenario example_case \
+  --solve-year 2030 \
+  --weather-year 2012 \
+  --system-json example_system.json
+```
+
+The command writes `example_system.json` and an `example_system_time_series/` directory.
+Keep both together to reload the system.
+
+### Run a dispatch model: `postprocessing/run_pcm.py`
 
 This script reruns a completed ReEDS case as a dispatch simulation at higher time resolution.
-The operational constraints in `c_supplymodel.gms` are used directly, but the investment and capacity variables are fixed to their previously optimized values; only the operational variables are re-optimized.
+The operational constraints in `c_model.gms` are used directly, but the investment and capacity variables are fixed to their previously optimized values; only the operational variables are re-optimized.
 365 representative 1-day periods at 1-hour resolution are used by default, but these settings can be changed using the `-s/--switch_mods` switch.
 
 This approach is distinct from the [R2X](https://github.com/NatLabRockies/R2X) tool, which formats the results of a ReEDS case as inputs to a separate production cost modeling tool such as [Sienna](https://github.com/NREL-Sienna) or [PLEXOS](https://www.energyexemplar.com/plexos).

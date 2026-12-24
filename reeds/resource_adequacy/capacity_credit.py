@@ -1,0 +1,728 @@
+#%% IMPORTS
+import os
+import gdxpds
+import numpy as np
+import pandas as pd
+import reeds
+
+
+#%% Functions
+def get_relative_step_sizes(t, yearset, target_step):
+    '''
+    Checking the relative ReEDS temporal step sizes for this solve year and
+    any previous solve year, specified by 'target_step'
+    '''
+    i = yearset.index(t)
+    tnext = yearset[i+1]
+
+    j = yearset.index(target_step)
+    targ_prev = yearset[j-1]
+
+    relative_step_sizes = (tnext - t) / (target_step - targ_prev)
+    return relative_step_sizes
+
+
+def set_marg_vre_step_size(t, sw, gdx, hierarchy):
+    '''
+    Marginal vre step size has a default floor value of 1000 MW but
+    here we check to see if it needs to be higher. The function looks
+    back by the number of steps specified by 'marg_vre_steps' and computes
+    the max of the average new vre investment in those previous steps.
+    We take the max of that value and 1000 MW to set the set size.
+    The fuction also accounts for potentially varying step sizes in ReEDS.
+
+    Inputs
+    * marg_vre_steps [int]: Number of previous solve years to consider when
+      evaluating the marginal VRE step size (default: 2). Must be at least 1;
+      a value of 2 can help reduce oscillations. Solves that are more than
+      5 years from the previous solve are automatically dropped.
+    '''
+    # load yearset for getting various previous steps
+    yearset = gdx['tmodel_new'].allt.astype(int).tolist()
+
+    # collect list of previous years and their relative step sizes
+    prev_year_list = []
+    step_sizes = []
+    for step in range(int(sw['marg_vre_steps'])):
+
+        # try-except to handle cases where there aren't multiple steps to go back to
+        try:
+            target_last_step = yearset[yearset.index(t)-step]
+
+            # only look at steps beyond the previous year if the step sizes
+            # are less than 5 years
+            if (t - target_last_step) < 5:
+                step_sizes.append(get_relative_step_sizes(t, yearset, target_last_step))
+                prev_year_list.append(target_last_step)
+        except Exception:
+            print('First resource adequacy year so no previous steps')
+
+    relative_step_sizes = pd.DataFrame(list(zip(prev_year_list, step_sizes)),
+                                            columns=['t', 'step'])
+
+    # load investment data for all techs
+    techs = gdx['i_subsets'].pivot(columns='i_subtech',index='i',values='Value')
+    inv = gdx['inv_ivrt'].astype({'t':int})
+
+    # get investment from any previous steps under consideration
+    inv_last_years = inv[inv['t'].isin(prev_year_list)]
+    inv_vre = inv_last_years[inv_last_years['i'].isin(techs['VRE'].dropna().index)]
+
+    # map inv_vre to ccregions
+    r_ccreg = hierarchy[['r','ccreg']].drop_duplicates()
+    inv_vre = inv_vre.merge(r_ccreg, on = 'r')
+
+    # aggregate by tech and then and compute average across the appropriate
+    # geographic resolution - r for curtailment, ccreg for capacity credit
+    level = 'ccreg'
+    df = (
+        inv_vre.groupby([level, 't'], as_index=False).Value.sum()
+        .groupby(['t'], as_index=False).Value.mean()
+    )
+    # adjust each previous step by its relative step size
+    df = df.merge(relative_step_sizes, on='t')
+    df['Value'] *= df['step']
+
+    # now get max across all previous steps and set as marg_vre_mw
+    marg_vre_mw = round(df['Value'].max(), 0)
+
+    marg_vre_mw_cc = int(max(int(sw['marg_vre_mw']), marg_vre_mw))
+    print(f'marg_vre_mw_cc set to {marg_vre_mw_cc}')
+
+    return marg_vre_mw_cc
+
+
+def calc_mean_forced_outage_rate(net_load, forced_outage_rate, top_hours_n, timeindex):
+    """Average forced outages over the highest net-load hours, using actual timestamps."""
+    ## The 'hour' index starts at 1, so subtract 1 to look up the corresponding timestamp
+    hour_indices = net_load.nlargest(top_hours_n, 'MW')['hour'].to_numpy() - 1
+    timestamps = timeindex[hour_indices]
+    return forced_outage_rate.loc[timestamps].mean()
+
+
+#%% Main function
+def reeds_cc(t, tnext, casedir):
+    '''
+    This function directs all of the capacity credit calculations for ReEDS
+    It writes out a gdx file which is then read back in to ReEDS during the
+    next iteration.
+    '''
+    #%% Get the switches
+    sw = reeds.io.get_switches(casedir)
+
+    #%% Set up log
+    log = reeds.log.makelog(
+        'capacity_credit.py',
+        os.path.join(sw['casedir'], 'gamslog.txt'),
+    )
+
+    #%% Load some inputs
+    inputs_case = os.path.join(casedir, 'inputs_case')
+    hierarchy = reeds.io.get_hierarchy(casedir).reset_index()
+    resources = pd.read_csv(os.path.join(inputs_case, 'resources.csv'))
+
+    reeds_data = os.path.join(casedir, 'handoff', 'reeds_data')
+    cap = pd.read_csv(os.path.join(reeds_data, f'max_cap_{t}.csv'))
+
+    gdx = gdxpds.to_dataframes(os.path.join(reeds_data, f'reeds_data_{t}.gdx'))
+    techs = gdx['i_subsets'].pivot(columns='i_subtech',index='i',values='Value')
+    techs.columns = techs.columns.str.lower()
+    r = gdx['rfeas']
+
+    cap_stor = cap.loc[
+        cap['i'].isin(gdx['storage_standalone'].i)
+        & ~cap['i'].isin(gdx['i_subsets'][gdx['i_subsets']['i_subtech'] == 'CONTINUOUS_BATTERY'].i)
+    ].rename(columns={'Value':'MW'})
+    cap_stor['duration'] = cap_stor.i.map(gdx['storage_duration'].set_index('i').Value)
+    cap_stor['MWh'] = cap_stor['MW'] * cap_stor['duration']
+    #Adding a check if there is no storage - populate with 0 MW and 0 MWh in each r
+    if cap_stor.empty:
+        stor_techs = gdx['storage_standalone'].i.tolist()
+        r_values = r['r'].tolist()
+        for tech_name in stor_techs:
+            for r_val in r_values:
+                cap_stor.loc[len(cap_stor)] = [tech_name,'', r_val,  0, 0, 0]
+                cap_stor['duration'] = cap_stor.i.map(gdx['storage_duration'].set_index('i').Value)
+
+    cap_stor_agg = cap_stor.merge(hierarchy[['r','ccreg']], on='r')
+    cap_stor_agg = cap_stor_agg.groupby('ccreg', as_index=False)[['MW','MWh']].sum()
+    sdb = gdx['sdbin'].rename(columns={'*':'bin'})[['bin']]
+
+    ### Get the marginal step size
+    marg_vre_mw_cc = set_marg_vre_step_size(t, sw, gdx, hierarchy)
+
+    ### Get the non-duplicated profiles
+    resource_profiles = resources.drop_duplicates('resource')
+
+    ### Get forced outage rates for thermal technologies
+    forced_outage_rate = reeds.io.get_outage_hourly(inputs_case,'forced')
+
+    tech_subset_table = reeds.techs.expand_GAMS_tech_groups(
+        reeds.techs.get_tech_subset_table(casedir).reset_index()
+    ).set_index('tech_group').i
+    techs_to_keep = tech_subset_table.loc['TEMP_DERATE'].tolist()
+    techs_to_drop = [
+        col for col in forced_outage_rate.columns.get_level_values('i').unique()
+        if col not in techs_to_keep
+    ]
+
+    forced_outage_rate = forced_outage_rate.drop(columns=techs_to_drop, level=0, errors='ignore')
+
+    # Remove the "8760" safety valve bin
+    safety_bin = max(sdb['bin'].values)
+    sdb = sdb[sdb['bin'] != max(sdb['bin'])]
+    sdb = [int(x) for x in sdb['bin']]
+
+    # Temporal definitions
+    ra_years = sw['resource_adequacy_years_list']
+    timeindex = reeds.timeseries.get_timeindex(ra_years)
+    h_dt_szn = pd.read_csv(os.path.join('inputs_case', 'rep', 'h_dt_szn.csv'))
+    ccseasons = []
+    if sw['cc_calc_annual']:
+        ccseasons += ['year']
+    if sw['cc_calc_seasonal']:
+        ccseasons += h_dt_szn['ccseason'].drop_duplicates().tolist()
+
+    ### Prepare the seasonal profiles
+    ## vre_gen needs to have tech_class_r columns
+    ## last version has (ccseason,year,h,hour) index
+    vre_gen = pd.read_hdf(os.path.join(reeds_data,f'vre_gen_exist_{t}.h5'))
+    ## vre_cf_marg has same columns and index as vre_gen
+    vre_cf_marg = pd.read_hdf(os.path.join(reeds_data,f'vre_cf_marg_{t}.h5'))
+
+    vregen_ccseason = {}
+    vregen_marginal_ccseason = {}
+    for ccseason in ccseasons:
+        if ccseason == 'year':
+            vregen_ccseason[ccseason] = vre_gen
+            vregen_marginal_ccseason[ccseason] = vre_cf_marg * marg_vre_mw_cc
+        else:
+            vregen_ccseason[ccseason] = vre_gen.loc[ccseason]
+            vregen_marginal_ccseason[ccseason] = (vre_cf_marg * marg_vre_mw_cc).loc[ccseason]
+
+    load_profiles = (
+        # HOURLY_PROFILES['load'].profiles
+        pd.read_hdf(os.path.join(reeds_data,f'load_{t}.h5'))
+        ### Map BA regions to ccreg's and sum over them
+        .rename(columns=hierarchy.set_index('r').ccreg)
+        .T.groupby(level=0).sum().T
+    )
+
+    # Initialize dataframes to store results
+
+    dict_cc_old = {}
+    dict_cc_mar = {}
+    dict_sdbin_size = {}
+    dict_mean_forced_outage_rate = {}
+    
+    #%% Loop over CCREGs
+    for ccreg in hierarchy['ccreg'].drop_duplicates():
+        #%  CCREG DATA
+        # ccreg = 'cc6'  # Uncomment for debugging
+        # ------- Get load profile, RECF profiles, VG capacity, storage
+        # capacity, and storage RTE for this CCREG -------
+
+        log.info('Calculating capacity credit for {}'.format(ccreg))
+
+        # Resources to be used
+        resources_ccreg = resource_profiles[resource_profiles['ccreg'] == ccreg]
+        resourcelist = (
+            slice(None) if sw['cc_all_resources']
+            else resources_ccreg.resource.tolist()
+        )
+
+        # Hourly profiles
+        load_profile_ccreg = load_profiles[ccreg]
+
+        forced_outage_rate_ccreg = forced_outage_rate.loc[
+            :, pd.IndexSlice[:, hierarchy.loc[hierarchy.ccreg == ccreg, 'r']]
+        ]
+
+        # Storage information
+        # Note that we only calculate storage capacity credit for storage in the same ccreg
+        cap_stor_agg_ccreg = cap_stor_agg[
+            cap_stor_agg['ccreg'] == ccreg].reset_index(drop=True)
+
+        try:
+            eff_charge = cap_stor_agg_ccreg['rte'].values[0]
+        except Exception:
+            eff_charge = float(sw['cc_default_rte'])
+
+        max_demand = load_profile_ccreg.max() / (1/float(sw['cc_max_stor_pen']))
+        reductions_considered = int(max_demand // float(sw['cc_stor_stepsize']))
+        peak_reductions = np.linspace(0, max_demand, reductions_considered)
+        # Skip CC calculation if number of reductions_considered is only 1.
+        # Avoids error in interpolation within cc_storage function.
+        if reductions_considered == 1:
+            continue
+
+        #%%  Loop over ccseasons
+        for ccseason in ccseasons:
+            #%%
+            # ccseason = 'winter'  # Uncomment for debugging
+            # Get the load and CF profiles for this ccseason
+            if ccseason == 'year':
+                load_profile_ccseason = load_profile_ccreg.copy()
+                hours_considered = int(sw['cc_ann_hours'])
+
+            else:
+                load_profile_ccseason = load_profile_ccreg.xs(
+                    ccseason, axis=0, level='ccseason').reset_index()
+                hours_considered = int(sw['GSw_PRM_CapCreditHours'])
+
+            # log.debug(ccseason, int(len(load_profile_ccseason) / 7))
+            ###### Calculate the capacity credit for each resource
+            cc_vg_results = cc_vg(
+                vg_power=vregen_ccseason[ccseason][resourcelist].values,
+                load=load_profile_ccseason[ccreg].values,
+                vg_marg_power=vregen_marginal_ccseason[ccseason][resourcelist].values,
+                top_hours_n=hours_considered, cap_marg=marg_vre_mw_cc)
+
+            ###### Store the existing and marginal capacity credit results
+            dict_cc_old[ccreg, ccseason] = pd.DataFrame({
+                'resource': resource_profiles.set_index('resource').loc[resourcelist].index,
+                'MW': cc_vg_results['cap_useful_MW'][:,0],
+            })
+
+            dict_cc_mar[ccreg, ccseason] = (
+                resource_profiles.loc[resource_profiles.resource.isin(resourcelist)]
+                .drop('ccreg', axis=1)
+                .assign(CC=cc_vg_results['cc_marg'])
+            )
+
+            net_load_ccreg_ccseason = (
+                load_profile_ccseason.drop(columns=ccreg)
+                .assign(MW=cc_vg_results['load_net'])
+                .sort_values(['MW'], ascending=False)
+            )
+            dict_mean_forced_outage_rate[ccreg, ccseason] = calc_mean_forced_outage_rate(
+                net_load_ccreg_ccseason, forced_outage_rate_ccreg,
+                hours_considered, timeindex,
+            )
+
+            ###### Calculate the storage capacity credit
+            # The call to this function gives the MWh required for each
+            # peak reduction capacity. For each data year, loop through
+            # and get get the MWh needed for each peak reduction capacity.
+            # Get a "ccseason_required_MWhs" for each year.
+            # Get the maximum value for each position in the array.
+            # Make a new "ccseason_required_MWhs" array to send to the
+            # cc_storage function.
+            # Call storage cc functions for existing and marginal
+            # conventional storage.
+            net_load_profile_timestamp = pd.DataFrame(
+                cc_vg_results['load_net'], load_profile_ccseason.year)
+            years = list(net_load_profile_timestamp.index.unique())
+
+            for y in years:
+                net_load_profile_temp = net_load_profile_timestamp.iloc[
+                    :, 0][net_load_profile_timestamp.index == y].to_numpy()
+                required_MWhs_temp, batt_powers = calc_required_mwh(
+                    load_profile=net_load_profile_temp.copy(),
+                    peak_reductions=peak_reductions.copy(),
+                    eff_charge=eff_charge, stor_buffer_minutes=float(sw['cc_stor_buffer']))
+
+                if years.index(y) == 0:
+                    required_MWhs = required_MWhs_temp.copy()
+                else:
+                    required_MWhs = np.maximum(required_MWhs, required_MWhs_temp)
+
+            # Get the peaking storage potential by duration
+            peaking_stor = cc_storage(
+                pr=peak_reductions.copy(),
+                re=required_MWhs.copy(),
+                sdb=sdb.copy(), log=log)
+
+            # Store the storage capacity credit along with the energy capacity.
+            # For the safety bin, compute MWh as safety_bin * cc_safety_bin_size.
+            dict_sdbin_size[ccreg, ccseason] = pd.concat([
+                peaking_stor[['duration', 'MW']],
+                pd.DataFrame({
+                    'duration': [safety_bin],
+                    'MW': float(sw['cc_safety_bin_size'])
+                }),
+            ], ignore_index=True)
+
+            def pivot_melt_data(df):
+                return pd.pivot_table(
+                    pd.melt(df,
+                        id_vars=['h','year','hour','i'],
+                        var_name='r'),
+                index=['year','hour','h'],
+                columns=['i','r'], values='value')
+
+    # ------ AGGREGATE OUTPUTS ------
+    cc_old = (
+        pd.concat(dict_cc_old, axis=0)
+        ### Drop the ccreg and numbered indices
+        .reset_index().drop(['level_2'], axis=1)
+        .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'MW':'value'})
+        .assign(t=str(tnext))
+        .merge(resources.drop('ccreg',axis=1), on='resource', how='left')
+    )
+    ### Reorder to match ReEDS convention
+    cc_old = cc_old.reindex(['i','r','ccreg','ccseason','t','value'], axis=1)
+
+    sdbin_size = (
+        pd.concat(dict_sdbin_size, axis=0)
+        ### Keep the ccreg and ccseason indices but drop the numbered index
+        .reset_index().drop('level_2', axis=1)
+        .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'duration':'bin'})
+        .astype({'bin':str})
+        .assign(t=str(tnext))
+        .reindex(['ccreg','ccseason','bin','t','MW'], axis=1)
+    )
+
+    cc_mar = (
+        pd.concat(dict_cc_mar, axis=0)
+        .reset_index().drop('level_2', axis=1)
+        .rename(columns={'level_0':'ccreg', 'level_1':'ccseason', 'CC':'value'})
+        .assign(t=str(tnext))
+    )
+    ### Reorder to match ReEDS convention
+    cc_mar = cc_mar.reindex(['i','r','ccreg','ccseason','t','value'], axis=1)
+
+    mean_forced_outage_rate = (
+        pd.concat(dict_mean_forced_outage_rate, names=('ccreg', 'ccseason'))
+        .rename('value')
+        .reset_index()
+        .assign(t=str(tnext))
+        .reindex(['i','r','ccseason','t','value'], axis=1)
+    )
+
+
+    # ---------------- RETURN A DICTIONARY WITH THE OUTPUTS FOR REEDS --------
+
+    cc_results = {
+        'cc_mar': cc_mar,
+        'cc_old': cc_old,
+        'sdbin_size': sdbin_size,
+        'mean_forced_outage_rate' : mean_forced_outage_rate,
+    }
+
+    return cc_results
+
+#%% Additional functions
+# ------------------ CALC CC OF EXISTING VG RESOURCES -------------------------
+# @numba.jit(cache=True)
+def cc_vg(vg_power, load, vg_marg_power, top_hours_n, cap_marg):
+    '''
+    Calculate the capacity credit of existing and marginal variable generation
+    capacity using a top hour approximation. More details on the methodology
+    used in this approximation can be found here:
+    //nrelnas01/ReEDS/8760_Method_Inputs/8760 Method Documentation
+    Args:
+        vg_power: numpy matrix containing power output profiles for all
+            hours_n for each variable generating resource
+        load: numpy array containing time-synchronous load profile for all
+            hours_n. Units: MW
+        cf_marg: numpy array containing capacity factor profiles for marginal
+            builds of each variable generating resource
+        top_hours_n: number of top hours to consider for the calculation
+        cap_marg: marginal capacity used to calculate marginal capacity credit
+    Returns:
+        cc_marg: marginal capacity credit for each variable generating resource
+        load_net: net load profile. Units: MW
+        top_hours_net: arguments for the highest net load hours in load_net,
+            length top_hours_n
+        top_hours: argumnets for the highest load hours in load, length
+            top_hours_n
+    Notes:
+        Currently only built for hourly profiles. Generalize to any duration
+            timestep.
+    '''
+
+    # number of hours in the load and CF profiles
+    hours_n = len(load)
+
+    # get the net load that must be met with conventional generation
+    load_net = load - np.sum(vg_power, axis=1)
+
+    # get the indices of the top hours of net load
+    top_hours_net = load_net.argsort()[np.arange(hours_n-1, (hours_n-top_hours_n)-1, -1)]
+
+    # get the indices of the top hours of load
+    top_hours = load.argsort()[np.arange(hours_n-1, (hours_n-top_hours_n)-1, -1)]
+
+    # get the differences and reductions in load as well as the ratio between the two
+
+    # load_ratio is the effective reduction in load from wind and PV for each top load
+    # hour, and is used to scale the contributions of wind and PV respectively
+    # see slide 5 of "\\nrelnas01\ReEDS\8760_Method_Inputs\8760 Method Documentation\
+    # VG Capacity credit allocation documentation.pptx" for additional details
+    load_dif = load[top_hours] - load_net[top_hours]
+    load_reduct = load[top_hours] - load_net[top_hours_net]
+    load_ratio = np.tile(
+        np.divide(
+            load_reduct, load_dif,
+            out=np.zeros_like(load_reduct),
+            where=load_dif != 0,
+        ).reshape(top_hours_n, 1),
+        (1, vg_power.shape[1])
+    )
+    # get the existing cc for each resource
+    gen_tech = (
+        vg_power[top_hours_net, :]
+        + np.where(
+            load_ratio < 1,
+            vg_power[top_hours, :]*load_ratio,
+            vg_power[top_hours, :]))
+
+    gen_sum = np.tile(
+        np.sum(gen_tech, axis=1).reshape(top_hours_n, 1),
+        (1, vg_power.shape[1]))
+
+    gen_frac = np.divide(
+        gen_tech, gen_sum,
+        out=np.zeros_like(gen_tech), where=gen_sum != 0)
+
+    cap_useful_MW = (
+        np.sum(
+            gen_frac
+            * np.tile(load_reduct.reshape(top_hours_n, 1), (1, vg_power.shape[1])),
+            axis=0)
+        / top_hours_n
+    ).reshape(vg_power.shape[1], 1)
+
+    # get the marg net load for each VG resource [hours x resources]
+    load_marg = (
+        np.tile(load_net.reshape(hours_n, 1), (1, vg_marg_power.shape[1]))
+        - vg_marg_power)
+
+    ### Get the peak net load hours [top_hours_n x resources]
+    peak_net_load = np.transpose(np.array(
+        ### np.partition returns the max top_hours_n values, unsorted; then np.sort sorts.
+        ### So we only sort top_hours_n values instead of the whole array, saving time.
+        [np.sort(
+            np.partition(load_marg[:,n], -top_hours_n)[-top_hours_n:]
+         )[::-1]
+         for n in range(load_marg.shape[1])]
+    ))
+
+    # get the reductions in load for each resource
+    load_reduct_marg = np.tile(
+        load_net[top_hours_net].reshape(top_hours_n, 1),
+        (1, vg_marg_power.shape[1])
+    ) - peak_net_load
+
+    # get the marginal CCs for each resource
+    cc_marg = np.sum(load_reduct_marg, axis=0) / top_hours_n / cap_marg
+
+    # setting the lower bound for marginal CC to be 0.01
+    cc_marg[cc_marg < 0.01] = 0.0
+
+    # round the outputs
+    load_net = np.around(load_net, decimals=3)
+    cc_marg = np.around(cc_marg, decimals=5)
+    cap_useful_MW = np.around(cap_useful_MW, decimals=5)
+
+    results = {
+        'load': load,
+        'load_net': load_net,
+        'cc_marg': cc_marg,
+        'cap_useful_MW': cap_useful_MW,
+        'top_hours_net': top_hours_net,
+        'peak_net_load': peak_net_load
+    }
+
+    return results
+
+
+# -------------------------CALC REQUIRED MWHS----------------------------------
+# @numba.jit(nopython=True, cache=True)
+def calc_required_mwh(load_profile, peak_reductions, eff_charge, stor_buffer_minutes):
+    '''
+    Determine the energy storage capacity required to acheive a certain peak
+        load reduction for a given load profile
+    Args:
+        load_profile: time-synchronous load profile
+        peak_reductions: set of peak reductions (in MW) to be tested
+        eff_charge: RTE of charging
+    Returns:
+        required_MWhs: set of energy storage capacities required for each peak
+            reduction size
+        batt_powers: corresponding peak reduction sizes for required_MWhs
+    '''
+
+    hours_n = len(load_profile)
+
+    inc = len(peak_reductions)
+    max_demands = np.tile(
+        (np.max(load_profile) - peak_reductions).reshape(inc, 1), (1, hours_n))
+    batt_powers = np.tile(peak_reductions.reshape(inc, 1), (1, hours_n))
+
+    poss_charges = np.minimum(batt_powers * eff_charge,
+                              (max_demands - load_profile) * eff_charge)
+    necessary_discharges = (max_demands - load_profile)
+
+    poss_batt_changes = np.where(necessary_discharges <= 0,
+                                 necessary_discharges, poss_charges)
+
+    batt_e_level = np.zeros([inc, hours_n])
+    batt_e_level[:, 0] = np.minimum(poss_batt_changes[:, 0], 0)
+    for n in np.arange(1, hours_n):
+        batt_e_level[:, n] = batt_e_level[:, n-1] + poss_batt_changes[:, n]
+        batt_e_level[:, n] = np.clip(batt_e_level[:, n], a_min=None,
+                                     a_max=0.0, out=batt_e_level[:, n])
+
+    required_MWhs = -np.min(batt_e_level, axis=1)
+
+    # This line of code will implement a buffer on all storage duration
+    # requirements, i.e. if the stor_buffer_minutes is set to 60 minutes
+    # then a 2-hour peak would be served by a 3-hour device, a 3-hour peak
+    # by a 4-hour device, etc.
+    stor_buffer_hrs = stor_buffer_minutes / 60
+    required_MWhs = required_MWhs + (batt_powers[:, 0] * stor_buffer_hrs)
+
+    return required_MWhs, batt_powers
+
+
+# --------------------- CALC CC OF MARGINAL STORAGE ---------------------------
+def cc_storage(pr, re, sdb, log=None):
+    """
+    Determine the theoretical peaking capacity (MW) for incrementally increasing
+    storage durations, based on the MW–MWh curve (pr, re).
+
+    Args:
+        pr (array-like):
+            Array of storage power capacities (MW) analyzed.
+        re (array-like):
+            Array of corresponding energy capacities (MWh).
+        sdb (list or array-like):
+            Storage duration bins (in hours) to evaluate (e.g., [2,4,6,8,...]).
+
+    Returns:
+        pd.DataFrame with columns:
+            - MW: The theoretical peaking potential for each bin.
+    """
+    # Initializing terms
+    ds = sdb.copy()
+    min_bin = min(ds)
+    ds.remove(min_bin)
+    peak_stor = pd.DataFrame(columns=['peaking potential', 'existing power'])
+
+    # Get the step size and make a smaller step size for interpolation
+    p_step = (pr[1] - pr[0])
+    rel_step = 100
+    p_step_small = p_step / rel_step
+
+    # Get duration and marginal duration as a function of storage penetration
+    dur = np.zeros(len(pr))
+    dur[1:] = re[1:] / pr[1:]
+    dur = dur.round(3)
+    dur_marg = np.zeros(len(pr))
+    for i in range(1, len(pr)):
+        dur_marg[i] = ((re[i] - re[i-1]) / (pr[i] - pr[i-1]))
+    dur_marg = dur_marg.round(3)
+
+    # ----------------------------------------------------------------
+    # 1) Determine peaking potential for the smallest duration bin
+    # ----------------------------------------------------------------
+
+    # Find the limit of 2-hour storage capacity
+    dur_temp = dur[dur <= min_bin].copy()
+    dur_marg_temp = dur_marg[dur_marg < float(min(ds))].copy()
+
+
+    # Case 1: Storage potential bleeds into the next bin's marginal addition
+    if len(dur_marg_temp) < len(dur_temp):
+        peak_stor.loc[min_bin, 'peaking potential'] = pr[len(dur_marg_temp)-1]
+
+    # Case 2: There's storage potential for the smallest bin
+    elif len(dur_temp) > 1:
+        # If the marginal duration is acceptable at the crossover point, find
+        # the crossover point.
+        lower_bound_p = pr[len(dur_temp) - 1]
+        upper_bound_p = pr[len(dur_temp)]
+        lower_bound_e = re[len(dur_temp) - 1]
+        upper_bound_e = re[len(dur_temp)]
+        min_p = np.linspace(lower_bound_p, upper_bound_p, (rel_step**2) + 1)
+        min_e = np.linspace(lower_bound_e, upper_bound_e, (rel_step**2) + 1)
+        min_dur = min_e / min_p
+        min_dur_temp = min_dur[min_dur <= min_bin].copy()
+        # If the duration is already the min duration, don't interpolate
+        if len(min_dur_temp) == 0:
+            peak_stor.loc[min_bin,'peaking potential'] = lower_bound_p
+        else:
+            # Find the max addition that could be made without exceeding the
+            # marginal duration limit.
+            dur_marg_test = min(min(ds), dur_marg[len(dur_temp)])
+            max_interp = ((p_step * (min(ds) - dur_marg_test))
+                          / (min(ds) - min_bin)) + lower_bound_p
+            # Set the peaking potential for the lowest bin to be the minimum
+            # between the crossover point and the maximum allowed interpolated
+            # value (limited by the marg duration and p_step size).
+            peak_stor.loc[min_bin, 'peaking potential'] = min(
+                max_interp, min_p[len(min_dur_temp) - 1])
+
+    # Case 3: No storage potential for the smallest bin
+    elif len(dur_temp) == 1:
+        peak_stor.loc[min_bin, 'peaking potential'] = 0
+
+    # ----------------------------------------------------------------
+    # 2) Determine peaking potential for the remaining duration bins
+    # ----------------------------------------------------------------
+    # Iterate through the rest of the storage duration bins to find the
+    # peaking potential.
+    for i in range(0, len(ds)):
+        d = ds[i]
+        try:
+            d1 = ds[i+1]
+        except Exception:
+            d1 = d * 2
+        e_base = 0
+        p_base = 0
+        for key in peak_stor.index:
+            e_base += peak_stor.loc[key, 'peaking potential'] * key
+            p_base += peak_stor.loc[key, 'peaking potential']
+        # First check to see if this bin size will be limited by marginal
+        # duration.
+        dur_marg_temp = dur_marg[dur_marg < float(d1)].copy()
+        p_temp = pr[len(dur_marg_temp) - 1] - p_base
+        e_temp = e_base + (p_temp * d)
+        e_test = re[len(dur_marg_temp) - 1]
+        if e_test <= e_temp:
+            peak_stor.loc[d, 'peaking potential'] = p_temp
+        else:
+            # Now add small incremental capacity until we reach the crossover
+            # point
+            error = 0
+            p = p_base
+            condition = True
+            while condition:
+                p_test = p + p_step_small
+                e_test = e_base + ((p_test - p_base) * d)
+                if np.interp(p_test, pr, re) >= e_test:
+                    condition = False
+                else:
+                    p += p_step_small
+                error += 1
+                if error > 1e7:
+                    log.info(d)
+                    condition = False
+                    log.info('**** Runaway while loop in capacity_credit.py')
+            # Find the max addition that could be made without exceeding the
+            # marginal duration limit
+            pr_temp = pr[pr <= p]
+            dur_marg_test = dur_marg[len(pr_temp) - 1]
+            max_interp = ((p_step * (d1 - dur_marg_test))
+                          / (d1 - d)) + pr_temp[-1]
+            # Set the peaking potential to be the minimum of the crossover
+            # point and  maximum interpolation value (limited by the marg
+            # duration and p_step size).
+            peak_stor.loc[d, 'peaking potential'] = min(max_interp, p) - p_base
+
+    peak_stor['existing power'] = 0
+
+    # ----------------------------------------------------------------
+    # 3) Prepare final output: duration and MW
+    # ----------------------------------------------------------------
+    peak_stor['peaking potential'] = pd.to_numeric(peak_stor['peaking potential'])
+    result = (
+        peak_stor[['peaking potential']]
+        .round(decimals=2)
+        .reset_index()
+        .rename(columns={'index': 'duration', 'peaking potential': 'MW'})
+    )
+
+    return result
