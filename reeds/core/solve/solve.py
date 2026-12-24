@@ -102,12 +102,11 @@ def main(casepath, t, overwrite=False):
                 os.path.join(
                     sw.casedir, 'g00files',
                     f"{os.path.basename(sw.casedir)}_{t}i{iteration}.g00"))
-            ## Check if the output of hourly_writetimeseries.py for this year/iteration
-            ## exists, indicating stress period calcluations finished (or that we're not
-            ## using stress periods)
+            ## Check if the stress period .gdx for the next iteration exists,
+            ## indicating stress period calculations finished
             and os.path.isfile(
                 os.path.join(
-                    sw.casedir, 'inputs_case', f'stress{t}i{iteration+1}', 'cf_vre.csv'))
+                    sw.casedir, 'inputs_case', f'stress{t}i{iteration+1}.gdx'))
             ## Check if resource adequacy calculations finished
             and os.path.isfile(
                 os.path.join(
@@ -123,7 +122,7 @@ def main(casepath, t, overwrite=False):
         ### (either because we're not iterating or because the threshold was met)
         if not os.path.isfile(
             os.path.join(
-                sw.casedir, 'inputs_case', f'stress{t}i{iteration+1}', 'set_h.csv')
+                sw.casedir, 'inputs_case', f'stress{t}i{iteration+1}.gdx')
         ):
             print('No new stress periods to add, so moving to next solve year')
             break

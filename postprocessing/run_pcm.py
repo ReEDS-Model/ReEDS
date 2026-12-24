@@ -14,6 +14,7 @@ sys.path.append(str(Path(__file__).parent.parent))
 import reeds
 from reeds.input_processing import hourly_repperiods
 from reeds.input_processing import hourly_writetimeseries
+from reeds.input_processing import h5_to_gdx
 from reeds.core.terminus.report_dump import write_dfdict
 
 
@@ -177,7 +178,11 @@ def main(casepath, t, switch_mods=switch_mods_default, label='', overwrite=False
         sw_pcm[key] = val
 
     # %% Write the inputs for PCM
-    if (not os.path.isdir(os.path.join(casepath, 'inputs_case', f'pcm_{label}'))) or overwrite:
+    inputs_case = Path(casepath, 'inputs_case')
+    pcm_h5 = Path(inputs_case, f'pcm_{label}.h5')
+    if (not pcm_h5.with_suffix('.gdx').is_file()) or overwrite:
+        ## Start from an empty .h5 so no tables from an earlier build are kept
+        pcm_h5.unlink(missing_ok=True)
         hourly_repperiods.main(
             sw=sw_pcm,
             reeds_path=reeds.io.reeds_path,
@@ -192,14 +197,21 @@ def main(casepath, t, switch_mods=switch_mods_default, label='', overwrite=False
             periodtype=f'pcm_{label}',
             make_plots=0,
         )
+        h5_to_gdx.main(casepath, h5path=pcm_h5, verbose=0)
     ## Write a set of empty "stress0" inputs to turn off stress periods for PCM
-    stresspath = os.path.join(casepath, 'inputs_case', 'stress0')
-    if (not os.path.isdir(stresspath)) or overwrite:
-        os.makedirs(stresspath, exist_ok=True)
-        pd.DataFrame(columns=['rep_period', 'year', 'yperiod', 'actual_period']).to_csv(
-            os.path.join(stresspath, 'period_szn.csv'),
-            index=False,
-        )
+    stress_h5 = Path(inputs_case, 'stress0.h5')
+    if (not stress_h5.with_suffix('.gdx').is_file()) or overwrite:
+        stress_h5.unlink(missing_ok=True)
+        ## No stress periods and zero PRM since we don't use stress periods for PCM
+        write = {
+            'period_szn': (
+                pd.DataFrame(columns=['rep_period', 'year', 'yperiod', 'actual_period']),
+                'none'),
+            'prm_year': (pd.DataFrame(columns=['r', 'Value']), 'parameter'),
+            'st_szn_stresspeak': (pd.DataFrame(columns=['st', 'allszn']), 'set'),
+        }
+        for key, (df, gamstype) in write.items():
+            reeds.io.write_to_inputs_h5(df, key, stress_h5, gamstype=gamstype, verbose=0)
         hourly_writetimeseries.main(
             sw=sw_pcm,
             reeds_path=reeds.io.reeds_path,
@@ -207,8 +219,7 @@ def main(casepath, t, switch_mods=switch_mods_default, label='', overwrite=False
             periodtype='stress0',
             make_plots=0,
         )
-        ## Set PRM to zero since we don't use stress periods for PCM
-        pd.DataFrame(columns=['*r','fraction']).to_csv(Path(stresspath, 'prm.csv'), index=False)
+        h5_to_gdx.main(casepath, h5path=stress_h5, verbose=0)
 
     # %% Run ReEDS optimization for specified year
     ### Get the restartfile and get the last year/iteration if t=0 and iteration='last'

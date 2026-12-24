@@ -546,50 +546,16 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
 
     # %%### If there are no periods, write empty dataframes and stop here
     if not len(period_szn):
+        ## Python-only tables need their column names; tables loaded by GAMS get
+        ## their GAMS columns in format_for_h5()
         write = {
-            'set_h': ['*h'],
-            'set_szn': ['*szn'],
-            'h_preh': ['*h','preh'],
-            'szn_actualszn': ['*season', 'actual_period'],
-            'numpartitions': ['*actual_period', 'next_actual_period'],
-            'nextpartition': ['*actual_period', 'next_actual_period'],
-            'h_szn': ['*h','season'],
             'h_dt_szn': ['h','season','ccseason','year','hour'],
-            'numhours': ['*h','numhours'],
-            'nexth': ['*h','h'],
-            'frac_h_ccseason_weights': ['*h','ccseason','weight'],
-            'frac_h_quarter_weights': ['*h','quarter','weight'],
-            'h_szn_start': ['*season','h'],
-            'h_szn_end': ['*season','h'],
-            'hour_szn_group': ['*h','hh'],
-            'opres_periods': ['*szn'],
-            'h_ccseason_prm': ['*h','ccseason'],
-            'load_allyear': ['*r','h','t','MW'],
-            'peak_ccseason': ['*r','ccseason','t','MW'],
-            'cf_vre': ['*i','c','r','h','cf'],
-            'cf_hyd': ['*i','szn','r','t','cf'],
-            'cap_hyd_szn_adj': ['*i','szn','r','value'],
-            'can_exports_h_frac': ['*h','frac_weighted'],
-            'can_imports_szn_frac': ['*szn','frac_weighted'],
             'period_weights': ['*szn','rep_period'],
             'hmap_myr': ['*timestamp', 'year', 'yearperiod', 'hour', 'hour0', 'yearhour',
                         'periodhour', 'actual_period', 'actual_h', 'season', 'month', 'h'],
             'periodmap_1yr': ['*actual_period','season'],
-            'canmexload': ['*r','h'],
-            'outage_forced_h': ['*i','r','h'],
-            'outage_scheduled_h': ['*i','h'],
-            'dr_shape_generation': ['*i','r','h','t'],
-            'dr_shape_load': ['*i','r','h','t'],
-            'dr_shed_out': ['*i','r','h'],
-            'dr_shift_discharge': ['*i','r','h','t'],
-            'dr_shift_charge': ['*i','r','h','t'],
-            'dr_shift_profile_energy': ['*i','r','h','t'],
-            'flex_frac_all': ['*flex_type','r','h','t'],
-            'peak_h': ['*r','h','t','MW'],
-            'daily_gasprice_multipliers_r': ['*r','h','multiplier'],
-            'daily_gasprice_multipliers_cendiv': ['*cendiv','h','multiplier'],
+            **{f: [] for f in GAMS_KEYS if not f.startswith('climate_')},
         }
-        ## Tables loaded by GAMS get their GAMS columns in format_for_h5()
         for f, columns in write.items():
             key, gamstype, dfout = format_for_h5(f, pd.DataFrame(columns=columns), False)
             reeds.io.write_to_inputs_h5(
@@ -1425,17 +1391,16 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
     #    -- Write outputs, aggregating hours to GSw_HourlyChunkLength if necessary --    #
     ######################################################################################
     write = {
-        ### Contents are [dataframe, header, index]
+        ### Contents are [dataframe, index]
         ## h set for representative timeslices
-        "set_h": [hset.map(chunkmap).drop_duplicates().to_frame(), False, False],
+        "set_h": [hset.map(chunkmap).drop_duplicates().to_frame(), False],
         ## szn set for representative periods
-        'set_szn': [set_szn, False, False],
+        'set_szn': [set_szn, False],
         ## Previous hour for each h of the period
-        'h_preh': [h_preh, False, False],
+        'h_preh': [h_preh, False],
         ## Hours to season mapping (h,szn)
         "h_szn": [
             h_szn.assign(h=h_szn.h.map(chunkmap)).drop_duplicates(),
-            False,
             False,
         ],
         ## 8760 hour linkage set for resource adequacy (h,szn,year,hour)
@@ -1443,7 +1408,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
             h_dt_szn[["h", "season", "ccseason", "year", "hour"]].assign(
                 h=h_dt_szn.h.map(chunkmap)
             ),
-            True,
             False,
         ],
         ## Number of hours represented by each timeslice (h)
@@ -1457,10 +1421,9 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .round(decimals + 3)
             ),
             False,
-            False,
         ],
         ## Number of times in actual year that one timeslice follows another (h,hh)
-        "numhours_nexth": [numhours_nexth, False, False],
+        "numhours_nexth": [numhours_nexth, False],
         ## Quarterly season weights for assigning quarter-dependent parameters (h,quarter)
         "frac_h_quarter_weights": [
             (
@@ -1470,7 +1433,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .weight.mean()
                 .round(decimals + 3)
             ),
-            False,
             False,
         ],
         ## ccseason weights for assigning ccseason-dependent parameters (h,ccseason)
@@ -1483,44 +1445,42 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .round(decimals + 3)
             ),
             False,
-            False,
         ],
         ## Hydro capacity factors by szn
-        "cf_hyd": [cf_hyd_out.round(decimals), True, False],
+        "cf_hyd": [cf_hyd_out.round(decimals), False],
         ## Hydro capacity adjustment factors by szn
-        "cap_hyd_szn_adj": [hydcapadj_out.round(decimals + 2), True, False],
+        "cap_hyd_szn_adj": [hydcapadj_out.round(decimals + 2), False],
         ## mapping from one timeslice to the next
-        "nexth": [nexth, True, True],
+        "nexth": [nexth, True],
         ## Hours to actual season mapping (h,allszn)
-        'h_actualszn': [h_actualszn, False, False],
+        'h_actualszn': [h_actualszn, False],
         ## season to actual season mapping (szn,allszn)
-        'szn_actualszn': [szn_actualszn, False, False],
+        'szn_actualszn': [szn_actualszn, False],
         ## actual season partition
-        'numpartitions': [numpartitions, False, False],
+        'numpartitions': [numpartitions, False],
         ## next partition
-        'nextpartition': [nextpartition, False, False],
+        'nextpartition': [nextpartition, False],
         ## mapping from one timeslice to the next for actual periods
-        "nexth_actualszn": [nexth_actualszn, False, False],
+        "nexth_actualszn": [nexth_actualszn, False],
         ## first timeslice in season (szn,h)
-        "h_szn_start": [szn2starth.map(chunkmap).reset_index(), False, False],
+        "h_szn_start": [szn2starth.map(chunkmap).reset_index(), False],
         ## last timeslice in season (szn,h)
-        "h_szn_end": [szn2endh.map(chunkmap).reset_index(), False, False],
+        "h_szn_end": [szn2endh.map(chunkmap).reset_index(), False],
         ## minload hour windows with overlap (h,h)
-        "hour_szn_group": [hour_szn_group, False, False],
+        "hour_szn_group": [hour_szn_group, False],
         ## periods in which to apply operating reserve constraints (szn)
-        "opres_periods": [opres_periods, False, False],
+        "opres_periods": [opres_periods, False],
         ## Season-peak demand hour for each szn's representative day (h,szn)
         "h_ccseason_prm": [
             h_ccseason_prm.assign(h=h_ccseason_prm.h.map(chunkmap)),
             False,
-            False,
         ],
         ## Annual timeslice demand
-        'load_allyear': [load_allyear.round(decimals), False, False],
+        'load_allyear': [load_allyear.round(decimals), False],
         ## Seasonal peak demand
-        "peak_ccseason": [peak_all.round(decimals), False, False],
+        "peak_ccseason": [peak_all.round(decimals), False],
         ## Capacity factors (i,c,r,h)
-        'cf_vre': [cf_vre[['i','c','r','h','cf']].round(5), False, False],
+        'cf_vre': [cf_vre[['i','c','r','h','cf']].round(5), False],
         ## Exports to Canada [fraction] (h)
         "can_exports_h_frac": [
             (
@@ -1530,18 +1490,16 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .round(6)
             ),
             False,
-            False,
         ],
         ## Imports from Canada [fraction] (szn)
-        'can_imports_szn_frac': [can_imports_szn_frac.round(6), False, False],
+        'can_imports_szn_frac': [can_imports_szn_frac.round(6), False],
         ## Outage rates
-        'outage_forced_h': [outage_h['forced'].round(3), False, False],
-        'outage_scheduled_h': [outage_h['scheduled'].round(3), False, False],
+        'outage_forced_h': [outage_h['forced'].round(3), False],
+        'outage_scheduled_h': [outage_h['scheduled'].round(3), False],
         # DR Shed       
         "dr_shed_out": [
             (dr_shed_avail_out.assign(h=dr_shed_avail_out.h.map(chunkmap))
-             .groupby(['i','r','h'], as_index=False).cap.mean().round(5)),
-            False, False],
+             .groupby(['i','r','h'], as_index=False).cap.mean().round(5)), False],
 
         ## DR shape
         "dr_shape_generation": [
@@ -1553,7 +1511,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .reset_index()
             ),
             False,
-            False,
         ],
         "dr_shape_load": [
             (
@@ -1563,7 +1520,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .round(decimals)
                 .reset_index()
             ),
-            False,
             False,
         ],
         "dr_shift_discharge": [
@@ -1575,7 +1531,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .reset_index()
             ),
             False,
-            False,
         ],
         "dr_shift_charge": [
             (
@@ -1585,7 +1540,6 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .round(decimals)
                 .reset_index()
             ),
-            False,
             False,
         ],
         "dr_shift_profile_energy": [
@@ -1597,56 +1551,49 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 .reset_index()
             ),
             False,
-            False,
         ],
         ## Gas price multipliers
         'daily_gasprice_multipliers_r': [
             daily_gasprice_multipliers_dict['r'].round(decimals),
-            False,
             False
         ],
         'daily_gasprice_multipliers_cendiv': [
             daily_gasprice_multipliers_dict['cendiv'].round(decimals),
-            False,
             False
         ],
         ##################################################################################
         ###### The next parameters are just diagnostics and are not actually used in ReEDS
         ## Representative period weights for postprocessing (szn)
-        "period_weights": [period_weights, False, False],
+        "period_weights": [period_weights, False],
         ## Mapping from representative h to actual h
         'hmap_myr': [
-            hmap_myr.assign(h=hmap_myr.h.map(chunkmap)),
-            False, False],
+            hmap_myr.assign(h=hmap_myr.h.map(chunkmap)), False],
         ## Mapping from representative h to actual h for full set of years
         'hmap_allyrs': [
-            hmap_allyrs.assign(h=hmap_allyrs.h.map(chunkmap)),
-            False, False],
+            hmap_allyrs.assign(h=hmap_allyrs.h.map(chunkmap)), False],
         ## Mapping from representative period to actual period
         "periodmap_1yr": [
             hmap_myr[["actual_period", "season"]].drop_duplicates(),
-            False,
             False,
         ],
         ###################################################################
         ###### The folowing parameters don't yet work for hourly resolution
         ## Canada/Mexico
-        "canmexload": [pd.DataFrame(columns=["*r", "h"]), True, False],
+        "canmexload": [pd.DataFrame(columns=["*r", "h"]), False],
         ## GSw_EFS_Flex
         "flex_frac_all": [
             pd.DataFrame(columns=["*flex_type", "r", "h", "t"]),
-            True,
             False,
         ],
-        "peak_h": [pd.DataFrame(columns=["*r", "h", "t", "MW"]), True, False],
+        "peak_h": [pd.DataFrame(columns=["*r", "h", "t", "MW"]), False],
     }
 
     # Add climate inputs to write dictionary based on GSw_ClimateWater
     if int(sw.GSw_ClimateWater):
         ## Climate-adjusted time-varying annual/seasonal water supply
-        write['climate_UnappWaterMult'] = [climate_files['temp_UnappWaterMult'], True, True]
+        write['climate_UnappWaterMult'] = [climate_files['temp_UnappWaterMult'], True]
         ## Climate-adjusted time-varying fractional seasonal allocation of water
-        write['climate_UnappWaterSeaAnnDistr'] = [climate_files['temp_UnappWaterSeaAnnDistr'], True, True]
+        write['climate_UnappWaterSeaAnnDistr'] = [climate_files['temp_UnappWaterSeaAnnDistr'], True]
 
     #%% Write outputs to {periodtype}.h5
     ### If the file already exists and we're creating representative period data,
@@ -1660,7 +1607,7 @@ def main(sw, reeds_path, inputs_case, periodtype='rep', make_plots=1, logging=Tr
                 os.path.join(inputs_case, f + "_h17.csv"),
             )
         ### Write the new hourly parameters
-        key, gamstype, dfout = format_for_h5(f, write[f][0], write[f][2])
+        key, gamstype, dfout = format_for_h5(f, *write[f])
         reeds.io.write_to_inputs_h5(
             dfout, key, h5path, gamstype=gamstype, comment=f, verbose=0)
 
