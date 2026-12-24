@@ -138,6 +138,27 @@ def check_compatibility(sw):
     if not (0 <= alpha < 1):
         raise ValueError(f"GSw_PRM_CVARalpha must be in [0, 1). Got {alpha}")
 
+    ### Fractional switches must be in [0,1]
+    switches_float_0to1 = [
+        'GSw_MingenCHP',
+        'GSw_MinCFCHP',
+        'GSw_CCS_Rate_New_mod',
+        'GSw_CCS_Rate_New_max',
+        'GSw_CCS_Rate_Upgrade_mod',
+        'GSw_CCS_Rate_Upgrade_max',
+        'GSw_HydroCostFracCapUp',
+        'GSw_HydroCostFracEnerUp',
+        'GSw_LoadSiteCF',
+        'GSw_MGA_CostDelta',
+        'GSw_PRM_UpdateFraction',
+        'GSw_TransInvPRMderate',
+        'GSw_TransGroupDerate',
+    ]
+    for switch in switches_float_0to1:
+        value = float(sw[switch])
+        if not (0 <= value <= 1):
+            raise ValueError(f"{switch} must be in [0, 1]. Got {value}")
+
     ### GSw_PRM_UpdateMethod 1-3 (static or PRAS-informed PRM update) is computed from the
     ### NEUE-based shortfall, so it requires NEUE to be an active stress metric
     if int(sw['GSw_PRM_UpdateMethod']) in [1, 2, 3] and 'neue' not in used_metrics:
@@ -708,6 +729,45 @@ def warn_experimental(sw, force=0):
                     quit()
 
 
+def check_emissions_cap(sw):
+    """
+    Raise an error if the national emissions cap is on but the switches that should
+    change along with it are still at values meant for uncapped scenarios
+    """
+    if not int(sw['GSw_AnnualCap']):
+        return
+    co2_cap = pd.read_csv(
+        Path(reeds.io.reeds_path, 'inputs', 'emission_constraints', 'co2_cap.csv'),
+        index_col='t',
+    )
+    final_cap_year = int(co2_cap.columns[-1])
+    problems = []
+    if sw['GSw_AnnualCapScen'] == 'none':
+        problems.append(
+            "GSw_AnnualCapScen=none, so the cap has no effect. "
+            "Choose a trajectory from inputs/emission_constraints/co2_cap.csv."
+        )
+    if sw['GSw_NG_CRF_penalty'] == 'none':
+        problems.append(
+            "GSw_NG_CRF_penalty=none, so the cost of new gas capacity does not reflect "
+            "its shorter useful life under the cap. Choose the ramp that best matches "
+            "the cap trajectory (e.g. ramp_2045 for a cap that reaches zero in 2045)."
+        )
+    if int(sw['GSw_RetireYearCHP']) > final_cap_year:
+        problems.append(
+            f"GSw_RetireYearCHP={sw['GSw_RetireYearCHP']}, so combined heat and power "
+            "(CHP) capacity cannot be retired to help meet the cap. "
+            f"Set it to {final_cap_year} or earlier (e.g. 2035)."
+        )
+    if problems:
+        raise ValueError(
+            f"\n{sw.name}:\nGSw_AnnualCap={sw['GSw_AnnualCap']} but:\n"
+            + '\n'.join(f'  - {problem}' for problem in problems)
+            + "\nSee USA_decarb in cases_test.csv for an example, or use the -f flag to "
+            "override this check and run with these settings."
+        )
+
+
 def check_switches(dfcases:pd.DataFrame, force=0):
     """Run all the checks"""
     for case in dfcases:
@@ -715,6 +775,7 @@ def check_switches(dfcases:pd.DataFrame, force=0):
         if force < 1:
             check_numperiods(sw)
             check_islands(sw)
+            check_emissions_cap(sw)
             warn_experimental(sw)
         if force < 2:
             check_compatibility(sw)

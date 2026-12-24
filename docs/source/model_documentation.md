@@ -30,6 +30,7 @@ National Laboratory of the Rockies. ({{ cite_date_last_updated }}). *Model docum
 | CCS | carbon capture and storage |
 | CES | clean energy standard |
 | CF | capacity factor |
+| CHP | combined heat and power |
 | CO<sub>2</sub> | carbon dioxide |
 | CO<sub>2</sub>e | carbon dioxide equivalent |
 | CONUS | contiguous United States |
@@ -609,7 +610,7 @@ If set to multiple `_`-delimited years, H<sub>2</sub> storage levels are modeled
 As a linear optimization problem, ReEDS does not directly model unit commitment.
 For a subset of technologies for which unit startup costs are expected to significantly affect aggregate fleetwide operations, two approximation methods are used by default:
 
-- Nuclear generation technologies are modeled with a fixed minimum generation level, set to 70% for conventional nuclear and 40% for small modular reactors (SMRs).
+- Nuclear generation is modeled with a fixed minimum generation level, set to 70% for conventional nuclear and 40% for small modular reactors (SMRs).
 (Forced and scheduled outages, discussed in the [Outage Rates](#outage-rates) section, still occur and are not subject to the minimum-generation constraint.)
 - For coal and CCS (both gas-CCS and coal-CCS), a linearized startup cost is applied based on the difference in dispatched generation between each pair of consecutive time chunks, including pairs of time chunks between different actual (not representative) periods.
 For example, in {numref}`figure-temporal-repdays`**c**, the 6/18 representative day has a weight of 5 and is followed by another 6/18 representative day three times, by 5/5 one time, and by 5/16 one time.
@@ -624,8 +625,9 @@ Example national dispatch profiles for gas CCS and nuclear in illustrative low-c
 ```
 
 ```{admonition} Unit startup considerations
-Two switches control unit startup considerations:
+Three switches control unit startup considerations:
 - `GSw_MingenFixed` (default `1`): Turn on (if `1`) or off (if `0`) the minimum generation constraint for the technologies included in `inputs/plant_characteristics/mingen_fixed.csv` (affects only nuclear by default).
+- `GSw_MingenCHP` (default `0`): Fixed minimum generation level [fraction of available capacity] applied in all hours to existing combined heat and power (CHP) vintages. If a CHP vintage also has a technology-level minimum from `GSw_MingenFixed`, the larger of the two is used.
 - `GSw_StartCost` (default `3`): Specifies generation technologies for which to apply startup costs.
 Startup costs are found in `inputs/plant_characteristics/startcost.csv`.
 The available options for this switch are:
@@ -1433,6 +1435,20 @@ The user specifies a maximum number of bins and a minimum deviation across unit 
 Any two plants are eligible to form separate bins if the difference between their heat rates is greater than the minimum deviation parameter.
 The number of bins formed is then equal to the smaller of the maximum bin number parameter and the number of units after applying the minimum deviation criteria.
 For each bin, the assigned heat rate is equal to the capacity-weighted average of the heat rates for the units inside the bin.
+
+Combined heat and power (CHP) units are identified separately in the unit database to allow them to be given specific treatment.
+By default, CHP capacity is not allowed to be retired endogenously because ReEDS does not explicitly represent the value of the heat they produce.
+By default, we enforce a minimum CHP capacity factor of 40% to approximate observed operations from 2019--2025 as reported by EIA Form 923 {cite}`u.s.energyinformationadministrationeiaFormEIA923Detailed2024`.
+CHP-specific treatment only applies to CHP plants that are online before the model start year.
+CHP plants coming online after the start year are treated as non-CHP plants.
+
+```{admonition} Combined heat and power switches
+To adjust the endogenous retirement eligibility of the CHP plants, set `GSw_RetireYearCHP` to the first year you want to allow endogenous CHP retirements to occur.
+The minimum annual capacity factor for the CHP fleet is controlled by `GSw_MinCFCHP`.
+A fixed minimum generation level for the CHP fleet (turned off by default) can be applied using the `GSw_MingenCHP` switch.
+When any of these switches is active, CHP units are binned separately from non-CHP units, with vintage names of `init-chp-1`, `init-chp-2`, etc.
+```
+
 <!--
 TODO: This figure is out of date; the x axis is "Ventyx heat rate" but we don't use Ventyx for the unit database anymore.
 
@@ -1513,6 +1529,7 @@ If the value is not sufficient to recover the costs, the plant is retired.
 ReEDS includes a "retirement friction" parameter that allows a plant to stay online as long as it is recovering at least a portion of its fixed operating costs.
 For example, if this retirement friction parameter is set to 0.5, a plant will retire only if it does not recover at least half of its fixed costs.
 In addition, ReEDS includes a minimum retirement age for existing fossil and nuclear plants of 20 years, meaning a fossil or nuclear plant is not allowed to be endogenously retired until it is at least 20 years old.
+Finally, CHP plants are not allowed to endogenously retire under default conditions because their heat value is not explicitly represented in ReEDS.
 
 #### Growth constraints
 
@@ -1553,14 +1570,31 @@ These minimum growth sizes are shown in {numref}`min-growth-size-per-tech` and a
 ```
 
 #### Interconnection queues
-To incentivize near-term capacity deployments to be more aligned with the current grid interconnection capacity queues as of the end of 2024 {cite}`randUSInterconnectionQueue2025`,
-ReEDS includes a constraint that limits capacity deployment and refurbishment by technology and ReEDS region,
-starting in by default in 2025 and ending in 2030.
-The 2026 limits are based on plants with a signed interconnection agreement, and the 2030 limits are based on the total amount of capacity seeking interconnection.
-Values between years are interpolated based on the 2026 and 2030 points.
-The limits are applied regionally by technology.
+To incentivize near-term capacity deployments to be more aligned with the current grid interconnection queues {cite}`randQueued2026Edition2026`,
+ReEDS includes a constraint that limits cumulative capacity deployment and refurbishment since the year after the queue data vintage by technology group and ReEDS region.
+The queue data give the active queue capacity by county and technology group in two categories:
+"IA Executed" capacity (active requests with an executed interconnection agreement) and "All Active" capacity (all active requests, including those with a missing agreement status).
+The annual limit is built within ReEDS from these two values:
+it equals the IA Executed capacity in the first constrained year and rises linearly to the All Active capacity over a phase-in period, after which it is held constant.
+The constraint is applied for a limited number of calendar years and is only enforced in modeled years that fall inside that window;
+with sparse model years (for example 5-year steps) it may apply in fewer years or not at all.
 
-To avoid infeasibility, the constraint allows a technology to be built over the capacity limits with a penalty of $10,000/kW.
+To avoid infeasibility, the constraint allows a technology to be built over the capacity limit with a penalty of \$10,000/kW.
+Each unit of capacity above the limit is penalized once, so capacity that was penalized in an earlier year is not charged again in later years.
+The penalty is a modeling penalty rather than a system cost: it is reported separately and is not included in the reported system costs.
+
+```{admonition} Interconnection queue settings
+- The queue data are in `inputs/capacity_exogenous/interconnection_queues.csv`.
+- `interconnection_data` (default `2026`) in `inputs/scalars.csv`: First year of capacity deployment that counts against the limit (the year after the queue data vintage).
+- `interconnection_start` (default `2027`) in `inputs/scalars.csv`: First constrained year, in which the limit equals the IA Executed capacity.
+- `GSw_QueuePhaseinYears` (default `3`): Number of years over which the limit rises to the All Active capacity.
+If set to `0`, the All Active capacity applies from the first constrained year on.
+- `GSw_QueueConstraintYears` (default `3`): Number of calendar years, starting in `interconnection_start`, in which the constraint is applied.
+If set to `0`, the constraint is turned off.
+With the default `yearset` of 5-year steps no modeled year falls in the default window, so the constraint is inactive; setting `GSw_QueueConstraintYears` to `4` applies it in 2030 with the All Active capacity as the limit.
+- `queue_penalty` in `inputs/scalars.csv` (in 2004\$/MW): Penalty for capacity deployed above the limit.
+- The `cap_above_limit` output gives the capacity newly above the limit (and so penalized) in each modeled year, and the `queue_penalty_cost` output gives the resulting penalty.
+```
 
 
 #### Unit-level investments

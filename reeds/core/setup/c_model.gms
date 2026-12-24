@@ -27,7 +27,7 @@ positive variables
   CAP_SDBIN_ENERGY(i,v,r,ccseason,sdbin,t) "--MWh-- generation energy capacity by storage duration bin for relevant technologies"
   CAP(i,v,r,t)                             "--MW-- total generation capacity in MWac (MWdc for PV); PV capacity of hybrid PV+battery"
   CAP_ENERGY(i,v,r,t)                      "--MWh-- battery capacity in terms of energy"
-  CAP_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is deployed above the interconnection queue limits"
+  INV_ABOVE_LIM(tg,r,t)                    "--MW-- amount of capacity that is newly deployed above the interconnection queue limits in year t"
   CAP_RSC(i,v,r,rscbin,t)                  "--MW-- total generation capacity in MWac (MWdc for PV) for wind-ons and upv"
   GROWTH_BIN(gbin,i,st,t)                  "--MW-- total new (from INV) generation capacity in each growth bin by state and technology group"
   INV(i,v,r,t)                             "--MW-- generation capacity additions in year t"
@@ -190,8 +190,9 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
  eq_capacity_limit_nd(s,i,v,r,allh,t)            "--MW-- generation limited to available capacity for non-dispatchable resources"
  eq_dhyd_dispatch(s,i,v,r,allszn,t)              "--MWh-- dispatchable hydro seasonal energy constraint (when not allowing seasonal enregy shifting)"
  eq_min_cf(s,i,r,t)                              "--MWh-- minimum capacity factor constraint for each generator fleet, applied to (i,r)"
+ eq_min_cf_chp(s,i,r,t)                          "--MWh-- minimum annual capacity factor constraint for pre-startyear combined heat and power (CHP) capacity, applied to (i,r)"
  eq_max_daily_cf(s,i,r,allszn,t)                 "--MWh-- maximum daily capacity factor constraint for any technology with maxdailycf(i,t) specified"
- eq_mingen_fixed(s,i,v,r,allh,t)                 "--MW-- Generation in each timeslice must be greater than mingen_fixed * available capacity"
+ eq_mingen_fixed(s,i,v,r,allh,t)                 "--MW-- Generation in each timeslice must be greater than mingen_fixed_ivr * available capacity"
  eq_mingen_lb(s,r,allh,allszn,t)                 "--MW-- lower bound on minimum generation level"
  eq_mingen_ub(s,r,allh,allszn,t)                 "--MW-- upper bound on minimum generation level"
  eq_minloading(s,i,v,r,allh,allhh,t)             "--MW-- minimum loading across same-season hours"
@@ -1278,16 +1279,16 @@ eq_capacity_limit_nd(s,i,v,r,h,t)$[tmodel(t)$valh(h,t)$valgen(i,v,r,t)$nondispat
 ;
 
 * ---------------------------------------------------------------------------
-* Generation in each timeslice must be greater than mingen_fixed * available capacity
+* Generation in each timeslice must be greater than mingen_fixed_ivr * available capacity
 eq_mingen_fixed(s,i,v,r,h,t)
-    $[Sw_MingenFixed$tmodel(t)$valh(h,t)$mingen_fixed(i)$valgen(i,v,r,t)
+    $[tmodel(t)$valh(h,t)$mingen_fixed_ivr(i,v,r)$valgen(i,v,r,t)
     $(yeart(t)>=Sw_StartMarkets)]..
 
     GEN(s,i,v,r,h,t)
 
     =g=
 
-    mingen_fixed(i) * avail(i,r,h) *  CAP(i,v,r,t)
+    mingen_fixed_ivr(i,v,r) * avail(i,r,h) *  CAP(i,v,r,t)
 ;
 
 * ---------------------------------------------------------------------------
@@ -1328,6 +1329,19 @@ eq_min_cf(s,i,r,t)$[minCF(i,t)$tmodel(t)$valgen_irt(i,r,t)$Sw_MinCF]..
     =g=
 
     sum{v$valgen(i,v,r,t), CAP(i,v,r,t) } * sum{h$h_rep(h), hours(h) } * minCF(i,t)
+;
+
+* ---------------------------------------------------------------------------
+
+*requirement for the pre-startyear CHP fleet of a given tech to have a minimum annual capacity factor
+eq_min_cf_chp(s,i,r,t)$[tmodel(t)$(Sw_MinCFCHP > 0)$(yeart(t)>=Sw_StartMarkets)
+                       $sum{v$[chp_ivr(i,v,r)$valgen(i,v,r,t)], 1 }]..
+
+    sum{(v,h)$[chp_ivr(i,v,r)$valgen(i,v,r,t)$h_rep(h)], hours(h) * GEN(s,i,v,r,h,t) }
+
+    =g=
+
+    sum{v$[chp_ivr(i,v,r)$valgen(i,v,r,t)], CAP(i,v,r,t) } * sum{h$h_rep(h), hours(h) } * Sw_MinCFCHP
 ;
 
 * Maximum allowed daily capacity factor
@@ -1373,22 +1387,30 @@ eq_dhyd_dispatch(s,i,v,r,szn,t)
 * ---------------------------------------------------------------------------------------
 * Limit near-term capacity deployments by tech and region based on interconnection queues
 eq_interconnection_queues(tg,r,t)
-    $[tmodel(t)$(yeart(t)>=model_builds_start_yr)
-    $(sum{(tgg,rr), queue_limit(tgg,rr,t)})
+    $[tmodel(t)$tqueue(t)
     $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,t)}
+    $tg_interconnection(tg)
     $Sw_QueueConstraintYears
     $(not Sw_PCM)]..
 
 * the capacity limit from the interconnection queue data
-* (with CAP_ABOVE_LIM as a slack variable to address infeasibilities)
-    queue_limit(tg,r,t) + CAP_ABOVE_LIM(tg,r,t)
+    queue_limit(tg,r,t)
+
+* plus the capacity deployed above the limit in this and earlier constrained years
+* (a slack to address infeasibilities; summed so each MW above the limit is penalized once)
+    + sum{tt$[(tmodel(tt) or tfix(tt))
+             $(yeart(tt)<=yeart(t))
+             $tqueue(tt)
+             $sum{(i,newv)$tg_i(tg,i), valinv(i,newv,r,tt)}],
+          INV_ABOVE_LIM(tg,r,tt) }
 
     =g=
 
 * must be greater than the total capacity deployed since the
 * start of the interconnection queue data
     sum{(i,newv,tt)$[valinv(i,newv,r,tt)$tg_i(tg,i)
-                                    $(yeart(tt)>=interconnection_start)
+                                    $(yeart(tt)>=interconnection_data)
+                                    $(yeart(tt)<=yeart(t))
                                     $(tmodel(tt) or tfix(tt))],
         INV(i,newv,r,tt) + INV_REFURB(i,newv,r,tt)$[refurbtech(i)$Sw_Refurb] }
 ;

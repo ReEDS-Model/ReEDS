@@ -144,6 +144,8 @@
 
 - `tg.csv`: set of technology groups used for growth constraints
 
+- `tg_interconnection.csv`: set of technology groups limited by interconnection queues
+
 - `tg_rsc_cspagg.csv`: set of csp technologies that belong to the same class
 
 - `tg_rsc_upvagg.csv`: set of pv and pvb technologies that belong to the same class
