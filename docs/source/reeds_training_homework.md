@@ -62,8 +62,8 @@ Create an informal slide deck with the following results:
    - Copy the contents of rows 2-6 from the ERCOT_county column
    - Replace 'z3109' with 'z132' in row 5 (`GSw_ZoneSet`)
    - Replace 'interconnect/texas' with 'interconnect/western' in row 4 (GSw_Region)
-   - Add 2 additional rows, populating column A with 'GSw_AnnualCapScen' and 'GSw_AnnualCap' in rows 7 and 8 respectively
-   - Under the 'Western_BA_Decarb' column, populate these rows with 'start2023_100pct2035' and '1' respectively (leave these rows blank in all other columns)
+   - Add 4 additional rows, populating column A with 'GSw_AnnualCapScen', 'GSw_AnnualCap', 'GSw_RetireYearCHP', and 'GSw_NG_CRF_penalty' in rows 7, 8, 9, and 10 respectively
+   - Under the 'Western_BA_Decarb' column, populate these rows with 'start2023_100pct2035', '1', '2035', and 'ramp_2023_2035' respectively (leave these rows blank in all other columns)
 
 4. Change the ‘ignore’ row value to be 1 for all columns except ‘Western_BA_Decarb’ which you can either set to 0 or leave blank
 
