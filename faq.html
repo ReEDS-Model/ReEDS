@@ -266,6 +266,17 @@ you might need to clear your fonts cache (you can back it up first if you like).
 <li><p>To avoid comparing vintages of the generator and the electrolyzer and increasing computational intensity, we make a simplifying assumption that all new clean generators (2024 and onwards) satisfy the incrementality condition.</p></li>
 </ul>
 </li>
+<li><p>Combined heat and power (CHP)</p>
+<ul>
+<li><p>ReEDS does not represent the value of the heat that CHP units produce. To keep CHP capacity from retiring or sitting idle as a result, by default we do not allow it to retire endogenously (<code class="docutils literal notranslate"><span class="pre">GSw_RetireYearCHP</span></code>) and we enforce a minimum annual capacity factor (<code class="docutils literal notranslate"><span class="pre">GSw_MinCFCHP</span></code>).</p></li>
+<li><p>The same minimum capacity factor is used for all CHP technologies and regions, although actual CHP operations vary widely from plant to plant.</p></li>
+<li><p>The CHP-specific treatment only applies to units that came online before the model start year. Newer CHP units are treated the same as non-CHP units.</p></li>
+<li><p>CHP units pay the same fuel prices as other units of the same technology. Fuel costs are therefore overestimated for units that burn low-cost waste fuels or byproducts.</p></li>
+<li><p>Reported emissions include industrial and commercial CHP units, so they are not directly comparable to estimates that only cover the electric power sector.</p></li>
+<li><p>CHP and direct-use load and capacity are included in the resource adequacy calculations, although in practice utilities and system operators may not plan for them.</p></li>
+<li><p>When using a national emissions cap (<code class="docutils literal notranslate"><span class="pre">GSw_AnnualCap</span></code>), set <code class="docutils literal notranslate"><span class="pre">GSw_RetireYearCHP</span></code> to allow CHP capacity to retire (e.g. 2035). ReEDS raises an error if it is set later than 2050; use the <code class="docutils literal notranslate"><span class="pre">-f</span></code> flag to override the error if desired.</p></li>
+</ul>
+</li>
 </ul>
 </section>
 <section id="input-data-and-processing">
@@ -319,7 +330,7 @@ you might need to clear your fonts cache (you can back it up first if you like).
 
   <div role="contentinfo">
     <p>&#169; Copyright 2024, NREL.
-      <span class="lastupdated">Last updated on December 23, 2026.
+      <span class="lastupdated">Last updated on December 24, 2026.
       </span></p>
   </div>
 
