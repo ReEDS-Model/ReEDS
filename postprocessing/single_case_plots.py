@@ -126,18 +126,28 @@ try:
 except Exception:
     print(traceback.format_exc())
 
-try:
-    if int(sw.GSw_QueueConstraintYears):
-        f, ax, df = reedsplots.map_queue(case=case)
-        savename = 'validate_queue.png'
+### Penalty costs and interconnection queue (limits and violations)
+validation_plots = [
+    ('validate_penalty_cost.png', reedsplots.plot_penalty_cost),
+]
+if int(sw.GSw_QueueConstraintYears):
+    validation_plots += [
+        ('validate_queue.png', reedsplots.map_queue),
+        ('validate_queue_violation.png', reedsplots.map_queue_violation),
+    ]
+for savename, func in validation_plots:
+    try:
+        f, ax, df = func(case=case)
+        if f is None:
+            continue
         if write:
             plt.savefig(os.path.join(savepath, savename))
         if interactive:
             plt.show()
         plt.close()
         print(savename)
-except Exception:
-    print(traceback.format_exc())
+    except Exception:
+        print(traceback.format_exc())
 
 #%% Transmission line map with disaggregated transmission types
 ### Plot both total capacity (subtract_baseyear=None) and new (subtract_baseyear=2020)

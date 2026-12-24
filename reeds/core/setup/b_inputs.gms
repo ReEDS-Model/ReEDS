@@ -1095,6 +1095,14 @@ scalar model_builds_start_yr "--integer-- Start year allowing new generators to 
 *Ignore gas units because gas-ct's are allowed in historical years
 model_builds_start_yr = smin{i$[(not gas_ct(i))$(not distpv(i))$(not upgrade(i))$(not ban(i))$firstyear(i)], firstyear(i) } ;
 
+scalar interconnection_end "--year-- first year after the years in which the interconnection queue limit applies" ;
+interconnection_end = interconnection_start + Sw_QueueConstraintYears ;
+
+set tqueue(t) "years in which the interconnection queue limit applies" ;
+tqueue(t)$[(yeart(t)>=model_builds_start_yr)
+         $(yeart(t)>=interconnection_start)
+         $(yeart(t)<interconnection_end)] = yes ;
+
 firstyear(i)$[i_water_cooling(i)$Sw_WaterMain] = sum{ii$ctt_i_ii(i,ii), firstyear(ii) } ;
 
 firstyear(i)$[not firstyear(i)] = model_builds_start_yr ;
@@ -1228,6 +1236,21 @@ $include inputs_case%ds%hintage_data.csv
 $offdelim
 $onlisting
 ;
+
+*created by reeds/input_processing/writehintage.py
+*created by reeds/input_processing/writehintage.py
+*Pre-startyear (initv) vintages made up of combined heat and power (CHP) units. CHP units are only
+*Sw_MingenCHP > 0, Sw_MinCFCHP > 0, or Sw_RetireYearCHP >= the model start year.
+$onempty
+set chp_ivr(i,v,r) "pre-startyear (initv) vintages made up of combined heat and power units"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%chp_hintage.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
 
 * if not updating heat rate on upgrades, change to the default value
 if((not Sw_UpgradeHeatRateAdj),
@@ -3951,6 +3974,17 @@ $offdelim
 $onlisting
 / ;
 
+*CHP capacity that is upgraded (e.g., CCS retrofit or H2 conversion) is still CHP
+chp_ivr(i,v,r)$[upgrade(i)$sum{ii$upgrade_from(i,ii), chp_ivr(ii,v,r) }] = yes ;
+chp_ivr(i,v,r)$[not valcap_ivr(i,v,r)] = no ;
+
+*Combine the technology-level fixed minimum generation level with the minimum
+*generation level for CHP vintages
+parameter mingen_fixed_ivr(i,v,r) "--fraction-- minimum generation level across all hours by technology, vintage, and region" ;
+mingen_fixed_ivr(i,v,r)$[Sw_MingenFixed$mingen_fixed(i)$valcap_ivr(i,v,r)] = mingen_fixed(i) ;
+mingen_fixed_ivr(i,v,r)$[(Sw_MingenCHP > 0)$chp_ivr(i,v,r)] =
+    max(mingen_fixed_ivr(i,v,r), Sw_MingenCHP) ;
+
 *=========================================
 *              --- Load ---
 *=========================================
@@ -5019,6 +5053,11 @@ retiretech(i,initv,r,t)$[(yeart(t) < sum{st$r_st(r,st), nuclear_subsidies(st) })
 if(Sw_NukeNoRetire = 1,
          retiretech(i,v,r,t)$[nuclear(i)$(yeart(t)<=Sw_NukeNoRetireYear)] = no ;
 ) ;
+
+* do not allow CHP vintages to retire endogenously before Sw_RetireYearCHP
+* (their economics depend on their thermal output, which ReEDS does not represent)
+* Scheduled retirements from the unit database still apply
+retiretech(i,v,r,t)$[chp_ivr(i,v,r)$(yeart(t) < Sw_RetireYearCHP)] = no ;
 
 
 *Do not allow retirements before they are allowed
