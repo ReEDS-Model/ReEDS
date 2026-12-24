@@ -35,6 +35,7 @@ pvb2_1*pvb2_10,30
 pvb3_1*pvb3_10,30
 H2-CC,55
 biopower,45
+lfill-gas,100
 beccs_mod,45
 beccs_max,45
 geothermal,30
@@ -54,6 +55,7 @@ hydNPD,300
 hydNPND,300
 hydED,300
 hydEND,300
+pumped-hydro,100
 csp1_1*csp1_12,30
 csp2_1*csp2_12,30
 csp3_1*csp3_12,30
