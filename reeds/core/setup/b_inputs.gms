@@ -1059,6 +1059,14 @@ scalar model_builds_start_yr "--integer-- Start year allowing new generators to 
 *Ignore gas units because gas-ct's are allowed in historical years
 model_builds_start_yr = smin{i$[(not gas_ct(i))$(not distpv(i))$(not upgrade(i))$(not ban(i))$firstyear(i)], firstyear(i) } ;
 
+scalar interconnection_end "--year-- first year after the years in which the interconnection queue limit applies" ;
+interconnection_end = interconnection_start + Sw_QueueConstraintYears ;
+
+set tqueue(t) "years in which the interconnection queue limit applies" ;
+tqueue(t)$[(yeart(t)>=model_builds_start_yr)
+         $(yeart(t)>=interconnection_start)
+         $(yeart(t)<interconnection_end)] = yes ;
+
 firstyear(i)$[i_water_cooling(i)$Sw_WaterMain] = sum{ii$ctt_i_ii(i,ii), firstyear(ii) } ;
 
 firstyear(i)$[not firstyear(i)] = model_builds_start_yr ;
