@@ -109,6 +109,16 @@ def test_missing_override_file_raises(policy_dir):
         state_policies.get_policies(policy_dir, 'does_not_exist')
 
 
+def test_non_ascii_yaml_loads(policy_dir, tmp_path_factory):
+    # YAML is UTF-8, whatever the machine's default encoding; cp1252 can't decode \u00c1 (C3 81)
+    policy_dir.joinpath('scenarios', 'a.yaml').write_text(
+        '# \u00c1 \u2013 2004$/REC\nrps_ces:\n  acp_prices:\n    CA: 60\n', encoding='utf-8')
+    assert state_policies.get_policies(policy_dir, 'a')['rps_ces']['acp_prices']['CA'] == 60
+    inputs_case = tmp_path_factory.mktemp('inputs_case')
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    assert state_policies.read_run_policies(inputs_case)['rps_ces']['acp_prices']['CA'] == 60
+
+
 @pytest.mark.parametrize('text, match', [
     ('rps_ces: {GSw_StateRPS: 1}\nrps_ces: {GSw_StateRPS: 0}\n', "duplicate key 'rps_ces'"),
     ('rps_ces:\n  acp_prices:\n    CA: 60\n    CA: 70\n', "duplicate key 'CA'"),

@@ -297,12 +297,12 @@ def fill_years(points, years, method):
 def get_policies(policy_dir, statepolicyscen='default'):
     """Merge the override files named by statepolicyscen onto defaults.yaml"""
     defaults_path = Path(policy_dir, 'defaults.yaml')
-    with open(defaults_path) as f:
+    with open(defaults_path, encoding='utf-8') as f:
         policies = yaml.load(f, Loader=UniqueKeyLoader)
     check_policies(policies, defaults_path.name)
     sources = [defaults_path.name]
     for path in get_override_paths(policy_dir, statepolicyscen):
-        with open(path) as f:
+        with open(path, encoding='utf-8') as f:
             override = yaml.load(f, Loader=UniqueKeyLoader) or {}
         check_policies(override, path.name)
         merge_policies(policies, override, path.name)
@@ -362,7 +362,7 @@ def write_run_policies(policy_dir, statepolicyscen, inputs_case):
     policies = get_policies(policy_dir, statepolicyscen)
     sources = ['defaults.yaml'] + [
         f'scenarios/{p.name}' for p in get_override_paths(policy_dir, statepolicyscen)]
-    with open(Path(inputs_case, RUN_FILE), 'w') as f:
+    with open(Path(inputs_case, RUN_FILE), 'w', encoding='utf-8') as f:
         f.write(
             f'# Merged from inputs/state_policies/: {", ".join(sources)} '
             f'(statepolicyscen={statepolicyscen})\n'
@@ -377,7 +377,7 @@ def write_run_policies(policy_dir, statepolicyscen, inputs_case):
 
 def read_run_policies(inputs_case):
     """Return the merged policies recorded for a run"""
-    with open(Path(inputs_case, RUN_FILE)) as f:
+    with open(Path(inputs_case, RUN_FILE), encoding='utf-8') as f:
         return yaml.load(f, Loader=UniqueKeyLoader)
 
 
