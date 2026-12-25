@@ -426,7 +426,7 @@ def main(reeds_path, inputs_case):
     # Adjust retirement dates of coal specifically or thermal techs generally based on switch
 
     tech_table = pd.read_csv(
-        os.path.join(inputs_case, 'tech-subset-table.csv')).set_index('Unnamed: 0')
+        os.path.join(inputs_case, 'tech-subset-table.csv'), index_col=0)
     coal_techs = [x.lower() for x in tech_table[tech_table['COAL'] == 'YES'].index.values.tolist()]
     thermal_techs = [x.lower() for x in tech_table[(tech_table['COAL'] == 'YES') | 
                                                    (tech_table['GAS'] == 'YES') | 

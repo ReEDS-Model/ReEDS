@@ -54,7 +54,7 @@ def main(case):
     }
     #%% Write them
     for key, dset in dictout.items():
-        reeds.io.write_to_inpust_h5(
+        reeds.io.write_to_inputs_h5(
             dset.df, key, case,
             gamstype=dset.gamstype, units=dset.units, comment=dset.comment,
         )

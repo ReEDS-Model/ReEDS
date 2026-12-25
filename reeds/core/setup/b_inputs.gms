@@ -354,15 +354,6 @@ unitspec_upgrades(i)$[sum{ii$ctt_i_ii(i,ii), unitspec_upgrades(ii) }$Sw_WaterMai
 ban(i)$[upgrade(i)$(not Sw_Upgrades)] = yes ;
 bannew(i)$[upgrade(i)$(not Sw_Upgrades)] = yes ;
 
-* --- Read technology subset lookup table ---
-Table i_subsets(i,i_subtech) "technology subset lookup table"
-$offlisting
-$ondelim
-$include inputs_case%ds%tech-subset-table.csv
-$offdelim
-$onlisting
-;
-
 *approach in cooling water formulation is populating parameters of numeraire tech (e.g. gas-CC)
 *for non-numeraire techs (e.g. gas-CC_r_fsa; r = recirculating cooling, fsa=fresh surface appropriated water source)
 *e.g. populate i_subsets for non-numeraire techs from numeraire tech using a linking set ctt_i_ii(i,ii)

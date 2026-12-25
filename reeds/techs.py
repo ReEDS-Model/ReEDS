@@ -80,7 +80,6 @@ def import_tech_groups(file_path):
     There cannot be duplicate keys, and they must differ from a tech name.
     '''
     tech_subset_table = pd.read_csv(file_path)
-    tech_subset_table = tech_subset_table.rename(columns={'Unnamed: 0': 'i'})
 
     tech_subset_table = expand_GAMS_tech_groups(tech_subset_table)
 

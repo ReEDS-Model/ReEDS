@@ -9,7 +9,6 @@ import pandas as pd
 import argparse
 import shutil
 import yaml
-import json
 import h5py
 from pathlib import Path
 # Local Imports
@@ -628,48 +627,63 @@ def write_non_region_file(
     Copy a non-region specific file (filename) from src_file to dir_dst
     """
     # Check if source file exists and is not rev_paths.csv
-    if (os.path.exists(row.full_filepath)) and (row.filename != 'rev_paths.csv'):
+    if (not Path(row.full_filepath).is_file()) or (row.filename == 'rev_paths.csv'):
+        return
 
-        # Special Case: Values in load_multiplier.csv need to be rounded prior to copy
-        if row.filename == 'load_multiplier.csv':
-            df_load_multiplier = pd.read_csv(row.full_filepath).round(6)
-            df_load_multiplier.to_csv(os.path.join(dir_dst,'load_multiplier.csv'),index=False)
+    always_copy = ['tech-subset-table.csv']
+    # Special Case: Values in load_multiplier.csv need to be rounded prior to copy
+    if row.filename == 'load_multiplier.csv':
+        df_load_multiplier = pd.read_csv(row.full_filepath).round(6)
+        df_load_multiplier.to_csv(os.path.join(dir_dst,'load_multiplier.csv'),index=False)
 
-        elif row.filename == 'h2_exogenous_demand.csv':
-            # h2_exogenous_demand.csv has a path in runfiles.csv (considered a non-region file)
-            df=pd.read_csv(row.full_filepath, index_col=['p','t'])
-            df[sw['GSw_H2_Demand_Case']].round(3).rename_axis(['*p','t']).to_csv(
-                os.path.join(dir_dst,'h2_exogenous_demand.csv')
-            )
+    elif row.filename == 'h2_exogenous_demand.csv':
+        # h2_exogenous_demand.csv has a path in runfiles.csv (considered a non-region file)
+        df=pd.read_csv(row.full_filepath, index_col=['p','t'])
+        df[sw['GSw_H2_Demand_Case']].round(3).rename_axis(['*p','t']).to_csv(
+            os.path.join(dir_dst,'h2_exogenous_demand.csv')
+        )
 
-        elif row.filename in ['energy_communities.csv', 'nuclear_energy_communities.csv']:
-            # Map energy communities to regions and compute the percentage of energy communities
-            # within each region to assign a weighted bonus.
+    elif row.filename in ['energy_communities.csv', 'nuclear_energy_communities.csv']:
+        # Map energy communities to regions and compute the percentage of energy communities
+        # within each region to assign a weighted bonus.
 
-            # Rename column in energy_communities.csv and map county to r, save as energy_communities.csv
-            energy_communities = pd.read_csv(row.full_filepath)
-            energy_communities.rename(columns={'County Region': 'county'}, inplace=True)
+        # Rename column in energy_communities.csv and map county to r, save as energy_communities.csv
+        energy_communities = pd.read_csv(row.full_filepath)
+        energy_communities.rename(columns={'County Region': 'county'}, inplace=True)
 
-            r_county = regions_and_agglevel ['r_county']
-            # Map energy communities to regions
-            e_df = pd.merge(energy_communities, r_county, on='county', how='left').dropna()
+        r_county = regions_and_agglevel ['r_county']
+        # Map energy communities to regions
+        e_df = pd.merge(energy_communities, r_county, on='county', how='left').dropna()
 
-            # Group energy community regions and count the number of counties in each
-            energy_county_counts = e_df.groupby('r')['county'].nunique()
+        # Group energy community regions and count the number of counties in each
+        energy_county_counts = e_df.groupby('r')['county'].nunique()
 
-            # Group all regions and count the number of counties in each
-            total_county_counts = r_county.groupby('r')['county'].nunique()
+        # Group all regions and count the number of counties in each
+        total_county_counts = r_county.groupby('r')['county'].nunique()
 
-            # Calculate the percentage of counties that are energy communities in each region
-            e_df = (energy_county_counts / total_county_counts).round(3).reset_index().dropna()
+        # Calculate the percentage of counties that are energy communities in each region
+        e_df = (energy_county_counts / total_county_counts).round(3).reset_index().dropna()
 
-            # Rename columns from ['r','county'] to ['r','percentage_energy_communities']
-            e_df.columns = ['r', 'percentage_energy_communities']
+        # Rename columns from ['r','county'] to ['r','percentage_energy_communities']
+        e_df.columns = ['r', 'percentage_energy_communities']
 
-            e_df.to_csv(os.path.join(dir_dst, row.filename),index=False)
+        e_df.to_csv(os.path.join(dir_dst, row.filename),index=False)
 
-        else:
-            if str(row.GAMStype).lower() in ['set', 'parameter']:
+    else:
+        if str(row.GAMStype).lower() in ['set', 'parameter']:
+            if isinstance(row.wide, str):
+                df = reeds.io.wide2long(row.full_filepath, indices=[row.fix_cols, row.wide])
+                reeds.io.write_to_inputs_h5(
+                    df,
+                    key=(
+                        Path(row.filename).stem if isinstance(row.GAMSname, float)
+                        else row.GAMSname
+                    ),
+                    case=case,
+                    gamstype=row.GAMStype.lower(),
+                    comment=(row.GAMScomment if isinstance(row.GAMScomment, str) else ''),
+                )
+            else:
                 reeds.io.write_csv_to_inputs_h5(
                     filepath=row.full_filepath,
                     case=case,
@@ -677,13 +691,14 @@ def write_non_region_file(
                     name=(None if isinstance(row.GAMSname, float) else row.GAMSname),
                     comment=(row.GAMScomment if isinstance(row.GAMScomment, str) else ''),
                 )
-            else:
-                shutil.copy(row.full_filepath, os.path.join(dir_dst, row.filename))
 
-            if row.filename == 'scalars.csv':
-                # Rewrite scalars.csv as GAMS-readable definition
-                scalars = reeds.io.get_scalars(full=True)
-                write_scalars(scalars, dir_dst)
+        if (str(row.GAMStype).lower() not in ['set', 'parameter']) or (row.filename in always_copy):
+            shutil.copy(row.full_filepath, os.path.join(dir_dst, row.filename))
+
+        if row.filename == 'scalars.csv':
+            # Rewrite scalars.csv as GAMS-readable definition
+            scalars = reeds.io.get_scalars(full=True)
+            write_scalars(scalars, dir_dst)
 
 
 def write_non_region_files(non_region_files, sw, inputs_case, regions_and_agglevel):

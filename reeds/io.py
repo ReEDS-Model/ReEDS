@@ -1787,6 +1787,28 @@ def make_columns_unique(df):
         df.columns = columns_new
 
 
+def wide2long(fpath:str|Path, indices:list):
+    """
+    Reshape a wide csv (GAMS table) into long format (GAMS parameter).
+
+    Parameters
+    ----------
+    fpath: str or Path
+        Filepath to a csv file formatted as a GAMS table (wide format)
+    
+    indices: list
+        List of strings defining the sets used as indices, including the wide index
+    """
+    dfin = pd.read_csv(fpath)
+    num_non_wide = len(indices) - 1
+    dfout = (
+        dfin.set_index(list(dfin.columns[:num_non_wide]))
+        .stack().rename_axis(indices)
+        .dropna()
+    )
+    return dfout
+
+
 def write_to_h5(
     dfwrite,
     key,

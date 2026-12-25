@@ -238,8 +238,13 @@ def calc_financial_inputs(inputs_case):
 
     #%%
     # Import schedules for financial calculations
-    construction_schedules = pd.read_csv(os.path.join(inputs_case,'construction_schedules.csv'))
-    depreciation_schedules = pd.read_csv(os.path.join(inputs_case,'depreciation_schedules.csv'))
+    inpath = Path(reeds.io.reeds_path, 'inputs', 'financials')
+    construction_schedules = pd.read_csv(
+        Path(inpath, f'construction_schedules_{sw.construction_schedules_suffix}.csv')
+    )
+    depreciation_schedules = pd.read_csv(
+        Path(inpath, f'depreciation_schedules_{sw.depreciation_schedules_suffix}.csv')
+    )
 
     ### Calculate financial multipliers
     print('Calculating financial multipliers...')
