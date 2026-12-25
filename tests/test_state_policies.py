@@ -109,6 +109,22 @@ def test_missing_override_file_raises(policy_dir):
         state_policies.get_policies(policy_dir, 'does_not_exist')
 
 
+@pytest.mark.parametrize('text, match', [
+    ('rps_ces: {GSw_StateRPS: 1}\nrps_ces: {GSw_StateRPS: 0}\n', "duplicate key 'rps_ces'"),
+    ('rps_ces:\n  acp_prices:\n    CA: 60\n    CA: 70\n', "duplicate key 'CA'"),
+    ('rps_ces:\n  acp_prices:\n    MA: {2010: 50, 2010: 60}\n', 'duplicate key 2010'),
+    ('rps_ces:\n  acp_prices:\n    ? [CA, MA]\n    : 60\n', 'unhashable key'),
+])
+def test_repeated_or_unhashable_yaml_keys_raise(policy_dir, text, match):
+    policy_dir.joinpath('scenarios', 'a.yaml').write_text(text)
+    with pytest.raises(yaml.constructor.ConstructorError, match=match):
+        state_policies.get_policies(policy_dir, 'a')
+    # The run record is read with the same loader
+    policy_dir.joinpath(state_policies.RUN_FILE).write_text(text)
+    with pytest.raises(yaml.constructor.ConstructorError, match=match):
+        state_policies.read_run_policies(policy_dir)
+
+
 def test_run_record_round_trips(policy_dir, tmp_path_factory):
     write_override(policy_dir, 'a', {'tech_bans': {'techs_banned': {'st': {'CA': None}}}})
     inputs_case = tmp_path_factory.mktemp('inputs_case')

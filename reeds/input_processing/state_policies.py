@@ -12,6 +12,7 @@ it like any other region-indexed input.
 import copy
 import shutil
 import warnings
+from collections.abc import Hashable
 from functools import partial
 from pathlib import Path
 
@@ -105,6 +106,71 @@ WIDE_OVERRIDE_PARAMETERS = {
 
 
 #%% Merging defaults and overrides
+class UniqueKeyLoader(yaml.SafeLoader):
+    r"""
+    Load YAML safely, raising on a key repeated in one mapping, which safe_load would drop.
+
+    Use it as yaml.load(f, Loader=UniqueKeyLoader). Every mapping is checked, at any depth.
+
+    Raises:
+        yaml.constructor.ConstructorError: A mapping repeats a key or has an unhashable key.
+            The message gives the line and column of the mapping and of the key.
+
+    Examples:
+        >>> yaml.load('CA: 60\nMA: {2010: 50, 2020: 60}', Loader=UniqueKeyLoader)
+        {'CA': 60, 'MA': {2010: 50, 2020: 60}}
+        >>> yaml.load('CA: 60\nCA: 70', Loader=UniqueKeyLoader)
+        Traceback (most recent call last):
+            ...
+        yaml.constructor.ConstructorError: while constructing a mapping
+          in "<unicode string>", line 1, column 1:
+            CA: 60
+            ^
+        found duplicate key 'CA'
+          in "<unicode string>", line 2, column 1:
+            CA: 70
+            ^
+        >>> yaml.load('MA: {2010: 50, 2010: 60}', Loader=UniqueKeyLoader)
+        Traceback (most recent call last):
+            ...
+        yaml.constructor.ConstructorError: while constructing a mapping
+          in "<unicode string>", line 1, column 5:
+            MA: {2010: 50, 2010: 60}
+                ^
+        found duplicate key 2010
+          in "<unicode string>", line 1, column 16:
+            MA: {2010: 50, 2010: 60}
+                           ^
+        >>> yaml.load('? [CA, MA]\n: 60', Loader=UniqueKeyLoader)
+        Traceback (most recent call last):
+            ...
+        yaml.constructor.ConstructorError: while constructing a mapping
+          in "<unicode string>", line 1, column 1:
+            ? [CA, MA]
+            ^
+        found unhashable key
+          in "<unicode string>", line 1, column 3:
+            ? [CA, MA]
+              ^
+    """
+
+    def construct_mapping(self, node, deep=False):
+        # Checked before SafeLoader resolves merge keys (<<), so a key can override a merged one
+        seen = set()
+        for key_node, _ in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            if not isinstance(key, Hashable):
+                raise yaml.constructor.ConstructorError(
+                    'while constructing a mapping', node.start_mark,
+                    'found unhashable key', key_node.start_mark)
+            if key in seen:
+                raise yaml.constructor.ConstructorError(
+                    'while constructing a mapping', node.start_mark,
+                    f'found duplicate key {key!r}', key_node.start_mark)
+            seen.add(key)
+        return super().construct_mapping(node, deep=deep)
+
+
 def get_override_paths(policy_dir, statepolicyscen):
     """Override files named by statepolicyscen ('default' means no overrides)"""
     if statepolicyscen == 'default':
@@ -232,12 +298,12 @@ def get_policies(policy_dir, statepolicyscen='default'):
     """Merge the override files named by statepolicyscen onto defaults.yaml"""
     defaults_path = Path(policy_dir, 'defaults.yaml')
     with open(defaults_path) as f:
-        policies = yaml.safe_load(f)
+        policies = yaml.load(f, Loader=UniqueKeyLoader)
     check_policies(policies, defaults_path.name)
     sources = [defaults_path.name]
     for path in get_override_paths(policy_dir, statepolicyscen):
         with open(path) as f:
-            override = yaml.safe_load(f) or {}
+            override = yaml.load(f, Loader=UniqueKeyLoader) or {}
         check_policies(override, path.name)
         merge_policies(policies, override, path.name)
         sources.append(path.name)
@@ -312,7 +378,7 @@ def write_run_policies(policy_dir, statepolicyscen, inputs_case):
 def read_run_policies(inputs_case):
     """Return the merged policies recorded for a run"""
     with open(Path(inputs_case, RUN_FILE)) as f:
-        return yaml.safe_load(f)
+        return yaml.load(f, Loader=UniqueKeyLoader)
 
 
 #%% Inputs
