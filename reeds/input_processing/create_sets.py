@@ -35,15 +35,41 @@ class GAMSset:
 def make_r_level(case):
     """Mappings between r (zones) and higher geographic hierarchy levels"""
     ## Normal ones
+    rename = {'usda_region':'usda'}
     hierarchy = reeds.io.get_hierarchy(case)
     dictout = {}
     for level in hierarchy:
         df = hierarchy[level].reset_index()
-        dictout[f'r_{level}'] = GAMSset(df, 'set')
+        dictout[f'r_{rename.get(level,level)}'] = GAMSset(df, 'set')
     ## Special cases
     # r_itlgrp
     # r_loadsitereg
     return dictout
+
+
+# def make_set_from_table(fpath:str|Path, indices:list):
+#     """
+#     Reshape a table into long format and return it formatted as a GAMS set.
+
+#     Parameters
+#     ----------
+#     fpath: str or Path
+#         Filepath to a csv file formatted as a GAMS parameter
+    
+#     indices: list
+#         List of strings defining the sets used as indices in GAMS
+#     """
+#     # indices = ['Unnamed: 0' if i == 0 else i for i in indices]
+#     # df = pd.read_csv(fpath, index_col=indices)
+#     dfin = pd.read_csv(fpath)
+#     num_non_wide = len(indices) - 1
+#     dfout = (
+#         dfin.set_index(list(dfin.columns[:num_non_wide]))
+#         .stack().rename_axis(indices)
+#         .dropna()
+#     )
+#     dfout = GAMSset(dfout, 'set')
+
 
 
 #%%

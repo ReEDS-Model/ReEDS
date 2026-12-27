@@ -631,6 +631,7 @@ def write_non_region_file(
         return
 
     # Special Case: Values in load_multiplier.csv need to be rounded prior to copy
+    ### TODO: Move all these special cases to write_miscellaneous_files()
     if row.filename == 'load_multiplier.csv':
         df_load_multiplier = pd.read_csv(row.full_filepath).round(6)
         df_load_multiplier.to_csv(os.path.join(dir_dst,'load_multiplier.csv'),index=False)
@@ -691,7 +692,7 @@ def write_non_region_file(
     else:
         if str(row.GAMStype).lower() in ['set', 'parameter']:
             if isinstance(row.wide, str):
-                df = reeds.io.wide2long(row.full_filepath, indices=[row.fix_cols, row.wide])
+                df = reeds.io.wide2long(row.full_filepath, indices=row.indices.split(','))
                 reeds.io.write_to_inputs_h5(
                     df,
                     key=(
@@ -841,34 +842,34 @@ def write_region_indexed_file(
     df,
     inputs_case,
     sw,
-    region_file_entry
+    row
 ):
     """
     Write a single region-indexed file to the dir_dst directory
     """
-    filename = region_file_entry['filename']
+    filename = row['filename']
     # Get the filetype of the output file from the filename string
     filetype_out = os.path.splitext(filename)[1].strip('.')
 
-    region_col = region_file_entry['region_col']
-    fix_cols = region_file_entry['fix_cols'].split(',')
+    region_col = row['region_col']
+    fix_cols = row['fix_cols'].split(',')
 
-    if region_file_entry['disaggfunc'] != 'ignore':
+    if row['disaggfunc'] != 'ignore':
         df = reeds.spatial.downscale_from_legacy_zone_to_county(
             df=df,
             region_col=region_col,
             fix_cols=fix_cols,
             inputs_case=inputs_case,
-            disaggfunc=region_file_entry['disaggfunc']
+            disaggfunc=row['disaggfunc']
         )
 
-    if region_file_entry['aggfunc'] != 'ignore':
+    if row['aggfunc'] != 'ignore':
         df = reeds.spatial.upscale_from_county_to_zone(
             df=df,
             region_col=region_col,
             fix_cols=fix_cols,
             inputs_case=inputs_case,
-            aggfunc=region_file_entry['aggfunc']
+            aggfunc=row['aggfunc']
         )
 
     #---- Write data to dir_dst (inputs_case) folder ----
@@ -898,19 +899,24 @@ def write_region_indexed_file(
             case _:
                 pass
 
-        if str(region_file_entry.GAMStype).lower() in ['set', 'parameter']:
+        if str(row.GAMStype).lower() in ['set', 'parameter']:
+            ## Convert from wide (table) to long (parameter) if necessary
+            if isinstance(row.wide, str):
+                dfwrite = reeds.io.wide2long(df, indices=row.indices.split(','))
+            else:
+                dfwrite = df.copy()
             reeds.io.write_to_inputs_h5(
-                df,
+                dfwrite,
                 key=(
-                    Path(region_file_entry.filename).stem
-                    if isinstance(region_file_entry.GAMSname, float)
-                    else region_file_entry.GAMSname
+                    Path(row.filename).stem
+                    if isinstance(row.GAMSname, float)
+                    else row.GAMSname
                 ),
                 case=reeds.io.standardize_case(inputs_case),
-                gamstype=region_file_entry.GAMStype.lower(),
+                gamstype=row.GAMStype.lower(),
                 comment=(
-                    region_file_entry.GAMScomment
-                    if isinstance(region_file_entry.GAMScomment, str) else ''
+                    row.GAMScomment
+                    if isinstance(row.GAMScomment, str) else ''
                 ),
             )
         else:
@@ -927,21 +933,21 @@ def write_region_indexed_files(
     Filter and copy data for files with regions
     """
     print('Copying region-indexed files: filtering for valid regions')
-    for _, region_file_entry in region_files.iterrows():
+    for _, row in region_files.iterrows():
         # If the file is missing and not required,
         # an empty file is written with the given filename.
         if (
-            (not region_file_entry['file_exists'])
-            and (not region_file_entry['file_is_required'])
+            (not row['file_exists'])
+            and (not row['file_is_required'])
         ):
-            print(f'...writing empty file {region_file_entry.filename}')
-            write_empty_file(os.path.join(inputs_case,region_file_entry['filename']))
+            print(f'...writing empty file {row.filename}')
+            write_empty_file(os.path.join(inputs_case,row['filename']))
         else:
-            print(f'...copying {region_file_entry.filename}')
+            print(f'...copying {row.filename}')
             # Read file and return dataframe filtered for valid regions
             df = subset_to_valid_regions(
                 sw,
-                region_file_entry,
+                row,
                 regions_and_agglevel,
                 inputs_case
             )
@@ -949,7 +955,7 @@ def write_region_indexed_files(
                 df,
                 inputs_case,
                 sw,
-                region_file_entry
+                row
             )
 
 
@@ -1375,8 +1381,7 @@ if __name__ == '__main__' and not hasattr(sys, 'ps1'):
 
     # #%% Settings for testing ###
     # reeds_path = reeds.io.reeds_path
-    # inputs_case = os.path.join(reeds_path,'runs','v20261226_setsM0_Pacific','inputs_case')
-
+    # inputs_case = os.path.join(reeds_path,'runs','v20261226_setsM0_github_MA_county_CC','inputs_case')
 
     # ---- Set up logger ----
     tic = datetime.datetime.now()

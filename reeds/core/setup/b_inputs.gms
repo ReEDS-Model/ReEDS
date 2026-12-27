@@ -1234,31 +1234,8 @@ maxage(i)$[not maxage(i)] = maxage_default ;
 maxage(i)$[i_water_cooling(i)$Sw_WaterMain] = sum{ii$ctt_i_ii(i,ii), maxage(ii) } ;
 maxage(i)$upgrade(i) = sum{ii$upgrade_to(i,ii), maxage(ii) } ;
 
-*loading in capacity mandates here to avoid conflicts in calculation of valcap
-* declared over allt to allow for external data files that extend beyond end_year
-$onempty
-parameter batterymandate(st,allt) "--MW-- cumulative battery mandate levels"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%storage_mandates.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
-
 scalar firstyear_battery "--year-- the first year battery technologies can be built, used to enforce storage mandate" ;
 firstyear_battery = smin(i$battery(i),firstyear(i)) ;
-
-$onempty
-table offshore_cap_req(st,allt) "--MW-- offshore wind capacity requirement by state"
-$offlisting
-$ondelim
-$include inputs_case%ds%offshore_req.csv
-$offdelim
-$onlisting
-;
-$offempty
 
 parameter r_offshore(r,t) "regions where offshore wind is required by a mandate" ;
 r_offshore(r,t)$[sum{st$r_st(r,st), offshore_cap_req(st,t) }] = 1 ;
@@ -2457,14 +2434,6 @@ $offdelim
 $onlisting
 ;
 $offempty
-
-table acp_price(st,allt) "$/REC - alternative compliance payment price for RPS constraint"
-$offlisting
-$ondelim
-$include inputs_case%ds%acp_prices.csv
-$offdelim
-$onlisting
-;
 
 RecStates(RPSCat,st,t)$[sum{htype, RecPerc(RPSCat,st,htype,t) } or sum{ast, rectable(ast,st) }] = yes ;
 
