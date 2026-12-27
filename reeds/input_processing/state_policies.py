@@ -184,9 +184,47 @@ def get_override_paths(policy_dir, statepolicyscen):
     return paths
 
 
+def is_year(key):
+    """Return whether a map key is a year"""
+    # bool is a subclass of int, and YAML reads yes/no/true/false/on/off as bools
+    return isinstance(key, int) and not isinstance(key, bool)
+
+
 def is_trajectory(value):
-    """A {year: value} map, which an override replaces as a whole"""
-    return isinstance(value, dict) and len(value) > 0 and all(isinstance(k, int) for k in value)
+    """Return whether value is a {year: value} map, which an override replaces as a whole"""
+    return isinstance(value, dict) and len(value) > 0 and all(is_year(k) for k in value)
+
+
+def check_year_maps(value, source, _name=''):
+    """Make sure no map in value mixes year keys with other keys.
+
+    A mixed map isn't a {year: value} map, so an override would merge it key by key and mix
+    its year:value pairs with the defaults' year:value pairs.
+
+    Args:
+        value: One file's policies or a value within them.
+        source (str): Name of the file, for the error message.
+        _name (str): The path to value in the policies, e.g., 'rps_ces:acp_prices'. Internal;
+            the function passes it when it calls itself on a nested map.
+
+    Raises:
+        ValueError: A map has both year keys and other keys.
+
+    Examples:
+        >>> check_year_maps({'rps_ces': {'acp_prices': {'NY': {2030: 45}}}}, 'a.yaml')
+        >>> check_year_maps({'rps_ces': {'acp_prices': {'NY': {2030: 45, 'CA': 50}}}}, 'a.yaml')
+        Traceback (most recent call last):
+            ...
+        ValueError: a.yaml: rps_ces:acp_prices:NY mixes years with other keys: ['CA']
+    """
+    if not isinstance(value, dict):
+        return
+    years = [k for k in value if is_year(k)]
+    if years and len(years) < len(value):
+        others = sorted(str(k) for k in value if not is_year(k))
+        raise ValueError(f'{source}: {_name} mixes years with other keys: {others}')
+    for key, item in value.items():
+        check_year_maps(item, source, f'{_name}:{key}' if _name else str(key))
 
 
 def merge_policies(base, override, source, _keys=()):
