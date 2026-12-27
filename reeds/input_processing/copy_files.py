@@ -630,7 +630,6 @@ def write_non_region_file(
     if (not Path(row.full_filepath).is_file()) or (row.filename == 'rev_paths.csv'):
         return
 
-    always_copy = ['tech-subset-table.csv']
     # Special Case: Values in load_multiplier.csv need to be rounded prior to copy
     if row.filename == 'load_multiplier.csv':
         df_load_multiplier = pd.read_csv(row.full_filepath).round(6)
@@ -669,6 +668,26 @@ def write_non_region_file(
 
         e_df.to_csv(os.path.join(dir_dst, row.filename),index=False)
 
+    elif row.filename == 'tech-subset-table.csv':
+        df = (
+            pd.Series(reeds.techs.import_tech_groups(row.full_filepath))
+            .rename('i').rename_axis('i_subtech')
+            .explode().reset_index().dropna()
+            .set_index('i').squeeze(1)
+        )
+        reeds.io.write_to_inputs_h5(
+            df,
+            key=(
+                Path(row.filename).stem if isinstance(row.GAMSname, float)
+                else row.GAMSname
+            ),
+            case=case,
+            gamstype=row.GAMStype.lower(),
+            comment=(row.GAMScomment if isinstance(row.GAMScomment, str) else ''),
+        )
+        ## Also copy the original, which is used by ReEDS2PRAS
+        shutil.copy(row.full_filepath, os.path.join(dir_dst, row.filename))
+
     else:
         if str(row.GAMStype).lower() in ['set', 'parameter']:
             if isinstance(row.wide, str):
@@ -691,8 +710,7 @@ def write_non_region_file(
                     name=(None if isinstance(row.GAMSname, float) else row.GAMSname),
                     comment=(row.GAMScomment if isinstance(row.GAMScomment, str) else ''),
                 )
-
-        if (str(row.GAMStype).lower() not in ['set', 'parameter']) or (row.filename in always_copy):
+        else:
             shutil.copy(row.full_filepath, os.path.join(dir_dst, row.filename))
 
         if row.filename == 'scalars.csv':
@@ -1357,7 +1375,7 @@ if __name__ == '__main__' and not hasattr(sys, 'ps1'):
 
     # #%% Settings for testing ###
     # reeds_path = reeds.io.reeds_path
-    # inputs_case = os.path.join(reeds_path,'runs','v20260722_envM0_Pacific','inputs_case')
+    # inputs_case = os.path.join(reeds_path,'runs','v20261226_setsM0_Pacific','inputs_case')
 
 
     # ---- Set up logger ----
