@@ -381,7 +381,7 @@ eq_Objfn_op(s,t)$tmodel(t)..
 
 * --- PTC value for electric power generation ---
               - sum{(i,v,r,h)$[valh(h,t)$valgen(i,v,r,t)$ptc_value_scaled(i,v,t)],
-                    hours_t(h,t) * ptc_value_scaled(i,v,t) * tc_phaseout_mult(i,v,t) * 
+                    hours_t(h,t) * ptc_value_scaled(i,v,t) * tc_phaseout_mult(i,v,t) *
                     (GEN(s,i,v,r,h,t) - (STORAGE_IN_GRID(s,i,v,r,h,t) * storage_eff_pvb_g(i,t))$[pvb(i)$Sw_PVB])
                    }
 
