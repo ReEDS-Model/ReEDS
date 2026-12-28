@@ -1996,7 +1996,7 @@ def storage_zone_value_factors(df, run_dir, tech='Battery', prefix='battery', pe
 
 
 def plot_storage_vf_spread(df, run_dir, output_path, tech='Battery', prefix='battery',
-                           peak_scenario=None):
+                           peak_scenario=None, label=None):
     """Zone spread of new-storage value factor as weighted box plots by model year, with the
     national value factor and value-cost factor, per MWh (top) and per kW (bottom). Model years are
     on x, labelled with that year's national share - market share per MWh, installed capacity as a
@@ -2007,8 +2007,9 @@ def plot_storage_vf_spread(df, run_dir, output_path, tech='Battery', prefix='bat
     MWh (per MWh) or new MW (per kW) the national value factor is weighted by. Every zone is also
     a dot behind the boxes, sized by weight, except those above the linear axis, which is capped
     just above the highest whisker or national value; the panel notes how many that leaves out. Box
-    width is proportional to the square root of the year's total weight, with a floor. Value-cost factor has no boxes: with the marginal LCOE as
-    its cost it is the national value in every zone.
+    width is proportional to the square root of the year's total weight, with a floor. Value-cost
+    factor has no boxes: with the marginal LCOE as its cost it is the national value in every zone.
+    label, if given, follows the tech in each panel title.
     """
     zones, nat = storage_zone_value_factors(df, run_dir, tech, prefix, peak_scenario)
     if zones.empty:
@@ -2058,7 +2059,8 @@ def plot_storage_vf_spread(df, run_dir, output_path, tech='Battery', prefix='bat
                     ha='right', va='top', fontsize=8, color='0.35')
         if top > 1:
             ax.axhline(1.0, color=cost_color, lw=0.8, ls=':', zorder=0)
-        ax.set_title(f'{display_tech(tech)}, {basis[0].lower() + basis[1:]}', fontsize=11, loc='left')
+        ax.set_title(f'{display_tech(tech)}{", " + label if label else ""}, '
+                     f'{basis[0].lower() + basis[1:]}', fontsize=11, loc='left')
         ax.set_ylabel('Factor')
         ax.set_xlabel(f'Model year, and national {share_label}', fontsize=9)
         ax.grid(True, axis='y', linestyle='--', linewidth=0.5, alpha=0.6)
@@ -2970,6 +2972,22 @@ def make_figs(valcostfac_core_path, output_dir=None):
                     plt.close(fig_sp)
                     sp_tab.to_csv(os.path.join(output_dir, 'plcoe_pitch_storage_vf_spread.csv'),
                                   index=False)
+                #The same for each fixed-duration run, from its rows of valcostfac.csv as in
+                #plot_storage_sensitivity, since the core file has only the core run.
+                full = pd.read_csv(os.path.join(os.path.dirname(os.path.abspath(valcostfac_core_path)),
+                                                'valcostfac.csv'))
+                for s, h in storage_duration_scenarios.items():
+                    d = full[(full['tech'] == tech) & (full['scenario'] == s) & (full['year'] >= first_year(s))]
+                    run_paths = pd.read_csv(scenarios_path).set_index('name')['path']
+                    if d.empty or s not in run_paths.index:
+                        continue
+                    fig_sp, sp_tab = plot_storage_vf_spread(
+                        d, run_paths[s], os.path.join(output_dir, f'plcoe_pitch_storage_vf_spread_{h}h.png'),
+                        tech=tech, prefix=prefix, peak_scenario=stor_scen, label=f'fixed {h}-hour duration')
+                    if fig_sp is not None:
+                        plt.close(fig_sp)
+                        sp_tab.to_csv(os.path.join(output_dir, f'plcoe_pitch_storage_vf_spread_{h}h.csv'),
+                                      index=False)
                 fig_comp, comp_tab = plot_vf_components(
                     df_vcf, os.path.join(output_dir, 'plcoe_pitch_storage_vf_components.png'),
                     tech=tech)

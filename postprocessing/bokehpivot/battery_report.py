@@ -549,13 +549,25 @@ def build_html(output_dir, core_path):
                    f' per-kW factors of section 08, capacity credit as in Fig {n}, and the per-kW '
                    'dollar quantities of Fig 2, with its axis cap. LCOE base per kW is the '
                    'four-hour battery in both runs.', order)]
+    for i, h in enumerate([4, 8]):
+        dur_sens_figs.append(figure(
+            output_dir, f'plcoe_pitch_storage_vf_spread_{h}h.png', 31 + i,
+            f'Zone spread of new-storage value factor with a fixed {h}-hour duration, per MWh and '
+            'per kW.',
+            f'Fig 11 for the fixed {h}-hour run of Figs {27 + 2 * i} and {28 + 2 * i}, built the '
+            'same way: weighted box plots and zone dots against the national value factor and '
+            'value&#8211;cost factor of that run, with the same axis cap and exclusions. As there, '
+            'a dot is the value of the zone&rsquo;s fleet in the shared vintage, which also holds '
+            'the batteries prescribed before the forcing starts, at their own durations. The '
+            'per-kW value&#8211;cost factor takes LCOE base per kW at the four-hour capacity '
+            'factor of Fig 2 in this run too.', order))
 
     # ---- 13 inter-day storage linkage ----
     interday_figs = []
     for i, (name, dur, base) in enumerate([
             ('interday', 'model-chosen duration', 'the core storage run'),
             ('interday4h', 'a fixed 4-hour duration', 'the fixed 4-hour run of section 12')]):
-        n = 31 + 2 * i
+        n = 33 + 2 * i
         interday_figs += [
             figure(output_dir, f'plcoe_pitch_storage_{name}_permwh.png', n,
                    f'Storage with {dur}, without and with inter-day linkage, per MWh.',
@@ -576,7 +588,7 @@ def build_html(output_dir, core_path):
 
     # ---- 14 five-day periods ----
     wek_figs = [
-        figure(output_dir, 'plcoe_pitch_storage_wek8_permwh.png', 35,
+        figure(output_dir, 'plcoe_pitch_storage_wek8_permwh.png', 37,
                'Storage with one-day and five-day periods, per MWh.',
                'The core storage run run twice: as it is, with 33 representative days and stress '
                'periods one day long, and with five-day periods (<span class="eq">'
@@ -594,9 +606,9 @@ def build_html(output_dir, core_path):
                'each period and returns to where it started at the period&rsquo;s end; neither has '
                'inter-day linkage. Nothing else differs between the two runs. Per MWh, against '
                'market share, with the quantities and layout of Fig 27.', order),
-        figure(output_dir, 'plcoe_pitch_storage_wek8_perkw.png', 36,
+        figure(output_dir, 'plcoe_pitch_storage_wek8_perkw.png', 38,
                'Storage with one-day and five-day periods, per kW.',
-               'Fig 35 per kW, against installed storage capacity as a share of peak load, with '
+               'Fig 37 per kW, against installed storage capacity as a share of peak load, with '
                'the quantities and layout of Fig 28.', order)]
 
     companion = (f'<a href="{valcostfac_report_url}" target="_blank" rel="noopener">'
@@ -681,7 +693,8 @@ def build_html(output_dir, core_path):
 
 {sec('12', 'Fixed battery duration',
      '<div class="col"><p>A sensitivity on battery duration, which the model otherwise chooses: '
-     'new builds fixed at four hours, the duration of LCOE base, and at eight.</p></div>',
+     'new builds fixed at four hours, the duration of LCOE base, and at eight, each against '
+     'the run with model-chosen duration, then the zone spread of each as in Fig 11.</p></div>',
      *dur_sens_figs)}
 
 {sec('13', 'Inter-day storage linkage',
