@@ -46,24 +46,26 @@ if(Sw_Upgrades = 1,
 
 * extend the current-year incentive beyond current date to expiration date - only needed
 * when needing to specify beyond current amounts
-    co2_captured_incentive(i,v,r,t)$[sum{tt$tmodel(tt),upgrades.l(i,v,r,tt) }
-                                    $(not sum{tt$tfix(tt),upgrades.l(i,v,r,tt)})
+    co2_captured_incentive(i,v,r,t)$[sum{tt$tmodel(tt), UPGRADES.l(i,v,r,tt) }
+                                    $(not sum{tt$tfix(tt), UPGRADES.l(i,v,r,tt)})
                                     $(year(t) < %cur_year% + co2_capture_incentive_length)
                                     $(yeart(t) >= %cur_year%)
                                     $valcap(i,v,r,t) ] = co2_captured_incentive(i,v,r,"%cur_year%") ;
 
 * remove co2 captured incentive after the length of time if upgrades occurred in this year
-    co2_captured_incentive(i,v,r,t)$[sum{tt$tmodel(tt),upgrades.l(i,v,r,tt) }
+    co2_captured_incentive(i,v,r,t)$[sum{tt$tmodel(tt), UPGRADES.l(i,v,r,tt) }
                                     $(year(t) >= %cur_year% + co2_capture_incentive_length)
                                     $valcap(i,v,r,t) ] = 0 ;
 
 * adjust fom of upgraded-from plant to updated cost for maintaining the CCS equipment,
 * converted to the basis of the upgraded-from plant's capacity, which is not derated
-    cost_fom(i,v,r,t)$[sum{(ii,tt)$[tmodel(tt)$upgrade_from(ii,i)],upgrades.l(ii,v,r,tt) }
+* only consider the upgrades that were built, using the highest cost if there is more than one
+    cost_fom(i,v,r,t)$[sum{(ii,tt)$[tmodel(tt)$upgrade_from(ii,i)], UPGRADES.l(ii,v,r,tt) }
                                     $(year(t) >= %cur_year%)
                                     $valcap(i,v,r,t) ] =
         max(cost_fom(i,v,r,t),
-            sum{ii$upgrade_from(ii,i),cost_fom(ii,v,r,t) * (1 - upgrade_derate(ii,v,r,t)) }
+            smax{ii$[upgrade_from(ii,i)$sum{tt$tmodel(tt), UPGRADES.l(ii,v,r,tt) }],
+                 cost_fom(ii,v,r,t) * (1 - upgrade_derate(ii,v,r,t)) }
            ) ;
 ) ;
 
