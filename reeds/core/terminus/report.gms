@@ -1846,7 +1846,8 @@ penalty_cost('storage_bin',t)$tmodel_new(t) =
 penalty_cost('retirement',t)$tmodel_new(t) =
     sum{(i,v,r)$[valcap(i,v,r,t)$retiretech(i,v,r,t)$Sw_RetirePenalty],
         cost_fom(i,v,r,t) * retire_penalty(t)
-        * (CAP.l(i,v,r,t) - INV.l(i,v,r,t) - INV_REFURB.l(i,v,r,t)$[refurbtech(i)$Sw_Refurb] - UPGRADES.l(i,v,r,t)$[upgrade(i)$Sw_Upgrades]) } ;
+        * (CAP.l(i,v,r,t) - INV.l(i,v,r,t) - INV_REFURB.l(i,v,r,t)$[refurbtech(i)$Sw_Refurb]
+           - ((1 - upgrade_derate(i,v,r,t)) * UPGRADES.l(i,v,r,t))$[upgrade(i)$Sw_Upgrades]) } ;
 
 penalty_cost('dropped_excess_load',t)$tmodel_new(t) =
     sum{(s,r,h)$[(yeart(t)<Sw_StartMarkets) or (Sw_PCM=1)],
@@ -1884,7 +1885,8 @@ error_check('z') = (
 * Retirement penalty
         - pvf_onm(t) * sum{(i,v,r)$[valcap(i,v,r,t)$retiretech(i,v,r,t)$Sw_RetirePenalty],
             cost_fom(i,v,r,t) * retire_penalty(t)
-            * (CAP.l(i,v,r,t) - INV.l(i,v,r,t) - INV_REFURB.l(i,v,r,t)$[refurbtech(i)$Sw_Refurb] - UPGRADES.l(i,v,r,t)$[upgrade(i)$Sw_Upgrades]) }
+            * (CAP.l(i,v,r,t) - INV.l(i,v,r,t) - INV_REFURB.l(i,v,r,t)$[refurbtech(i)$Sw_Refurb]
+               - ((1 - upgrade_derate(i,v,r,t)) * UPGRADES.l(i,v,r,t))$[upgrade(i)$Sw_Upgrades]) }
 * Hurdle costs
         + pvf_onm(t) * sum{(r,rr,trtype)$cost_hurdle(r,rr,t), tran_hurdle_cost_ann(s,r,rr,trtype,t) }
 * Penalty cost for dropped/excess load before Sw_StartMarkets

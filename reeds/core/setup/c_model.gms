@@ -906,7 +906,8 @@ eq_cap_upgrade(i,v,r,t)$[valcap(i,v,r,t)$upgrade(i)$Sw_Upgrades$tmodel(t)$(not S
 * note this is equivalent to the previous version that had a =g=
 * sign in the corrolary equation
     + sum{tt$[(tfix(tt) or tmodel(tt))$valcap(i,v,r,tt)], 
-        UPGRADES_RETIRE(i,v,r,tt)}$[not noret_upgrade_tech(i)]
+        UPGRADES_RETIRE(i,v,r,tt) * (1 - upgrade_derate(i,v,r,tt))
+      }$[not noret_upgrade_tech(i)]
 ;
 
 * ---------------------------------------------------------------------------
