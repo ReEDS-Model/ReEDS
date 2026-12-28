@@ -31,4 +31,5 @@ offshore_wind_mandates:
 - `nuclear_ban_off.yaml`: Removes state and county bans on new nuclear
 - `nuclear_ban_cost_mult.yaml`: Multiplies the capital cost of nuclear in zones with a nuclear ban instead of banning it (`GSw_NukeStateBan: 2`, with `GSw_NukeStateBanCostMult` from `defaults.yaml`)
 - `nuclear_ban_only.yaml`: Keeps the state and county bans on new nuclear and removes the other state tech bans (in NY, OR, and VT)
+- `no_interstate_rec_trade.yaml`: Lets each state with an RPS or CES use only its own credits, removing REC trade between states and from non-US regions (non-US and voluntary buyers are unchanged). A state's own credits are listed in `rectable` like any other seller's, so an empty `trade` would leave states no credits at all
 - `none.yaml`: Disables every policy in `../defaults.yaml` (state CO2 caps and RGGI have their own switches, `GSw_StateCap` and `GSw_RGGI`)
