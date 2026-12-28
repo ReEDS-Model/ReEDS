@@ -4898,8 +4898,10 @@ upgrade_derate(i,initv,r,t)$[upgrade(i)$ccs(i)$gas(i)
 upgrade_derate(i,newv,r,t)$[upgrade(i)$ccs(i)$coal(i)$valcap(i,newv,r,t)] = 0.29 ;
 upgrade_derate(i,newv,r,t)$[upgrade(i)$ccs(i)$gas(i)$valcap(i,newv,r,t)] = 0.14 ;
 
-* If a technology is not retired, its upgrade_derate value is zero.
-upgrade_derate(i,v,r,t)$[upgrade(i)$(not noret_upgrade_tech(i))] = 0 ;
+* Hold the derate at its value in the first valid year so that the capacity removed when an
+* upgrade is retired always matches the capacity added when the upgrade occurred
+upgrade_derate(i,v,r,t)$[upgrade(i)$ccs(i)$valcap(i,v,r,t)] =
+  sum{tt$[tt.val = smin{ttt$valcap(i,v,r,ttt), ttt.val }], upgrade_derate(i,v,r,tt) } ;
 
 if((not Sw_UpgradeDerate),
  upgrade_derate(i,v,r,t) = 0
