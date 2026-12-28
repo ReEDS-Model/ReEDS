@@ -308,6 +308,71 @@ def check_settings(policies, source):
                 raise ValueError(
                     f'{source}: rps_ces:{param}:{DEFAULT_FILE} must be a file name (e.g. '
                     f'{param}.csv); got {value!r}')
+    if 'rectable' not in policies['rps_ces']:
+        raise KeyError(f'{source}: rps_ces:rectable is missing')
+    check_rectable(policies['rps_ces']['rectable'], source)
+
+
+def check_rectable(rectable, source):
+    """Make sure rectable has the shape get_rectable needs.
+
+    rectable needs non_us (a list of names), groups ({group: [members]}), and trade
+    ({buyer: {unbundled: [sellers], bundled: [sellers]}}, either kind optional). An override can
+    delete any of the three with null or replace it with another type. Whether the names are
+    known depends on the run's states and zone hierarchy, so that check is left to get_rectable.
+
+    Args:
+        rectable (dict): The merged rps_ces:rectable.
+        source (str): Names of the files merged, for messages (e.g. 'defaults.yaml + none.yaml').
+
+    Raises:
+        KeyError: non_us, groups, or trade is missing.
+        TypeError: non_us, a group, or a seller list is not a list of names, or groups, trade,
+            or a buyer's entry is not a map.
+        ValueError: A buyer uses a trade kind other than unbundled or bundled.
+
+    Examples:
+        >>> rectable = {'non_us': [], 'groups': {}, 'trade': {'CA': {'unbundled': ['CA']}}}
+        >>> check_rectable(rectable, 'a')
+        >>> check_rectable({'non_us': [], 'groups': {}, 'trade': {'CA': {'unbundled': 'CA'}}}, 'a')
+        Traceback (most recent call last):
+            ...
+        TypeError: a: rps_ces:rectable:trade:CA:unbundled must be a list of names (...); got 'CA'
+    """
+    name = f'{source}: rps_ces:rectable'
+    # An override can delete these with null, but the builders need all three
+    for key in ['non_us', 'groups', 'trade']:
+        if key not in rectable:
+            raise KeyError(f'{name}:{key} is missing')
+
+    def check_names(value, path):
+        """Raise a TypeError unless value is a list of strings.
+
+        Args:
+            value: The entry to check, e.g. non_us or a buyer's unbundled sellers.
+            path (str): The entry's place in rectable, for the message (e.g. 'trade:CA:bundled').
+        """
+        if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
+            raise TypeError(
+                f"{name}:{path} must be a list of names (quote 'ON', which YAML otherwise reads "
+                f'as true); got {value!r}')
+
+    check_names(rectable['non_us'], 'non_us')
+    for key in ['groups', 'trade']:
+        if not isinstance(rectable[key], dict):
+            raise TypeError(f'{name}:{key} must be a map, not {type(rectable[key]).__name__}')
+    for group, members in rectable['groups'].items():
+        check_names(members, f'groups:{group}')
+    for buyer, trade in rectable['trade'].items():
+        if not isinstance(trade, dict):
+            raise TypeError(
+                f'{name}:trade:{buyer} must be a map like {{unbundled: [sellers]}}, not '
+                f'{type(trade).__name__}')
+        unknown = sorted(set(trade) - set(REC_TRADE))
+        if unknown:
+            raise ValueError(f'{name}:trade:{buyer} has {unknown} but must use {list(REC_TRADE)}')
+        for kind, sellers in trade.items():
+            check_names(sellers, f'trade:{buyer}:{kind}')
 
 
 def split_fill_method(entries, name):
@@ -836,9 +901,7 @@ def get_rectable(policy_dir, inputs_case):
     hierarchy = pd.read_csv(Path(inputs_case, 'hierarchy_original.csv'))
     us_states = sorted(
         pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st)
-    non_us = list(rectable['non_us'])
-    if not all(isinstance(region, str) for region in non_us):
-        raise ValueError(f"rectable:non_us must be names (quote 'ON', which YAML reads as true): {non_us}")
+    non_us = rectable['non_us']
     groups = rectable['groups']
     for group, members in groups.items():
         unknown = sorted(set(members) - set(us_states) - set(non_us))
@@ -848,8 +911,6 @@ def get_rectable(policy_dir, inputs_case):
     national = set(us_states) <= set(hierarchy.st)
 
     def expand(seller, name):
-        if not isinstance(seller, str):
-            raise ValueError(f"{name}: {seller!r} is not a name (quote 'ON', which YAML reads as true)")
         if '/' in seller:
             level, region = seller.split('/', 1)
             if level not in hierarchy:
@@ -869,10 +930,6 @@ def get_rectable(policy_dir, inputs_case):
     for buyer, trade in rectable['trade'].items():
         if buyer not in us_states + non_us + ['voluntary']:
             raise ValueError(f'rectable:trade has an unknown buyer: {buyer}')
-        unknown = sorted(set(trade) - set(REC_TRADE))
-        if unknown:
-            raise ValueError(
-                f'rectable:trade:{buyer} has {unknown} but must use {list(REC_TRADE)}')
         row = {}
         for kind, sellers in trade.items():
             for seller in sellers:

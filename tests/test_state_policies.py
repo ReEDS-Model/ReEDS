@@ -21,6 +21,7 @@ def policy_dir(tmp_path):
                 'fill_missing_values': 'step_fill', 'default': 200, 'CA': 50,
                 'MA': {2010: 53, 2015: 58},
             },
+            'rectable': {'non_us': ['MEX'], 'groups': {}, 'trade': {'CA': {'unbundled': ['CA']}}},
         },
         'tech_bans': {
             'enabled': True,
@@ -373,15 +374,26 @@ def test_rectable_disabled(tmp_path):
     assert get_rectable(tmp_path, scenario='none').empty
 
 
+def test_no_interstate_rec_trade(tmp_path):
+    tmp_path.joinpath('default').mkdir()
+    default = get_rectable(tmp_path.joinpath('default'))
+    df = get_rectable(tmp_path, scenario='no_interstate_rec_trade')
+    non_us = state_policies.get_policies(REPO_POLICY_DIR)['rps_ces']['rectable']['non_us']
+    states = [st for st in default.index if st not in non_us + ['voluntary']]
+    # Each state buyer trades only with itself, as unbundled credits
+    for st in states:
+        assert df.loc[st].to_dict() == {col: int(col == st) for col in df.columns}
+    # Non-US and voluntary buyers keep their default trade
+    others = [st for st in default.index if st not in states]
+    pd.testing.assert_frame_equal(df.loc[others], default.loc[others])
+
+
 @pytest.mark.parametrize('trade', [
     {'PA': {'unbundled': ['XX']}},
     {'PA': {'unbundled': ['transreg/not_a_region']}},
     {'PA': {'unbundled': ['not_a_level/PJM']}},
     {'PA': {'unbundled': ['transreg/PJM'], 'bundled': ['OH']}},
-    {'PA': {'unbundled_only': ['PA']}},
     {'XX': {'unbundled': ['PA']}},
-    # Unquoted ON is read as true
-    {'MN': {'unbundled': [True]}},
 ])
 def test_invalid_rectable_raises(tmp_path, trade):
     policies = state_policies.get_policies(REPO_POLICY_DIR)
@@ -473,6 +485,13 @@ def test_nuclear_bans(tmp_path, GSw_NukeStateBan, kinds, mode_ban, full_bans):
     assert sorted(df.index[df.sum(axis=1) > 0]) == sorted(full_bans)
     for tech in full_bans:
         assert sorted(df.columns[df.loc[tech] == 1]) == sorted(ca_zones)
+
+
+def test_empty_techs_banned_bans_nothing(tmp_path):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['tech_bans']['techs_banned'] = {}
+    df, nuclear, _ = get_techs_banned(tmp_path, policies)
+    assert df.empty and nuclear.empty
 
 
 @pytest.mark.parametrize('techs_banned', [
@@ -1056,3 +1075,43 @@ def test_acp_disallowed_listed_state_replaces_default(fraction_dirs):
     assert {r for r in rows if r[0] == 'CT'} == {
         ('CT', 'RPS_Wind'), ('CT', 'RPS_Solar'), ('CT', 'CES')}
     assert not any(c in state_policies.ACP_UNWRITTEN for _, c in rows)
+
+
+def test_missing_rectable_raises(policy_dir):
+    defaults = yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
+    del defaults['rps_ces']['rectable']
+    policy_dir.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
+    with pytest.raises(KeyError, match='defaults.yaml: rps_ces:rectable is missing'):
+        state_policies.get_policies(policy_dir, 'default')
+
+
+@pytest.mark.parametrize('key', ['non_us', 'groups', 'trade'])
+def test_rectable_key_set_to_null_raises(policy_dir, key):
+    # null deletes the key, but get_rectable needs all three
+    write_override(policy_dir, 'a', {'rps_ces': {'rectable': {key: None}}})
+    match = f'defaults.yaml \\+ a.yaml: rps_ces:rectable:{key} is missing'
+    with pytest.raises(KeyError, match=match):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('rectable, error, match', [
+    ({'non_us': 5}, TypeError, 'rectable:non_us must be a list of names'),
+    ({'non_us': 'MEX'}, TypeError, 'rectable:non_us must be a list of names'),
+    # Unquoted ON is read as true
+    ({'non_us': ['MEX', True]}, TypeError, "rectable:non_us must be a list of names \\(quote"),
+    ({'groups': ['QC']}, TypeError, 'rectable:groups must be a map, not list'),
+    ({'groups': {'canada': 'QC'}}, TypeError, 'rectable:groups:canada must be a list of names'),
+    ({'trade': ['CA']}, TypeError, 'rectable:trade must be a map, not list'),
+    ({'trade': {'CA': ['CA']}}, TypeError, 'rectable:trade:CA must be a map like'),
+    ({'trade': {'CA': 5}}, TypeError, 'rectable:trade:CA must be a map like'),
+    ({'trade': {'CA': {'unbundled_only': ['CA']}}}, ValueError, 'rectable:trade:CA has'),
+    ({'trade': {'CA': {'unbundled': 'NV'}}}, TypeError, 'rectable:trade:CA:unbundled must be'),
+    ({'trade': {'CA': {'unbundled': {'NV': 1}}}}, TypeError, 'rectable:trade:CA:unbundled must'),
+    ({'trade': {'MN': {'unbundled': [True]}}}, TypeError, 'rectable:trade:MN:unbundled must be'),
+])
+def test_rectable_wrong_shape_raises(policy_dir, rectable, error, match):
+    defaults = yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
+    defaults['rps_ces']['rectable'].update(rectable)
+    policy_dir.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
+    with pytest.raises(error, match=f'defaults.yaml: rps_ces:{match}'):
+        state_policies.get_policies(policy_dir, 'default')
