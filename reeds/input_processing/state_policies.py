@@ -74,7 +74,8 @@ ACP_CATEGORIES = {
     'RPS_Solar': ['RPS_Solar'],
     'CES': ['CES', 'CES_Bundled'],
 }
-### GAMS has no independent bundled RPS/CES requirement equation, so ACP flags for these are not written
+### GAMS has no independent bundled RPS/CES requirement equation, so ACP flags for these are
+### not written
 ACP_UNWRITTEN = ['RPS_Bundled', 'CES_Bundled']
 ### techs_banned tech group whose bans follow GSw_NukeStateBan, and the techs_banned row it
 ### is written as (all zeros, since the nuclear ban is applied with the zone list)
