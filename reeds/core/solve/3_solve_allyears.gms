@@ -164,7 +164,7 @@ cc_scale(i,r,ccseason,t) = round(cc_scale(i,r,ccseason,t), 4) ;
 
 solve ReEDSmodel using %GSw_ModelType% minimizing z ;
 
-* record objective function values 
+* record objective function values
 z_rep_inv(t)$tmodel(t) = Z_inv.l(t) ;
 z_rep_op(s,t)$tmodel(t) = Z_op.l(s,t) ;
 $ifthene.linked_objective Sw_FINITO_Link==1
