@@ -261,6 +261,7 @@ def check_policies(policies, source):
     }
     if unknown:
         raise KeyError(f'Unknown policies or parameters in {source}: {unknown}')
+    check_year_maps(policies, source)
 
 
 def check_settings(policies, source):
