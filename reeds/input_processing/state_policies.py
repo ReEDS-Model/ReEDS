@@ -107,8 +107,7 @@ WIDE_OVERRIDE_PARAMETERS = {
 
 #%% Merging defaults and overrides
 class UniqueKeyLoader(yaml.SafeLoader):
-    r"""
-    Load YAML safely, raising on a key repeated in one mapping, which safe_load would drop.
+    r"""Load YAML safely, raising on a key repeated in one mapping, which safe_load would drop.
 
     Use it as yaml.load(f, Loader=UniqueKeyLoader). Every mapping is checked, at any depth.
 
