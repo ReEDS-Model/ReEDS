@@ -14,7 +14,7 @@ import shutil
 import warnings
 from collections.abc import Hashable
 from functools import partial
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 
 import numpy as np
 import pandas as pd
@@ -172,12 +172,34 @@ class UniqueKeyLoader(yaml.SafeLoader):
 
 
 def get_override_paths(policy_dir, statepolicyscen):
-    """Override files named by statepolicyscen ('default' means no overrides)"""
+    """Return the override files named by statepolicyscen, in the order they are applied.
+
+    Each name in the list becomes scenarios/{name}.yaml; paths to YAML files are not allowed;
+    later files replace earlier ones' values when merged. 'default' alone means no overrides; 
+    in a list it is just a file name.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        statepolicyscen (str): 'default' for defaults.yaml alone, or a period-delimited list of
+            names of scenarios/{name}.yaml, applied in order (e.g. 'none.nuclear_ban_only').
+
+    Returns:
+        list: The override file paths, empty for 'default'.
+
+    Raises:
+        FileNotFoundError: A named scenario file does not exist; the error lists all instances.
+        ValueError: A name is empty or has folder parts, as determined by PureWindowsPath.
+    """
     if statepolicyscen == 'default':
         return []
-    paths = [
-        Path(policy_dir, 'scenarios', f'{name}.yaml') for name in statepolicyscen.split('.')
-    ]
+    names = statepolicyscen.split('.')
+    # Windows rules treat / and \ as separators on every system, so folders are caught anywhere
+    bad = [name for name in names if not name or PureWindowsPath(name).name != name]
+    if bad:
+        raise ValueError(
+            f'statepolicyscen={statepolicyscen}: {bad} must be names of files in '
+            'inputs/state_policies/scenarios, without folders')
+    paths = [Path(policy_dir, 'scenarios', f'{name}.yaml') for name in names]
     missing = [str(p) for p in paths if not p.is_file()]
     if missing:
         raise FileNotFoundError(f'statepolicyscen={statepolicyscen} but missing: {missing}')
