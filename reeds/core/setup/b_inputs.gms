@@ -2259,8 +2259,8 @@ co2_captured_incentive(i,v,r,t)$[i_water_cooling(i)$Sw_WaterMain] =
 co2_captured_incentive(i,v,r,t)$[upgrade(i)$valcap(i,v,r,t)] =
    sum{ii$upgrade_to(i,ii),co2_captured_incentive(ii,v,r,t) } ;
    
-* incentive for captured co2 for initial plants set to the amount available
-* as of upgradeyear, similar to other performance and cost characteristics
+* incentive for captured co2 for upgrades of initial plants set to the amount
+* available to a new plant that comes online in the same year
 co2_captured_incentive(i,v,r,t)$[initv(v)$upgrade(i)
                                     $valcap(i,v,r,t)$(Sw_Upgrades = 1)
                                     $(yeart(t)>=Sw_UpgradeYear)
@@ -2269,10 +2269,8 @@ co2_captured_incentive(i,v,r,t)$[initv(v)$upgrade(i)
 * when the upgrade occurs - this is after the solve statement
 * we also cast this forward based on whether or not a plant was built in that year
 * but remove the last year for consideration of that below via co2_capture_incentive_last_year_
-  sum{(ii,vv,tt)$[upgrade_to(i,ii)$newv(vv)
-                $(firstyear_v(ii,vv) = Sw_UpgradeYear)
-                $(yeart(tt) = Sw_UpgradeYear)],
-            co2_captured_incentive(ii,vv,r,tt) } ;
+  sum{(ii,vv)$[upgrade_to(i,ii)$newv(vv)$ivt(ii,vv,t)],
+            co2_captured_incentive(ii,vv,r,t) } ;
 
 * plants can only receive the CO2 capture incentive for the length of the incentive 'co2_capture_incentive_length', starting in the first year of that tech, vintage combination
 co2_captured_incentive(i,newv,r,t)$[(yeart(t) > firstyear_v(i,newv) + co2_capture_incentive_length)] = 0 ;
@@ -3631,6 +3629,9 @@ cost_fom(i,initv,r,t)$[upgrade(i)$Sw_Upgrades$ccs(i)$Sw_UpgradeFOM_Nems$unitspec
                       $sum{ii$upgrade_from(i,ii), valcap(ii,initv,r,t) }
                       $sum{ii$upgrade_from(i,ii), hintage_data(ii,initv,r,t,"wCCS_Retro_FOM") }] =
             1e3 * sum{ii$upgrade_from(i,ii), hintage_data(ii,initv,r,t,"wCCS_Retro_FOM") }
+* the coal plant continues to age after it is upgraded
+            + sum{ii$[upgrade_from(i,ii)$coal(ii)],
+                  coal_fom_adj * plant_age(ii,initv,r,t) * Sw_NukeCoalFOM }$Sw_BinOM
 ;
 
 *upgrade fom costs for new classes are the fom costs
