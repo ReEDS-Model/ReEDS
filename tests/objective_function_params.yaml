@@ -66,6 +66,13 @@ cost_upgrade:
   indexsets:
   - valcap
   - upgrade
+upgrade_derate:
+  indexsets:
+  - valcap
+  - upgrade
+  - ccs
+  switchon:
+    Sw_UpgradeDerate: 1
 m_rsc_dat("cost"):
   indexsets:
   - valinv
