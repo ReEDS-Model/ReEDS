@@ -507,6 +507,28 @@ def read_run_policies(inputs_case):
 
 
 #%% Inputs
+def read_model_states(policy_dir):
+    """Return the two-letter codes of the states ReEDS models, sorted.
+
+    These are the 48 contiguous states, without AK, HI or DC, as listed in
+    inputs/zones/state_groups.csv.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder; state_groups.csv is found
+            from its parent.
+
+    Returns:
+        list: The state codes, e.g. ['AL', 'AR', 'AZ', ...].
+    """
+    return sorted(pd.read_csv(Path(policy_dir).parent.joinpath('zones', 'state_groups.csv'))['st'])
+
+
+def check_states(states, allowed, name): #TODO: add docstring
+    unknown = sorted(set(states) - set(allowed))
+    if unknown:
+        raise ValueError(f'{name} has unknown states: {unknown}')
+
+
 def check_scopes(scopes, allowed, name):
     if not set(scopes).issubset(allowed):
         raise NotImplementedError(
@@ -540,12 +562,10 @@ def get_acp_disallowed(policy_dir, inputs_case):
     if sorted(c for cats in ACP_CATEGORIES.values() for c in cats) != sorted(rpscats):
         raise ValueError(f'ACP_CATEGORIES must cover each RPS/CES category once: {rpscats}')
     default = read_acp_flags(acp_disallowed.pop('default'), 'acp_disallowed:default')
-    us_states = sorted(pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st)
-    unknown = sorted(set(acp_disallowed) - set(us_states))
-    if unknown:
-        raise ValueError(f'acp_disallowed has unknown states: {unknown}')
+    model_states = read_model_states(policy_dir)
+    check_states(acp_disallowed, model_states, 'acp_disallowed')
     rows = []
-    for st in us_states:
+    for st in model_states:
         # A listed state's values replace the default's; its others use the default
         flags = {**default, **read_acp_flags(acp_disallowed.get(st, {}), f'acp_disallowed:{st}')}
         disallowed = {c for key, flag in flags.items() if flag for c in ACP_CATEGORIES[key]}
@@ -553,9 +573,7 @@ def get_acp_disallowed(policy_dir, inputs_case):
             (st, rpscat, 1) for rpscat in rpscats
             if rpscat in disallowed and rpscat not in ACP_UNWRITTEN)
     df = pd.DataFrame(rows, columns=['st', 'RPSCat', 'val'])
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df
+    return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
 def read_requirements(policy_dir, inputs_case):
@@ -615,13 +633,20 @@ def get_acp_prices(policy_dir, inputs_case):
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, acp_prices = split_fill_method(rps_ces['acp_prices'], 'rps_ces:acp_prices')
     default = float(acp_prices.pop('default'))
-    # States without a requirement are dropped below, so the file's states aren't checked here
-    acp_prices = read_wide_override(acp_prices, inputs_case, 'acp_prices')
+    # Real states without a requirement are dropped below, so catch misspelled ones here
+    states = read_model_states(policy_dir) + list(rps_ces['rectable']['non_us']) + ['voluntary']
+    acp_prices = read_wide_override(acp_prices, inputs_case, 'acp_prices', states)
+    check_states(acp_prices, states, 'rps_ces:acp_prices')
+    # A negative price would pay a state for not meeting its requirement
+    for st, prices in {'default': default, **acp_prices}.items():
+        values = prices.values() if isinstance(prices, dict) else [prices]
+        if min(float(v) for v in values) < 0:
+            raise ValueError(f'rps_ces:acp_prices:{st} has a negative price: {prices}')
     rps, ces, years = read_requirements(policy_dir, inputs_case)
     # A state has a requirement if any of its RPS or CES fractions is nonzero in any year
     policy_st = sorted(
         set(rps.loc[rps[['rps_all', 'rps_solar', 'rps_wind']].gt(0).any(axis=1), 'st'])
-        | set(ces.loc[ces.Value > 0, 'st'])
+        | set(ces.loc[ces['Value'] > 0, 'st'])
     )
     # Prices for states without a requirement (e.g. one a scenario removed) have no effect
     stale = sorted(set(acp_prices) - set(policy_st))
@@ -634,7 +659,7 @@ def get_acp_prices(policy_dir, inputs_case):
         if isinstance(prices, dict):
             if min(prices) > years[0]:
                 raise ValueError(
-                    f'acp_prices for {st} start in {min(prices)}; the first year must be '
+                    f'rps_ces:acp_prices:{st} starts in {min(prices)}; the first year must be '
                     f'{years[0]} or earlier'
                 )
             df.loc[st] = fill_years(prices, years, method).values
@@ -642,9 +667,7 @@ def get_acp_prices(policy_dir, inputs_case):
             df.loc[st] = float(prices)
     df.columns = df.columns.astype(str)
     # Validated above either way, so a disabled policy still has well-formed data
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df.reset_index()
+    return (df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]).reset_index()
 
 
 def check_fractions(values, name):
@@ -673,10 +696,8 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
     """Fraction of hydro credits that count toward each state's RPS and CES, for every state"""
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     hydrofrac = rps_ces['hydrofrac_policy']
-    us_states = sorted(pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st)
-    unknown = sorted(set(hydrofrac) - set(us_states))
-    if unknown:
-        raise ValueError(f'hydrofrac_policy has unknown states: {unknown}')
+    model_states = read_model_states(policy_dir)
+    check_states(hydrofrac, model_states, 'hydrofrac_policy')
     rpscats = ['RPS_All', 'CES']
     for st, fracs in hydrofrac.items():
         # Both are required, since a missing category would silently count no hydro
@@ -761,12 +782,10 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
     override_file = overrides.pop(OVERRIDE_FILE, None)
     # The repo's {param}.csv sets the layout that named files must follow
     existing = pd.read_csv(Path(policy_dir, f'{param}.csv'))
-    us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
-    df = read_fraction_file(default_file, inputs_case, param, DEFAULT_FILE, existing, us_states)
+    model_states = read_model_states(policy_dir)
+    df = read_fraction_file(default_file, inputs_case, param, DEFAULT_FILE, existing, model_states)
     year_col = df.columns[0]
-    unknown = sorted(set(overrides) - set(us_states) - set(df.st))
-    if unknown:
-        raise ValueError(f'{param} has unknown states: {unknown}')
+    check_states(overrides, set(model_states) | set(df['st']), param)
     replacements = []
     for st, specs in overrides.items():
         if len(columns) == 1:
@@ -777,10 +796,10 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
     if override_file is not None:
         # Applied last, so the file wins over state entries for the states it lists
         override = read_fraction_file(
-            override_file, inputs_case, param, OVERRIDE_FILE, existing, us_states)
+            override_file, inputs_case, param, OVERRIDE_FILE, existing, model_states)
         replacements += [
             (st, dict.fromkeys(columns, override_file), f'{param}:{OVERRIDE_FILE}:{st}')
-            for st in override.st.unique()
+            for st in override['st'].unique()
         ]
     years = np.array(sorted(df[year_col].unique()))
     for st, specs, prefix in replacements:
@@ -854,13 +873,11 @@ def get_recstyle(policy_dir, inputs_case):
     recstyle = dict(rps_ces['recstyle'])
     if 'default' not in recstyle:
         raise ValueError('recstyle:default is missing')
-    default = read_recstyles(recstyle.pop('default'), rpscats, 'recstyle:default')
-    us_states = sorted(pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st)
-    unknown = sorted(set(recstyle) - set(us_states))
-    if unknown:
-        raise ValueError(f'recstyle has unknown states: {unknown}')
+    default = read_recstyles(recstyle.pop('default'), 'recstyle:default')
+    model_states = read_model_states(policy_dir)
+    check_states(recstyle, model_states, 'recstyle')
     rows = []
-    for st in us_states:
+    for st in model_states:
         # A listed state's keys replace the default's; its others use the default
         styles = {**default, **read_recstyles(recstyle.get(st, {}), f'recstyle:{st}')}
         styles = {c: style for key, style in styles.items() for c in REC_STYLE_CATEGORIES[key]}
@@ -882,8 +899,7 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, entries = split_fill_method(rps_ces[param], f'rps_ces:{param}')
-    us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
-    entries = read_wide_override(entries, inputs_case, param, us_states)
+    entries = read_wide_override(entries, inputs_case, param, read_model_states(policy_dir))
     _, _, years = read_requirements(policy_dir, inputs_case)
     rows = {}
     for st, limits in entries.items():
@@ -891,7 +907,7 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
         if min(limits) < years[0] or max(limits) > years[-1]:
             raise ValueError(f'{param}:{st} lists years outside {years[0]}-{years[-1]}')
         rows[st] = fill_years(limits, years, method)
-        # GAMS only applies a state's limit if it is nonzero in some year, so all zeros would
+        # GAMS applies a state's limit only if it is nonzero in some year, so all zeros would
         # allow unlimited unbundled credits
         if not rows[st].fillna(0).any():
             raise ValueError(
@@ -920,16 +936,15 @@ def get_rectable(policy_dir, inputs_case):
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     rectable = rps_ces['rectable']
     hierarchy = pd.read_csv(Path(inputs_case, 'hierarchy_original.csv'))
-    us_states = sorted(
-        pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st)
+    model_states = read_model_states(policy_dir)
     non_us = rectable['non_us']
     groups = rectable['groups']
     for group, members in groups.items():
-        unknown = sorted(set(members) - set(us_states) - set(non_us))
+        unknown = sorted(set(members) - set(model_states) - set(non_us))
         if unknown:
             raise ValueError(f'rectable:groups:{group} has unknown states or regions: {unknown}')
-    # Partial zone sets (e.g. PJMcounty) don't include every region
-    national = set(us_states) <= set(hierarchy.st)
+    # Regional runs (e.g. Pacific) and partial zone sets (e.g. PJMcounty) don't include every region
+    national = set(model_states) <= set(hierarchy['st'])
 
     def expand(seller, name):
         if '/' in seller:
@@ -943,13 +958,13 @@ def get_rectable(policy_dir, inputs_case):
             return members
         if seller in groups:
             return groups[seller]
-        if seller not in us_states + non_us:
+        if seller not in model_states + non_us:
             raise ValueError(f'{name}: unknown state, region, or group {seller}')
         return [seller]
 
     rows = {}
     for buyer, trade in rectable['trade'].items():
-        if buyer not in us_states + non_us + ['voluntary']:
+        if buyer not in model_states + non_us + ['voluntary']:
             raise ValueError(f'rectable:trade has an unknown buyer: {buyer}')
         row = {}
         for kind, sellers in trade.items():
@@ -962,13 +977,11 @@ def get_rectable(policy_dir, inputs_case):
         rows[buyer] = row
     df = (
         pd.DataFrame.from_dict(rows, orient='index')
-        .reindex(columns=us_states + non_us + ['voluntary'])
+        .reindex(columns=model_states + non_us + ['voluntary'])
         .fillna(0).astype(int)
         .rename_axis('st')
     )
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df.reset_index()
+    return (df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]).reset_index()
 
 
 def read_techs(policy_dir):
@@ -1003,10 +1016,7 @@ def get_rps_ces_techs_banned(policy_dir, inputs_case, param):
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     techs_banned = rps_ces[param] if rps_ces['GSw_StateRPS'] else {}
     techs, tech_groups = read_techs(policy_dir)
-    us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
-    unknown = sorted(set(techs_banned) - set(us_states))
-    if unknown:
-        raise ValueError(f'{param} has unknown states: {unknown}')
+    check_states(techs_banned, read_model_states(policy_dir), param)
     banned = {
         st: expand_techs(kinds, techs, tech_groups, f'{param}:{st}')
         for st, kinds in sorted(techs_banned.items())
@@ -1039,8 +1049,12 @@ def get_offshore_req(policy_dir, inputs_case):
     offshore = read_run_policies(inputs_case)['offshore_wind_mandates']
     method, offshore_req = split_fill_method(
         offshore['offshore_req'], 'offshore_wind_mandates:offshore_req')
-    us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
-    offshore_req = read_wide_override(offshore_req, inputs_case, 'offshore_req', us_states)
+    offshore_req = read_wide_override(offshore_req, inputs_case, 'offshore_req')
+    check_states(offshore_req, read_model_states(policy_dir), 'offshore_req')
+    if not offshore_req:
+        raise ValueError(
+            'offshore_req lists no states; set GSw_OfsWindMandate: 0 to turn off the mandates')
+    check_mandate_values(offshore_req, 'offshore_req')
     _, _, requirement_years = read_requirements(policy_dir, inputs_case)
     years = range(min(min(req) for req in offshore_req.values()), requirement_years[-1] + 1)
     late = {st: max(req) for st, req in offshore_req.items() if max(req) > years[-1]}
@@ -1054,9 +1068,7 @@ def get_offshore_req(policy_dir, inputs_case):
     # Write whole-number requirements without decimals
     df = df.astype({y: int for y in years if (df[y] % 1 == 0).all()})
     df.columns = df.columns.astype(str)
-    if not offshore['GSw_OfsWindMandate']:
-        df = df.iloc[0:0]
-    return df.reset_index()
+    return (df if offshore['GSw_OfsWindMandate'] else df.iloc[0:0]).reset_index()
 
 
 def get_storage_mandates(policy_dir, inputs_case):
@@ -1067,29 +1079,22 @@ def get_storage_mandates(policy_dir, inputs_case):
     storage = read_run_policies(inputs_case)['storage_mandates']
     _, _, requirement_years = read_requirements(policy_dir, inputs_case)
     last_year = requirement_years[-1]
-    us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
+    model_states = read_model_states(policy_dir)
     method, mandates = split_fill_method(
         storage['storage_mandates'], 'storage_mandates:storage_mandates')
     override_file = mandates.pop(OVERRIDE_FILE, None)
     if override_file is not None:
-        name = f'storage_mandates:{OVERRIDE_FILE}'
         override = read_policy_file(
             override_file, inputs_case, 'storage_mandates', OVERRIDE_FILE,
-            ['*st', 't', 'MW'], ['*st', 't'])
-        unknown = sorted(set(override['*st']) - set(us_states))
-        if unknown:
-            raise ValueError(f'{name}: {override_file} has unknown states: {unknown}')
-        if (override.MW < 0).any():
-            raise ValueError(f'{name}: {override_file} has negative MW')
+            ['*st', 't', 'MW'], ['*st', 't'], states=model_states)
         # Applied after the state entries, so the file wins for the states it lists
         mandates.update({
             st: dict(zip(rows.t.astype(int), rows.MW.astype(float)))
             for st, rows in override.groupby('*st')
         })
     unknown = sorted(set(mandates) - set(us_states))
-    if unknown:
-        raise ValueError(f'storage_mandates has unknown states: {unknown}')
-    rows = []
+    check_states(mandates, model_states, 'storage_mandates')
+    check_mandate_values(mandates, 'storage_mandates')
     for st, mandate in mandates.items():
         if max(mandate) > last_year:
             raise ValueError(f'storage_mandates for {st} lists years after {last_year}')
@@ -1106,12 +1111,18 @@ def get_storage_mandates(policy_dir, inputs_case):
 def get_forced_retirements(policy_dir, inputs_case):
     """Year by which each tech must be retired, by tech and state"""
     retirements = read_run_policies(inputs_case)['forced_retirements']
-    rows = [
-        (i, st, int(t))
-        for st, by_year in retirements['forced_retirements'].items()
-        for t, techs in by_year.items()
-        for i in techs
-    ]
+    by_state = retirements['forced_retirements']
+    check_states(by_state, read_model_states(policy_dir), 'forced_retirements')
+    techs, tech_groups = read_techs(policy_dir)
+    rows = []
+    for st, by_year in by_state.items():
+        for t, entry in by_year.items():
+            name = f'forced_retirements:{st}:{t}'
+            # A list names techs; a map can also name tech groups
+            entry = {'techs': entry} if isinstance(entry, list) else entry
+            if not isinstance(entry, dict):
+                raise ValueError(f'{name} must be a list of techs or a {{techs, tech_groups}} map')
+            rows.extend((i, st, int(t)) for i in expand_techs(entry, techs, tech_groups, name))
     df = pd.DataFrame(rows, columns=['i', 'st', 't'])
     duplicated = df.loc[df.duplicated(['i', 'st'], keep=False)]
     if len(duplicated):
@@ -1126,8 +1137,16 @@ def get_forced_retirements(policy_dir, inputs_case):
 def get_nuclear_subsidies(policy_dir, inputs_case):
     """Year an existing nuclear subsidy ends, by state"""
     subsidies = read_run_policies(inputs_case)['nuclear_subsidies']
-    df = pd.DataFrame(
-        sorted(subsidies['nuclear_subsidies'].items()), columns=['st', 'year'])
+    end_years = subsidies['nuclear_subsidies']
+    check_states(end_years, read_model_states(policy_dir), 'nuclear_subsidies')
+    # bool is a subclass of int, so true would otherwise pass as 1
+    bad = {
+        st: year for st, year in end_years.items()
+        if not isinstance(year, int) or isinstance(year, bool)
+    }
+    if bad:
+        raise ValueError(f'nuclear_subsidies must give each state one year: {bad}')
+    df = pd.DataFrame(sorted(end_years.items()), columns=['st', 'year'])
     if not subsidies['enabled']:
         df = df.iloc[0:0]
     return df
@@ -1155,10 +1174,7 @@ def get_techs_banned(policy_dir, inputs_case, r_county):
     tech_bans = read_run_policies(inputs_case)['tech_bans']
     techs_banned = tech_bans['techs_banned'] if tech_bans['enabled'] else {}
     check_scopes(techs_banned, ['st', 'county'], 'techs_banned')
-    us_states = pd.read_csv(Path(policy_dir).parent / 'zones' / 'state_groups.csv').st.tolist()
-    unknown = sorted(set(techs_banned.get('st', {})) - set(us_states))
-    if unknown:
-        raise ValueError(f'techs_banned:st has unknown states: {unknown}')
+    check_states(techs_banned.get('st', {}), read_model_states(policy_dir), 'techs_banned:st')
     techs, tech_groups = read_techs(policy_dir)
     # {tech: {scope: [regions]}}, since county bans are mapped to zones tech by tech
     scopes_by_tech = {}
