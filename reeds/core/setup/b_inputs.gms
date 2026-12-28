@@ -4907,6 +4907,22 @@ if((not Sw_UpgradeDerate),
  upgrade_derate(i,v,r,t) = 0
 ) ;
 
+* NEMS retrofit FOM is per MW of capacity before the derate, so convert it to per MW of
+* derated capacity because it is applied to the capacity of the upgraded plant
+cost_fom(i,initv,r,t)$[upgrade(i)$Sw_Upgrades$ccs(i)$Sw_UpgradeFOM_Nems$unitspec_upgrades(i)
+                      $sum{ii$upgrade_from(i,ii), valcap(ii,initv,r,t) }
+                      $sum{ii$upgrade_from(i,ii), hintage_data(ii,initv,r,t,"wCCS_Retro_FOM") }] =
+  cost_fom(i,initv,r,t) / (1 - upgrade_derate(i,initv,r,t)) ;
+
+* NEMS defines the VOM of the capture equipment per MWh of derated generation, but the VOM of
+* the existing plant is per MWh before the derate, so only the latter portion is scaled up
+cost_vom(i,initv,r,t)$[upgrade(i)$Sw_Upgrades$ccs(i)$Sw_UpgradeVOM_Nems$unitspec_upgrades(i)
+                      $sum{ii$upgrade_from(i,ii), valcap(ii,initv,r,t) }
+                      $sum{ii$upgrade_from(i,ii), hintage_data(ii,initv,r,t,"wCCS_Retro_vom") }] =
+  cost_vom(i,initv,r,t)
+  + sum{ii$upgrade_from(i,ii), hintage_data(ii,initv,r,t,"wVOM") }
+    * (1 / (1 - upgrade_derate(i,initv,r,t)) - 1) ;
+
 
 *==============================
 * --- BIOMASS SUPPLY CURVES ---

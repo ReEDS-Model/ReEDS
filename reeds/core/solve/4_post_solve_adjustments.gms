@@ -57,12 +57,13 @@ if(Sw_Upgrades = 1,
                                     $(year(t) >= %cur_year% + co2_capture_incentive_length)
                                     $valcap(i,v,r,t) ] = 0 ;
 
-* adjust fom of upgraded-from plant to updated cost for maintaining the CCS equipment
+* adjust fom of upgraded-from plant to updated cost for maintaining the CCS equipment,
+* converted to the basis of the upgraded-from plant's capacity, which is not derated
     cost_fom(i,v,r,t)$[sum{(ii,tt)$[tmodel(tt)$upgrade_from(ii,i)],upgrades.l(ii,v,r,tt) }
                                     $(year(t) >= %cur_year%)
                                     $valcap(i,v,r,t) ] =
         max(cost_fom(i,v,r,t),
-            sum{ii$upgrade_from(ii,i),cost_fom(ii,v,r,t) }
+            sum{ii$upgrade_from(ii,i),cost_fom(ii,v,r,t) * (1 - upgrade_derate(ii,v,r,t)) }
            ) ;
 ) ;
 
