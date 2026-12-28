@@ -909,7 +909,7 @@ def write_batch_script(
         ### Intertemporal solves save all years together, so use the last iteration
         if caseSwitches['timetype'] == 'int':
             fpath = os.path.join(casedir, "reeds", "core", "terminus", "get_last_iter.py")
-            OPATH.writelines(
+            set_r = (
                 f'r=$(python {fpath} {batch_case})\n'
                 if LINUXORMAC else
                 f'for /f "delims=" %%i in '
@@ -918,7 +918,7 @@ def write_batch_script(
             )
         ### If not iterating, run for iteration 0
         elif not int(caseSwitches['GSw_PRM_StressIterateMax']):
-            OPATH.writelines(
+            set_r = (
                 f"r={os.path.join('g00files', f'{batch_case}_{max(solveyears)}i0')}\n"
                 if LINUXORMAC else
                 f'set "r={os.path.join("g00files", f"{batch_case}_{max(solveyears)}i0")}"\n'
@@ -926,13 +926,14 @@ def write_batch_script(
         ### Otherwise, run for the last iteration (selected numerically)
         else:
             fpath = os.path.join(casedir, "reeds", "core", "terminus", "get_last_iter.py")
-            OPATH.writelines(
+            set_r = (
                 f'r=$(python {fpath} {batch_case} {max(solveyears)})\n'
                 if LINUXORMAC else
                 f'for /f "delims=" %%i in '
                 f'(\'python {fpath} {batch_case} {max(solveyears)}\')'
                 f' do set "r=%%i"\n'
             )
+        OPATH.writelines(set_r)
         report_switches = ['GSw_calc_powfrac', 'FINITO_dollaryear', 'GSw_UnitInv']
         OPATH.writelines(
             f"gams {Path('reeds','core','terminus','report.gms')}"
@@ -1012,27 +1013,11 @@ def write_batch_script(
             f"gams {Path('reeds','core','terminus','dump_alldata.gms')}"
             + ' o='+os.path.join('lstfiles','dump_alldata_{}_{}.lst'.format(BatchName,case))
         )
-        ## Intertemporal save files are named by iteration only, not by year
-        if caseSwitches['timetype'] == 'int':
-            maxiter = int(caseSwitches['GSw_Int_MaxIter'])
-            dumpfile = f'{batch_case}_{maxiter}'
-            dump_comments = [
-                f"By default, this script dumps data for the last iteration ({maxiter}).",
-                "To dump an earlier iteration, change the number at the end of the next line.",
-            ]
-        else:
-            dumpfile = f'{batch_case}_{solveyears[-1]}i0'
-            dump_comments = [
-                f"By default, this script dumps data for the first iteration of {solveyears[-1]}.",
-                "If more iterations were needed, increase the number at the end of the",
-                f"next line after 'i' (e.g. {solveyears[-1]}i0 -> {solveyears[-1]}i1)",
-            ]
-        command_write = command + ' r=' + os.path.join('g00files', dumpfile)
         with open(os.path.join(casedir,'dump_alldata' + ext), 'w+') as datadumper:
             datadumper.writelines('cd ' + os.path.join(reeds_path,'runs','{}_{}'.format(BatchName,case)) + '\n')
-            for line in dump_comments:
-                comment(line, datadumper)
-            datadumper.writelines(command_write)
+            comment("Dumps data from the save file the report uses; to dump another, set r to its g00files path", datadumper)
+            datadumper.writelines(set_r)
+            datadumper.writelines(command + (' r=$r' if LINUXORMAC else ' r=%r%') + '\n')
         if int(caseSwitches['dump_alldata']) or int(caseSwitches['debug']):
             OPATH.writelines(command + (' r=$r' if LINUXORMAC else ' r=!r!') + '\n')
 
