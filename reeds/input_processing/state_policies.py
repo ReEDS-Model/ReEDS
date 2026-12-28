@@ -10,7 +10,6 @@ it like any other region-indexed input.
 
 #%% Imports
 import copy
-import shutil
 import warnings
 from collections.abc import Hashable
 from functools import partial
@@ -498,7 +497,7 @@ def write_run_policies(policy_dir, statepolicyscen, inputs_case):
     for name in get_policy_files(policies):
         dest = Path(inputs_case, RUN_FILES_DIR, name)
         dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy(Path(policy_dir, name), dest)
+        Path(policy_dir, name).copy(dest)
 
 
 def read_run_policies(inputs_case):
