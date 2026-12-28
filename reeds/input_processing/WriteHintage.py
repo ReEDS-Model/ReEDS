@@ -563,19 +563,22 @@ def main(reeds_path, inputs_case):
     tdat['wVOM'] = tdat.VOM * tdat['Summer.capacity']
     tdat['wFOM'] = tdat.FOM * tdat['Summer.capacity']
     tdat['solveYearOnline'] = tdat.onlineyear * tdat['Summer.capacity']
-    tdat['wCCS_Retro_OvernightCost'] = tdat.CCS_Retro_OvernightCost * tdat['Summer.capacity']
-    tdat['wCCS_Retro_FOM'] = tdat.CCS_Retro_FOM * tdat['Summer.capacity']
-    tdat['wCCS_Retro_VOM'] = tdat.CCS_Retro_VOM * tdat['Summer.capacity']
-    tdat['wCCS_Retro_HR'] = tdat.CCS_Retro_HR * tdat['Summer.capacity']
-    tdat['wCCS_Retro_CapAdjust'] = tdat.CCS_Retro_CapAdjust * tdat['Summer.capacity']
-    tdat['wCCS_Retro_LocFactor'] = tdat.CCS_Retro_LocFactor * tdat['Summer.capacity']
+    # Units with zeros for their CCS retrofit data have no data, so leave them out of the CCS averages
+    has_ccs_data = (tdat.CCS_Retro_HR > 0) & (tdat.CCS_Retro_OvernightCost > 0)
+    tdat['ccs_capacity'] = tdat['Summer.capacity'].where(has_ccs_data, 0)
+    tdat['wCCS_Retro_OvernightCost'] = tdat.CCS_Retro_OvernightCost * tdat['ccs_capacity']
+    tdat['wCCS_Retro_FOM'] = tdat.CCS_Retro_FOM * tdat['ccs_capacity']
+    tdat['wCCS_Retro_VOM'] = tdat.CCS_Retro_VOM * tdat['ccs_capacity']
+    tdat['wCCS_Retro_HR'] = tdat.CCS_Retro_HR * tdat['ccs_capacity']
+    tdat['wCCS_Retro_CapAdjust'] = tdat.CCS_Retro_CapAdjust * tdat['ccs_capacity']
+    tdat['wCCS_Retro_LocFactor'] = tdat.CCS_Retro_LocFactor * tdat['ccs_capacity']
 
     zout = pd.DataFrame()
     level_cols = ['wHR', 'wVOM', 'wFOM', 'solveYearOnline','wCCS_Retro_OvernightCost',
                   'wCCS_Retro_FOM','wCCS_Retro_VOM','wCCS_Retro_HR',
                   'wCCS_Retro_CapAdjust','wCCS_Retro_LocFactor']
 
-    combine_cols = level_cols + ['Winter.capacity']
+    combine_cols = level_cols + ['Winter.capacity', 'ccs_capacity']
 
 # Adjust the HR, VOM, FOM, solveYearOnline, and winter capacity
     for i in list(range(startyear, tdat.RetireYear.max() + 1)):
@@ -587,7 +590,13 @@ def main(reeds_path, inputs_case):
 
         # Levelize parameters
         for j in level_cols:
-            ydat[j] /= ydat['Summer.capacity']
+            if j.startswith('wCCS_Retro'):
+                # Zero means no data, in which case generic retrofit characteristics are used
+                ydat[j] = (ydat[j] / ydat['ccs_capacity']).where(ydat['ccs_capacity'] > 0, 0)
+            else:
+                ydat[j] /= ydat['Summer.capacity']
+
+        ydat = ydat.drop(columns='ccs_capacity')
 
         ydat['year'] = i
         # Paste dataframes together
