@@ -10,7 +10,7 @@
     - `acp_disallowed` (in `rps_ces`): Flag [1 = disallowed, 0 = allowed] for alternative compliance payments, by state and RPS/CES category
     - `acp_prices` (in `rps_ces`): Alternative compliance payment price [2004$/REC] for the RPS constraint, by state and year (only states with an RPS or CES requirement); sets the effective ceiling on the RPS penalty and is used only when `GSw_StateRPS` is on
     - `rps_fraction` and `ces_fraction` (in `rps_ces`): RPS and CES requirements, starting from `rps_fraction.csv` and `ces_fraction.csv` (below)
-    - `forced_retirements`: Year by which certain technologies must be retired, by technology and state
+    - `forced_retirements`: Year by which certain technologies must be retired, by technology and state; each year lists technologies by name or a `{techs, tech_groups}` map as in the tech bans
     - `hydrofrac_policy` (in `rps_ces`): Fraction [fraction] of hydropower RPS or CES credits that can count toward policy targets, by state, given separately for the `RPS_All` and `CES` policies
     - `nuclear_subsidies`: Year in which an existing nuclear subsidy ends, by state
     - `offshore_req` (in `offshore_wind_mandates`): State mandates of offshore wind capacity [MW], updated in November 2025
