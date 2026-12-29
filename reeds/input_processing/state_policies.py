@@ -608,25 +608,26 @@ def get_policy_files(policies):
     """Files named by default_file or override_file keys or in place of {year: value} maps,
     relative to inputs/state_policies"""
     rps_fraction = policies['rps_ces'].get('rps_fraction', {})
-    specs = [
-        spec for columns in rps_fraction.values()
-        if isinstance(columns, dict) for spec in columns.values()
+    candidates = [rps_fraction.get(DEFAULT_FILE), rps_fraction.get(OVERRIDE_FILE)]
+    # Include rps_fraction (state, RPS category)-specific files
+    candidates += [
+        candidate for columns in rps_fraction.values()
+        if isinstance(columns, dict) for candidate in columns.values()
     ]
-    # Includes ces_fraction's default_file and override_file
-    specs += [
-        spec for key, spec in policies['rps_ces'].get('ces_fraction', {}).items()
+    # Include ces_fraction files; its state entries have no RPS category level, so take all values
+    candidates += [
+        candidate for key, candidate in policies['rps_ces'].get('ces_fraction', {}).items()
         if key != FILL_KEY
     ]
-    specs += [
-        rps_fraction.get(DEFAULT_FILE),
-        rps_fraction.get(OVERRIDE_FILE),
-        policies.get('storage_mandates', {}).get('storage_mandates', {}).get(OVERRIDE_FILE),
+    # Include remaining override files
+    candidates += [
+        policies.get('storage_mandates', {}).get('storage_mandates', {}).get(OVERRIDE_FILE)
     ]
-    specs += [
+    candidates += [
         policies.get(policy, {}).get(param, {}).get(OVERRIDE_FILE)
         for policy, params in WIDE_OVERRIDE_PARAMETERS.items() for param in params
     ]
-    return sorted({spec for spec in specs if isinstance(spec, str)})
+    return sorted({candidate for candidate in candidates if isinstance(candidate, str)})
 
 
 def check_policy_files(policy_dir, policies):
