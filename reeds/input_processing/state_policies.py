@@ -990,6 +990,51 @@ def check_blank_cells(df, columns, name):
         raise ValueError(f'{name} has blank cells (column: rows): {blank}')
 
 
+def check_number_cells(df, columns, name, whole=()):
+    """Raise a ValueError if a filled cell in the given columns of a named file is not a number.
+
+    Blank cells are skipped (check_blank_cells reports those where they aren't allowed). A cell
+    must be a finite number: text such as high or 1,000, inf, and TRUE or FALSE are not. Rows are
+    numbered as in check_blank_cells.
+
+    Args:
+        df (pd.DataFrame): The file as read by pd.read_csv.
+        columns (list): The columns that must hold numbers.
+        name (str): Where the file is named and its name, to start the message.
+        whole (iterable): Columns whose numbers must also be whole, such as a year column.
+
+    Raises:
+        ValueError: A cell is not a finite number, or not a whole number in a whole column; the
+            message lists the rows for each column.
+
+    Examples:
+        >>> df = pd.DataFrame({'*st': ['MA', 'MA'], 't': [2030, 2035.5], 'MW': ['1000', 'high']})
+        >>> check_number_cells(df, ['MW'], 'goals.csv')
+        Traceback (most recent call last):
+            ...
+        ValueError: goals.csv has cells that are not finite numbers (column: rows): {'MW': [3]}
+        >>> check_number_cells(df, ['t'], 'goals.csv', whole=['t'])
+        Traceback (most recent call last):
+            ...
+        ValueError: goals.csv has cells that are not whole numbers (column: rows): {'t': [3]}
+    """
+    bad, not_whole = {}, {}
+    for column in columns:
+        filled = df[column].notna()
+        values = pd.to_numeric(df[column], errors='coerce')
+        # read_csv reads TRUE and FALSE as bools, which pandas would otherwise count as numbers
+        is_bool = df[column].map(lambda v: isinstance(v, (bool, np.bool_)))
+        wrong = filled & (is_bool | ~np.isfinite(values.astype(float)))
+        if wrong.any():
+            bad[column] = list(df.index[wrong] + 2)
+        elif column in whole and (filled & (values % 1 != 0)).any():
+            not_whole[column] = list(df.index[filled & (values % 1 != 0)] + 2)
+    if bad:
+        raise ValueError(f'{name} has cells that are not finite numbers (column: rows): {bad}')
+    if not_whole:
+        raise ValueError(f'{name} has cells that are not whole numbers (column: rows): {not_whole}')
+
+
 def check_scopes(scopes, allowed, name):
     """Raise a ValueError if scopes includes any key not in allowed.
 

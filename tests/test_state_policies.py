@@ -58,6 +58,16 @@ def blank_cells(cells):
     return re.escape(f'has blank cells (column: rows): {cells}')
 
 
+def not_numbers(cells):
+    """Return a regex matching check_number_cells' message for {column: rows}."""
+    return re.escape(f'has cells that are not finite numbers (column: rows): {cells}')
+
+
+def not_whole(cells):
+    """Return a regex matching check_number_cells' message for whole-number columns."""
+    return re.escape(f'has cells that are not whole numbers (column: rows): {cells}')
+
+
 def test_default_has_no_overrides(policy_dir):
     policies = state_policies.get_policies(policy_dir, 'default')
     assert policies == yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
@@ -674,6 +684,9 @@ def test_default_file_is_required(fraction_dirs):
     ({'*t': [2030], 'st': ['XX'], 'Value': [0.5]}, 'unknown states'),
     ({'*t': [2030, None], 'st': ['VA', 'VA'], 'Value': [0.5, 0.6]}, blank_cells({'*t': [3]})),
     ({'*t': [2030], 'st': ['VA'], 'Value': [None]}, blank_cells({'Value': [2]})),
+    ({'*t': [2030], 'st': ['VA'], 'Value': ['high']}, not_numbers({'Value': [2]})),
+    ({'*t': [2030], 'st': ['VA'], 'Value': [float('inf')]}, not_numbers({'Value': [2]})),
+    ({'*t': [2030.5], 'st': ['VA'], 'Value': [0.5]}, not_whole({'*t': [2]})),
 ])
 def test_invalid_default_files_raise(fraction_dirs, rows, match):
     policy_dir, inputs_case = fraction_dirs
@@ -973,6 +986,10 @@ def test_storage_override_file_can_reproduce_defaults(fraction_dirs):
     ({'*st': ['MA', 'MA'], 't': [2030, 2035], 'MW': [1, None]}, blank_cells({'MW': [3]})),
     # Two blank states are reported as blank, not as a state listed twice
     ({'*st': [None, None], 't': [2030, 2035], 'MW': [1, 2]}, blank_cells({'*st': [2, 3]})),
+    ({'*st': ['MA', 'MA'], 't': [2030, 2035], 'MW': [1, 'high']}, not_numbers({'MW': [3]})),
+    ({'*st': ['MA', 'MA'], 't': [2030, 2035], 'MW': [1, '1,000']}, not_numbers({'MW': [3]})),
+    ({'*st': ['MA'], 't': [2030], 'MW': [True]}, not_numbers({'MW': [2]})),
+    ({'*st': ['MA'], 't': ['2030a'], 'MW': [1]}, not_numbers({'t': [2]})),
 ])
 def test_invalid_storage_override_files_raise(fraction_dirs, rows, match):
     policy_dir, inputs_case = fraction_dirs
@@ -1035,6 +1052,25 @@ def test_wide_override_file_blank_state_raises(fraction_dirs, policy, param):
     pd.DataFrame({'st': ['MA', None], '2030': [1, 2]}).to_csv(
         policy_dir.joinpath('bad.csv'), index=False)
     with pytest.raises(ValueError, match='bad.csv ' + blank_cells({'st': [3]})):
+        get_wide(policy_dir, inputs_case, policy, param, {'override_file': 'bad.csv'})
+
+
+@pytest.mark.parametrize('policy, param', WIDE_OVERRIDES)
+@pytest.mark.parametrize('value', ['high', float('inf'), True])
+def test_wide_override_file_non_numbers_raise(fraction_dirs, policy, param, value):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame({'st': ['MA', 'CT'], '2030': [1, value], '2040': [None, 1]}).to_csv(
+        policy_dir.joinpath('bad.csv'), index=False)
+    with pytest.raises(ValueError, match='bad.csv ' + not_numbers({'2030': [3]})):
+        get_wide(policy_dir, inputs_case, policy, param, {'override_file': 'bad.csv'})
+
+
+@pytest.mark.parametrize('policy, param', WIDE_OVERRIDES)
+def test_wide_override_file_bool_beside_blank_raises(fraction_dirs, policy, param):
+    # With a blank in the column, read_csv keeps TRUE as a bool, which pandas reads as 1
+    policy_dir, inputs_case = fraction_dirs
+    policy_dir.joinpath('bad.csv').write_text('st,2030,2040\nMA,TRUE,1\nCT,,1\n')
+    with pytest.raises(ValueError, match='bad.csv ' + not_numbers({'2030': [2]})):
         get_wide(policy_dir, inputs_case, policy, param, {'override_file': 'bad.csv'})
 
 
