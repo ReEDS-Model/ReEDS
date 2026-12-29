@@ -386,9 +386,34 @@ def check_year_values(value, source, name):
 
 
 def merge_policies(base, override, source, _keys=()):
-    """
-    Merge override into base (in place): maps merge key by key; trajectories, lists, and
-    other values replace the base value; null deletes the base entry
+    """Merge override into base, changing base in place.
+
+    Maps merge key by key. A {year: value} map, a list, or any other value replaces the base
+    value as a whole, so an override's years never mix with the defaults'. null deletes the
+    base entry.
+
+    Args:
+        base (dict): Policies to merge into, e.g., from defaults.yaml.
+        override (dict): Policies from one override file.
+        source (str): Name of the override file, for error messages.
+        _keys (tuple): The path to base in the nested policies, e.g., ('rps_ces', 'acp_prices').
+            Used to name entries in errors.
+            Internal; the function passes it when it calls itself on a nested map.
+
+    Returns:
+        dict: base, after the merge.
+
+    Raises:
+        ValueError: A map is empty.
+        KeyError: An entry is set to null but is not in base.
+
+    Examples:
+        >>> base = {'rps_ces': {'acp_prices': {'default': 50, 'NY': {2025: 30, 2030: 40}}}}
+        >>> override = {'rps_ces': {'acp_prices': {'default': 60, 'NY': {2030: 45}}}}
+        >>> merge_policies(base, override, 'example.yaml')
+        {'rps_ces': {'acp_prices': {'default': 60, 'NY': {2030: 45}}}}
+        >>> merge_policies(base, {'rps_ces': {'acp_prices': {'NY': None}}}, 'example.yaml')
+        {'rps_ces': {'acp_prices': {'default': 60}}}
     """
     for key, value in override.items():
         keys = _keys + (key,)
@@ -413,6 +438,36 @@ def merge_policies(base, override, source, _keys=()):
 
 
 def check_policies(policies, source):
+    """Make sure a policies file has the right shape and uses only known names.
+
+    The file, each policy, and each parameter must be a map, and no policy, setting, or parameter
+    may be null; only entries within parameters can be removed. Only the top two levels' names
+    are checked; the builders check the keys inside parameters. No map at any level may mix
+    year keys with other keys, and the year maps of parameters with fill_missing_values must
+    have unquoted years and numbers (see check_fill_values).
+
+    Args:
+        policies (dict): One file's policies, e.g., from defaults.yaml or an override file.
+        source (str): Name of the file, for the error message.
+
+    Raises:
+        TypeError: The file, a policy or a parameter is not a map.
+        KeyError: The file has unknown policies or parameters; all are listed.
+        ValueError: The file is empty, a policy, setting or parameter is null, a map mixes
+            year keys with other keys, or a year map of a parameter with fill_missing_values
+            has quoted years or a value that is not a finite number.
+
+    Examples:
+        >>> check_policies({'tech_bans': {'GSw_NukeStateBan': 0}}, 'test.yaml')
+        >>> check_policies({'tech_ban': {'GSw_NukeStateBan': 0}}, 'test.yaml')
+        Traceback (most recent call last):
+            ...
+        KeyError: "Unknown policies or parameters in test.yaml: {'tech_ban': ['GSw_NukeStateBan']}"
+        >>> check_policies({'rps_ces': {'acp_price': {'NY': 30}}}, 'test.yaml')
+        Traceback (most recent call last):
+            ...
+        KeyError: "Unknown policies or parameters in test.yaml: {'rps_ces': ['acp_price']}"
+    """
     # get_policies turns an empty override file into {}, so only an empty defaults.yaml is None
     if policies is None:
         raise ValueError(f'{source} is empty')
@@ -441,7 +496,37 @@ def check_policies(policies, source):
 
 
 def check_settings(policies, source):
-    """Make sure every setting is present with an allowed value, and settings agree"""
+    """Make sure the merged policies have every setting, each with an allowed value.
+
+    Checks, in order: every setting in SETTINGS is present and has one of its allowed values (a
+    listed value of the same type, so 1 doesn't match true; or a number for a numeric setting);
+    each parameter that takes a fill method has a valid one; rps_fraction and ces_fraction
+    each name a default_file; acp_prices has a numeric default; and rectable has the shape
+    get_rectable needs (see check_rectable). Settings that have no effect together are warned
+    about, not rejected.
+
+    Args:
+        policies (dict): Merged policies, as from get_policies.
+        source (str): Names of the files merged, for messages (e.g. 'defaults.yaml + none.yaml').
+
+    Raises:
+        KeyError: A setting, rps_fraction, ces_fraction, rectable, or one of its keys is missing.
+        TypeError: An entry in rectable has the wrong type.
+        ValueError: A setting, fill method, default_file, or acp_prices' default has a value it
+            cannot take, or a rectable buyer uses a trade kind other than unbundled or bundled.
+            For a switch set to an unquoted off/on/yes/no, which YAML reads as a bool, the
+            message says so.
+
+    Warns:
+        UserWarning: GSw_StateRPS_Carveouts is on with GSw_StateRPS off, or GSw_NukeStateBan is
+            on with tech_bans:enabled false.
+
+    Examples:
+        >>> check_settings({}, 'a.yaml')
+        Traceback (most recent call last):
+            ...
+        KeyError: 'a.yaml: rps_ces:GSw_StateRPS is missing'
+    """
     for policy, settings in SETTINGS.items():
         for setting, allowed in settings.items():
             name = f'{policy}:{setting}'
@@ -560,7 +645,31 @@ def check_rectable(rectable, source):
 
 
 def split_fill_method(entries, name):
-    """A parameter's fill method, and its entries without it"""
+    """Return a parameter's fill method, and its entries without it.
+
+    The fill method is kept in the same map as the parameter's data, under fill_missing_values.
+    The entries are copied, so the caller's policies keep the key.
+
+    Args:
+        entries (dict): The parameter's map, e.g. the acp_prices map from the policies.
+        name (str): The parameter's path in the policies, for the error message (e.g.
+            'rps_ces:acp_prices').
+
+    Returns:
+        tuple: The fill method ('linear_interpolation' or 'step_fill'), and a copy of entries
+            without fill_missing_values.
+
+    Raises:
+        ValueError: fill_missing_values is missing or isn't one of the fill methods.
+
+    Examples:
+        >>> split_fill_method({'fill_missing_values': 'step_fill', 'CA': 50}, 'rps_ces:acp_prices')
+        ('step_fill', {'CA': 50})
+        >>> split_fill_method({'CA': 50}, 'rps_ces:acp_prices')  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        ValueError: rps_ces:acp_prices:fill_missing_values is missing; set it to one of [...]
+    """
     entries = dict(entries)
     method = entries.pop(FILL_KEY, None)
     if method is None:
@@ -571,9 +680,27 @@ def split_fill_method(entries, name):
 
 
 def fill_years(points, years, method):
-    """
-    Values for years from a {year: value} map: held (step_fill) or interpolated linearly
-    (linear_interpolation) between listed years and held after the last; NaN before the first
+    """Return values for years from a {year: value} map, held or interpolated between listed years.
+
+    Values are held after the last listed year and are NaN before the first.
+
+    Args:
+        points (dict): Values by year, e.g. {2025: 0.2, 2030: 0.5}. Keys and values may be
+            strings, as read from YAML; they are converted to int and float.
+        years (list[int] | np.ndarray): Years to return values for.
+        method (str): 'step_fill' holds each listed value until the next listed year;
+            'linear_interpolation' interpolates linearly between listed years.
+
+    Returns:
+        pd.Series: One value per year in the years argument, indexed by year.
+
+    Examples:
+        >>> points = {2025: 0.2, 2030: 0.5}
+        >>> years = [2020, 2025, 2027, 2030, 2035]
+        >>> fill_years(points, years, 'step_fill').tolist()
+        [nan, 0.2, 0.2, 0.5, 0.5]
+        >>> fill_years(points, years, 'linear_interpolation').round(2).tolist()
+        [nan, 0.2, 0.32, 0.5, 0.5]
     """
     points = pd.Series({int(y): float(v) for y, v in points.items()}).sort_index()
     years = np.asarray(years)
@@ -585,7 +712,26 @@ def fill_years(points, years, method):
 
 
 def get_policies(policy_dir, statepolicyscen='default'):
-    """Merge the override files named by statepolicyscen onto defaults.yaml"""
+    """Merge the override files named by statepolicyscen onto defaults.yaml and check the result.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        statepolicyscen (str): 'default' for defaults.yaml alone, or a period-delimited list of
+            names of scenarios/{name}.yaml, applied in order (e.g. 'none.nuclear_ban_only').
+
+    Returns:
+        dict: The merged policies.
+
+    Raises:
+        FileNotFoundError: An override file, or a file the policies name, does not exist.
+        KeyError: A file has an unknown policy or parameter, a setting is missing, or an entry
+            set to null is not in the defaults.
+        TypeError: A file, a policy or a parameter is not a map.
+        ValueError: defaults.yaml is empty, a setting has a value it cannot take, a policy,
+            setting or parameter is set to null, or a named file is outside policy_dir.
+        yaml.YAMLError: A file is not valid YAML, or a map in it repeats a key or has a key
+            that is a list or map.
+    """
     defaults_path = Path(policy_dir, 'defaults.yaml')
     with open(defaults_path, encoding='utf-8') as f:
         policies = yaml.load(f, Loader=UniqueKeyLoader)
@@ -606,8 +752,30 @@ def get_policies(policy_dir, statepolicyscen='default'):
 
 
 def get_policy_files(policies):
-    """Files named by default_file or override_file keys or in place of {year: value} maps,
-    relative to inputs/state_policies"""
+    """Return the file names the policies give, relative to inputs/state_policies.
+
+    Files can be named by rps_fraction's and ces_fraction's default_file and override_file, by
+    a state entry in either one in place of a {year: value} map, and by the override_file of
+    storage_mandates and of each parameter in WIDE_OVERRIDE_PARAMETERS. check_policy_files
+    checks these at launch, and write_run_policies copies them into the run.
+
+    Args:
+        policies (dict): The merged policies, as get_policies returns them.
+
+    Returns:
+        list: The file names, sorted and without repeats.
+
+    Examples:
+        >>> rps_ces = {
+        ...     'rps_fraction': {
+        ...         'default_file': 'rps_fraction.csv',
+        ...         'NY': {'rps_all': 'trajectories/ny.csv', 'rps_solar': {2030: 0.1}},
+        ...     },
+        ...     'ces_fraction': {'fill_missing_values': 'step_fill', 'VA': {2030: 0.5}},
+        ... }
+        >>> get_policy_files({'rps_ces': rps_ces})
+        ['rps_fraction.csv', 'trajectories/ny.csv']
+    """
     rps_fraction = policies['rps_ces'].get('rps_fraction', {})
     candidates = [rps_fraction.get(DEFAULT_FILE), rps_fraction.get(OVERRIDE_FILE)]
     # Include rps_fraction (state, RPS category)-specific files
@@ -632,7 +800,32 @@ def get_policy_files(policies):
 
 
 def check_policy_files(policy_dir, policies):
-    """Named files must exist inside inputs/state_policies, so every run can copy them"""
+    """Raise an error unless every file the policies name is inside policy_dir and exists.
+
+    This runs at launch so a bad file name stops the run before input processing and so
+    write_run_policies can copy every file into the run. The files are listed by
+    get_policy_files.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        policies (dict): The merged policies, as get_policies returns them.
+
+    Raises:
+        ValueError: A file name is an absolute path or leads outside policy_dir
+            (e.g. '../rps_fraction.csv').
+        FileNotFoundError: A named file does not exist in policy_dir.
+
+    Examples:
+        >>> def rps_default(name):
+        ...     return {'rps_ces': {'rps_fraction': {'default_file': name}}}
+        >>> policy_dir = 'inputs/state_policies'
+        >>> check_policy_files(policy_dir, rps_default('../rps_fraction.csv'))
+        Traceback (most recent call last):
+        ValueError: ../rps_fraction.csv must be a path inside inputs/state_policies
+        >>> check_policy_files(policy_dir, rps_default('rps_fractoin.csv'))  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+        FileNotFoundError: State policies name rps_fractoin.csv, which is not in ...
+    """
     policy_dir = Path(policy_dir).resolve()
     for name in get_policy_files(policies):
         path = policy_dir.joinpath(name).resolve()
@@ -643,7 +836,29 @@ def check_policy_files(policy_dir, policies):
 
 
 def derive_switches(policies):
-    """Values of the GAMS switches set in the policies"""
+    """Return the GAMS switches (the GSw_* settings) set in the policies, with their values.
+
+    These switches have no rows in the cases files, so runreeds.py adds them to each case to pass
+    to GAMS.
+
+    Args:
+        policies (dict): Merged policies, as from get_policies.
+
+    Returns:
+        dict: {switch: value} for every setting named after a GAMS switch (GSw_*).
+
+    Examples:
+        >>> policies = {policy: dict.fromkeys(settings, 1) for policy, settings in SETTINGS.items()}
+        >>> policies['tech_bans']['GSw_NukeStateBan'] = 2
+        >>> for switch, value in derive_switches(policies).items():
+        ...     print(switch, value)
+        GSw_StateRPS 1
+        GSw_StateRPS_Carveouts 1
+        GSw_NukeStateBan 2
+        GSw_NukeStateBanCostMult 1
+        GSw_BatteryMandate 1
+        GSw_OfsWindMandate 1
+    """
     return {
         setting: policies[policy][setting]
         for policy, settings in SETTINGS.items() for setting in settings
@@ -652,7 +867,23 @@ def derive_switches(policies):
 
 
 def write_run_policies(policy_dir, statepolicyscen, inputs_case):
-    """Record the merged policies for a run in inputs_case"""
+    """Record the merged policies for a run so later edits to the repo's files don't change it.
+
+    Writes inputs_case/state_policies.yaml, with a first-line comment naming the files merged,
+    and copies every file the policies name to inputs_case/state_policy_files/, under the same
+    path relative to policy_dir. The input builders read these copies.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        statepolicyscen (str): 'default' for defaults.yaml alone or a period-delimited list of
+            names of scenarios/{name}.yaml, applied in order (e.g. 'none.nuclear_ban_only').
+        inputs_case (str | Path): The run's inputs_case folder, which must already exist.
+
+    Raises:
+        FileNotFoundError: inputs_case does not exist.
+
+    Also raises any error get_policies raises for statepolicyscen or the policy files.
+    """
     policies = get_policies(policy_dir, statepolicyscen)
     sources = ['defaults.yaml'] + [
         f'scenarios/{p.name}' for p in get_override_paths(policy_dir, statepolicyscen)]
@@ -670,7 +901,19 @@ def write_run_policies(policy_dir, statepolicyscen, inputs_case):
 
 
 def read_run_policies(inputs_case):
-    """Return the merged policies recorded for a run"""
+    """Return the merged policies recorded for a run.
+
+    Args:
+        inputs_case (str | Path): The run's inputs_case folder.
+
+    Returns:
+        dict: The merged policies, as written by write_run_policies.
+
+    Raises:
+        FileNotFoundError: The run has no state policies record.
+        yaml.YAMLError: The record is not valid YAML, or a map in it repeats a key or has a key
+            that is a list or map.
+    """
     with open(Path(inputs_case, RUN_FILE), encoding='utf-8') as f:
         return yaml.load(f, Loader=UniqueKeyLoader)
 
@@ -692,7 +935,25 @@ def read_model_states(policy_dir):
     return sorted(pd.read_csv(Path(policy_dir).parent.joinpath('zones', 'state_groups.csv'))['st'])
 
 
-def check_states(states, allowed, name): #TODO: add docstring
+def check_states(states, allowed, name):
+    """Raise a ValueError if states includes any not in allowed.
+
+    Args:
+        states: The states to check; a dict's keys, a list, or a column (e.g., df['st']).
+        allowed: The states that are valid here, e.g., read_model_states(policy_dir).
+        name (str): Where the states come from, to start the message (e.g., 'storage_mandates').
+
+    Raises:
+        ValueError: A state is not in allowed; the message lists each one, sorted, with a hint
+            if one is true or false (e.g., from an unquoted ON).
+
+    Examples:
+        >>> check_states({'CA': 1, 'NY': 1}, ['CA', 'NY', 'TX'], 'storage_mandates')
+        >>> check_states({'CA': 1, 'CX': 1}, ['CA', 'NY', 'TX'], 'storage_mandates')
+        Traceback (most recent call last):
+            ...
+        ValueError: storage_mandates has unknown states: ['CX']
+    """
     # key=str so a YAML key read as true or false (e.g. ON) can be sorted with the strings
     unknown = sorted(set(states) - set(allowed), key=str)
     if unknown:
@@ -730,14 +991,33 @@ def check_blank_cells(df, columns, name):
 
 
 def check_scopes(scopes, allowed, name):
+    """Raise a ValueError if scopes includes any key not in allowed.
+
+    A ban can be given by state (st) or by county, so its keys must be among those.
+
+    Args:
+        scopes (dict): A ban, e.g., {'st': ['CA'], 'county': [36059]}; only its keys are checked.
+        allowed (list): The scopes that are valid, e.g., ['st', 'county'].
+        name (str): Where the ban comes from, for the message (e.g., 'techs_banned').
+
+    Raises:
+        ValueError: A scope is not in allowed; the message lists every scope given, sorted.
+
+    Examples:
+        >>> check_scopes({'st': ['CA'], 'county': [36059]}, ['st', 'county'], 'ban')
+        >>> check_scopes({'st': ['CA'], 'zone': ['p1']}, ['st', 'county'], 'ban')
+        Traceback (most recent call last):
+            ...
+        ValueError: The regional scope of ban must be one of ['st', 'county']; got ['st', 'zone']
+    """
     if not set(scopes).issubset(allowed):
         raise ValueError(
             f'The regional scope of {name} must be one of {allowed}; got {sorted(scopes)}'
         )
 
 
-def read_acp_flags(flags, name):
-    """{ACP_CATEGORIES key: true/false} from a map, or from one value for every key"""
+def read_acp_flags(flags, name): #TODO
+    """Return {ACP_CATEGORIES key: true/false} from a map, or from one value for every key"""
     keys = ' | '.join(ACP_CATEGORIES)
     if isinstance(flags, bool):
         flags = dict.fromkeys(ACP_CATEGORIES, flags)
@@ -752,7 +1032,7 @@ def read_acp_flags(flags, name):
     return flags
 
 
-def get_acp_disallowed(policy_dir, inputs_case):
+def get_acp_disallowed(policy_dir, inputs_case): #TODO
     """Flag RPS/CES categories for which ACP purchases are disallowed, by state"""
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     acp_disallowed = dict(rps_ces['acp_disallowed'])
@@ -776,23 +1056,21 @@ def get_acp_disallowed(policy_dir, inputs_case):
     return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
-def read_requirements(policy_dir, inputs_case):
-    """
-    The run's RPS and CES fractions (from its default_file and overrides, whether or not
+def read_requirements(policy_dir, inputs_case): #TODO
+    """Return the run's RPS and CES fractions (from its default_file and overrides, whether or not
     rps_ces is enabled), and the years they cover
     """
     rps = get_fraction_overrides(policy_dir, inputs_case, 'rps_fraction', RPS_FRACTION_COLUMNS)
     ces = get_fraction_overrides(policy_dir, inputs_case, 'ces_fraction', ['Value'])
     years = range(
-        min(rps.t.min(), ces['*t'].min()),
-        max(rps.t.max(), ces['*t'].max()) + 1,
+        min(rps['t'].min(), ces['*t'].min()),
+        max(rps['t'].max(), ces['*t'].max()) + 1,
     )
     return rps, ces, years
 
 
-def read_wide_override(entries, inputs_case, param, states=None):
-    """
-    Apply the file named by an override_file entry (a st column and one column per year) after
+def read_wide_override(entries, inputs_case, param, states=None): #TODO
+    """Apply the file named by an override_file entry (a st column and one column per year) after
     the state entries, so the file's {year: value} maps win for the states it lists
     """
     entries = dict(entries)
@@ -827,9 +1105,25 @@ def read_wide_override(entries, inputs_case, param, states=None):
 
 
 def get_acp_prices(policy_dir, inputs_case):
-    """
-    ACP prices by state (rows) and year (columns) for every state with an RPS or CES,
-    over the years covered by the RPS/CES requirements
+    """Return the ACP price [2004$/REC] by state (rows) and year (columns) for every state with
+    an RPS or CES, over the years the RPS/CES requirements cover.
+
+    A state with a nonzero RPS or CES fraction in any year gets a row; unlisted ones get the
+    default price. A listed price is one value for every year or a {year: price} map filled
+    by fill_missing_values. The override_file, if named, replaces the states it lists. Prices
+    for states with no requirement are dropped with a warning.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+
+    Returns:
+        pd.DataFrame: A st column and one column per year; empty when GSw_StateRPS is 0.
+
+    Raises:
+        ValueError: The fill method or override_file is invalid or has a blank state cell, a name
+            is not a US state, a non_us region, or voluntary, a price is negative, or a
+            {year: price} map starts after the first RPS/CES year.
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, acp_prices = split_fill_method(rps_ces['acp_prices'], 'rps_ces:acp_prices')
@@ -871,19 +1165,19 @@ def get_acp_prices(policy_dir, inputs_case):
     return (df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]).reset_index()
 
 
-def check_fractions(values, name):
+def check_fractions(values, name): #TODO: add docstring
     bad = {k: v for k, v in values.items() if not 0 <= float(v) <= 1}
     if bad:
         raise ValueError(f'{name} must be between 0 and 1: {bad}')
 
 
-def read_rpscats(policy_dir):
+def read_rpscats(policy_dir): #TODO: add docstring
     rpscat_path = Path(policy_dir).parent.joinpath('sets', 'RPSCat.csv')
     return pd.read_csv(rpscat_path, header=None)[0].tolist()
 
 
-def get_oosfrac(policy_dir, inputs_case):
-    """Fraction of RPS/CES credits that can come from out of state, by state"""
+def get_oosfrac(policy_dir, inputs_case): #TODO
+    """Return the fraction of RPS/CES credits that can come from out of state, by state"""
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     check_fractions(rps_ces['oosfrac'], 'oosfrac')
     df = pd.DataFrame(
@@ -891,8 +1185,8 @@ def get_oosfrac(policy_dir, inputs_case):
     return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
-def get_hydrofrac_policy(policy_dir, inputs_case):
-    """Fraction of hydro credits that count toward each state's RPS and CES, for every state"""
+def get_hydrofrac_policy(policy_dir, inputs_case): #TODO
+    """Return the fraction of hydro credits that count toward each state's RPS and CES, by state"""
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     hydrofrac = rps_ces['hydrofrac_policy']
     model_states = read_model_states(policy_dir)
@@ -914,7 +1208,41 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
 
 
 def read_fraction_points(entry, files, column, st, name):
-    """{year: fraction} from a map, or from a named file's rows for st in the given column"""
+    """Return one state's {year: fraction} points for one column, from a map or a named file.
+
+    A file's points are its rows for st, with its first column as the year (t or *t, as in
+    rps_fraction.csv and ces_fraction.csv). The points are not filled here; fill_fractions does
+    that.
+
+    Args:
+        entry (dict | str): A {year: fraction} map, or the name of a file in files.
+        files (dict): {file name: table} of the named files, already read and checked by
+            read_fraction_file.
+        column (str): The column to read, e.g. 'rps_all' or 'Value'.
+        st (str): The state whose points to return.
+        name (str): Where the points come from, to start messages
+            (e.g. 'rps_fraction:NY:rps_all').
+
+    Returns:
+        dict: {year: fraction}, with the fractions as floats.
+
+    Raises:
+        ValueError: entry is neither a {year: fraction} map nor a file name, the file has no
+            rows for st, or a fraction in the map is not between 0 and 1.
+
+    Examples:
+        >>> rest = ({}, 'rps_all', 'NY', 'rps_fraction:NY:rps_all')
+        >>> read_fraction_points({2030: 0.7, 2040: 1}, *rest)
+        {2030: 0.7, 2040: 1.0}
+        >>> read_fraction_points({2030: 1.5}, *rest)
+        Traceback (most recent call last):
+            ...
+        ValueError: rps_fraction:NY:rps_all must be between 0 and 1: {2030: 1.5}
+        >>> read_fraction_points({'2030': 0.7}, *rest)  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        ValueError: rps_fraction:NY:rps_all must be a {year: fraction} map or a file name; got ...
+    """
     if isinstance(entry, str):
         df = files[entry]
         rows = df.loc[df['st'] == st]
@@ -929,8 +1257,8 @@ def read_fraction_points(entry, files, column, st, name):
     return points
 
 
-def fill_fractions(years, values, points, method):
-    """Values filled from points (see fill_years); values before the first point are kept"""
+def fill_fractions(years, values, points, method): #TODO
+    """Fill values from points (see fill_years); values before the first point are kept"""
     filled = fill_years(points, years, method).to_numpy()
     if method == 'linear_interpolation':
         filled = filled.round(6)
@@ -938,7 +1266,9 @@ def fill_fractions(years, values, points, method):
 
 
 def read_policy_file(filename, inputs_case, param, key, columns, keys, states=None): #TODO
-    """The file named by a default_file or override_file key, with the given columns"""
+    """Read the file named by a default_file or override_file key, and check that it has the given
+    columns and that its states (if given) are among states
+    """
     name = f'{param}:{key}'
     if not isinstance(filename, str):
         raise ValueError(f'{name} must be a file name; got {filename!r}')
@@ -970,7 +1300,31 @@ def read_fraction_file(filename, inputs_case, param, key, existing, model_states
 
 
 def get_fraction_overrides(policy_dir, inputs_case, param, columns):
-    """The file named by default_file, with states' series replaced by maps or named files"""
+    """Return rps_fraction or ces_fraction after its default_file and overrides.
+
+    The table starts from default_file. Each state listed in the YAML has its series replaced,
+    by category for rps_fraction, with a {year: fraction} map or a file in the same layout, and
+    override_file is applied last, so it wins for the states it lists. A state not in
+    default_file starts from 0. Years between the listed years are filled by
+    fill_missing_values; years before a state's first listed year keep default_file's values.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder; {param}.csv there sets the
+            columns that named files must have.
+        inputs_case (str | Path): The run's inputs_case folder.
+        param (str): 'rps_fraction' or 'ces_fraction'.
+        columns (list): The fraction columns, e.g., ['rps_all', 'rps_solar', 'rps_wind'].
+
+    Returns:
+        pd.DataFrame: The year column, st, and the fraction columns, one row per state and year.
+
+    Raises:
+        ValueError: fill_missing_values is missing or invalid; default_file, override_file, or
+            a state's file is not a file name, has the wrong columns, has a blank cell, lists a
+            state and year twice, or has an unknown state; a listed state is unknown or its
+            entry is not a map of those columns (rps_fraction); a state's file has no rows for
+            it; or a fraction is not between 0 and 1.
+    """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, overrides = split_fill_method(rps_ces[param], f'rps_ces:{param}')
     default_file = overrides.pop(DEFAULT_FILE, None)
@@ -1034,11 +1388,21 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
 
 
 def get_rps_fraction(policy_dir, inputs_case):
+    """Return the RPS fractions by year and state, or no rows if GSw_StateRPS is 0.
+
+    Raises the errors of get_fraction_overrides.
+    """
     df = get_fraction_overrides(policy_dir, inputs_case, 'rps_fraction', RPS_FRACTION_COLUMNS)
     return df if read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS'] else df.iloc[0:0]
 
 
 def get_ces_fraction(policy_dir, inputs_case):
+    """Return the CES fractions by year and state, or no rows if GSw_StateRPS is 0.
+
+    An override that sets a value below the state's rps_all raises a warning, since the model
+    raises each CES requirement to at least RPS_All. Raises the errors of
+    get_fraction_overrides.
+    """
     df = get_fraction_overrides(policy_dir, inputs_case, 'ces_fraction', ['Value'])
     if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
         return df.iloc[0:0]
@@ -1050,7 +1414,9 @@ def get_ces_fraction(policy_dir, inputs_case):
         .merge(rps[['*t', 'st', 'rps_all']], on=['*t', 'st'], how='left')
     )
     below = merged.loc[
-        (merged.Value != merged.Value_existing) & (merged.Value < merged.rps_all - 1e-9)]
+        (merged['Value'] != merged['Value_existing'])
+        & (merged['Value'] < merged['rps_all'] - 1e-9)
+    ]
     if not below.empty:
         years = below.groupby('st')['*t'].agg(['min', 'max'])
         warnings.warn(
@@ -1061,7 +1427,33 @@ def get_ces_fraction(policy_dir, inputs_case):
 
 
 def read_recstyles(styles, name):
-    """{REC_STYLE_CATEGORIES key: style} from a map or from one style for every key"""
+    """Check one recstyle entry and return it as a {key: style} map.
+
+    Only RPS_All and CES can be set (the keys of REC_STYLE_CATEGORIES); RPS_Wind and RPS_Solar
+    follow RPS_All, and bundled categories have no requirement of their own.
+
+    Args:
+        styles (str | dict): One style for both keys (e.g. 'busbar'), or a map of the keys to
+            set (e.g. {'RPS_All': 'busbar'}). Styles are end_use, busbar, or generation.
+        name (str): Where the entry came from, for error messages (e.g. 'recstyle:RI').
+
+    Returns:
+        dict: {key: style} for the keys given; one style becomes a map with both keys.
+
+    Raises:
+        ValueError: styles is not a style or a map, lists a key other than RPS_All or CES, or
+            has an unknown style.
+
+    Examples:
+        >>> read_recstyles('busbar', 'recstyle:default')
+        {'RPS_All': 'busbar', 'CES': 'busbar'}
+        >>> read_recstyles({'RPS_All': 'busbar'}, 'recstyle:RI')
+        {'RPS_All': 'busbar'}
+        >>> read_recstyles({'RPS_Wind': 'busbar'}, 'recstyle:RI')  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        ValueError: recstyle:RI lists RPS_Wind, but only RPS_All | CES can be set; ...
+    """
     keys = ' | '.join(REC_STYLE_CATEGORIES)
     if isinstance(styles, str):
         styles = dict.fromkeys(REC_STYLE_CATEGORIES, styles)
@@ -1078,9 +1470,24 @@ def read_recstyles(styles, name):
 
 
 def get_recstyle(policy_dir, inputs_case):
-    """
-    Sales each state requirement applies to (as RecStyle codes), by state and RPS/CES category.
-    end_use (0) is left out, since GAMS reads missing entries as 0.
+    """Return the sales each state requirement applies to, as RecStyle codes, by state and RPS/CES
+    category.
+
+    Each state's recstyle entry replaces the default's keys. RPS_All's style also applies to
+    RPS_Wind and RPS_Solar; bundled categories are not written, since they have no requirement
+    of their own. end_use (0) is left out, since GAMS reads missing entries as 0.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+
+    Returns:
+        pd.DataFrame: Columns *st, RPSCat, and style (1 = busbar, 2 = generation); empty when
+        GSw_StateRPS is 0.
+
+    Raises:
+        ValueError: recstyle has no default, lists an unknown state, or has an entry that
+            read_recstyles rejects.
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     rpscats = read_rpscats(policy_dir)
@@ -1094,20 +1501,37 @@ def get_recstyle(policy_dir, inputs_case):
     for st in model_states:
         # A listed state's keys replace the default's; its others use the default
         styles = {**default, **read_recstyles(recstyle.get(st, {}), f'recstyle:{st}')}
-        styles = {c: style for key, style in styles.items() for c in REC_STYLE_CATEGORIES[key]}
+        by_rpscat = {
+            cat: style for key, style in styles.items() for cat in REC_STYLE_CATEGORIES[key]}
         rows.extend(
-            (st, rpscat, REC_STYLES[styles[rpscat]]) for rpscat in rpscats
-            if styles.get(rpscat, 'end_use') != 'end_use'
+            (st, rpscat, REC_STYLES[by_rpscat[rpscat]]) for rpscat in rpscats
+            if by_rpscat.get(rpscat, 'end_use') != 'end_use'
         )
     df = pd.DataFrame(rows, columns=['*st', 'RPSCat', 'style'])
     return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
 def get_unbundled_limit(policy_dir, inputs_case, param):
-    """
-    Largest fraction of each state's requirement that can be met with unbundled credits, by
-    state (rows) and year (columns) over the RPS/CES years; years before a state's first
-    listed year are left blank
+    """Return the largest fraction of each state's RPS or CES requirement that can be met with
+    unbundled credits, by state (rows) and year (columns).
+
+    Values are filled over the years the RPS and CES fractions cover by the parameter's
+    fill_missing_values. Years before a state's first listed year are left blank, which GAMS
+    reads as 0 (no unbundled credits). States not listed have no limit. The override_file, if
+    named, replaces the states it lists.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+        param (str): 'unbundled_limit_rps' or 'unbundled_limit_ces'.
+
+    Returns:
+        pd.DataFrame: A st column and one column per year; empty when GSw_StateRPS is 0.
+
+    Raises:
+        ValueError: The fill method or override_file is invalid or has a blank state cell, a limit
+            is outside 0-1 or lists a year outside the RPS/CES years, or a state's limit is 0 in
+            every year (which GAMS would read as no limit).
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, entries = split_fill_method(rps_ces[param], f'rps_ces:{param}')
@@ -1131,9 +1555,27 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
 
 
 def get_rectable(policy_dir, inputs_case):
-    """
-    Allowed credit trade from each seller (columns) to each buyer (rows): 1 for unbundled,
-    2 for bundled only, 0 for none
+    """Return the allowed credit trade from each seller (columns) to each buyer (rows): 1 for
+    unbundled, 2 for bundled only, 0 for none.
+
+    Buyers are US states, non_us regions, or voluntary; buyers not listed have no row, which
+    GAMS reads as no trade. Sellers are states, non_us regions, groups, or level/region from
+    the run's zone hierarchy (e.g. transreg/PJM), which expands to every state with at least
+    one zone in that region, so the result depends on the run's zone set.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml and
+            hierarchy_original.csv.
+
+    Returns:
+        pd.DataFrame: A st column of buyers and one column per seller (every state, the
+        non_us regions, and voluntary); empty when GSw_StateRPS is 0.
+
+    Raises:
+        ValueError: A buyer, seller, group member, or hierarchy level is unknown, or a seller is
+            listed for a buyer as both unbundled and bundled. check_rectable checks the shape
+            when the run is launched.
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     rectable = rps_ces['rectable']
@@ -1149,6 +1591,22 @@ def get_rectable(policy_dir, inputs_case):
     national = set(model_states) <= set(hierarchy['st'])
 
     def expand(seller, name):
+        """Return the states or non-US regions a seller stands for.
+
+        A level/region (e.g. transreg/PJM) stands for the run's states with a zone in that
+        region, a group for its members, and a state or non-US region for itself. In a run that
+        doesn't cover every state (e.g. Pacific), a region with none of the run's states
+        expands to an empty list.
+
+        Args:
+            seller (str): A seller from a buyer's unbundled or bundled list.
+            name (str): The seller list's place in rectable, for messages
+                (e.g. 'rectable:trade:CA:unbundled').
+
+        Raises:
+            ValueError: The level is not in the zone hierarchy, the region is not in that level
+                (in a national run), or the seller is not a state, non-US region, or group.
+        """
         if '/' in seller:
             level, region = seller.split('/', 1)
             if level not in hierarchy:
@@ -1187,41 +1645,101 @@ def get_rectable(policy_dir, inputs_case):
 
 
 def read_techs(policy_dir):
-    """Tech names and {tech group: [techs]}"""
+    """Return every tech name and the techs in each tech group, for checking and expanding bans.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder; the files are read from
+            its parent (inputs/sets/i.csv and inputs/tech-subset-table.csv).
+
+    Returns:
+        tuple[list, dict]: Tech names, and {tech group: [techs]} for the techs marked YES in
+        each group's column.
+    """
     inputs = Path(policy_dir).parent
     techs = pd.read_csv(inputs.joinpath('sets', 'i.csv'), header=None)[0].tolist()
     tech_groups = reeds.techs.import_tech_groups(inputs.joinpath('tech-subset-table.csv'))
     return techs, tech_groups
 
 
-def expand_techs(kinds, techs, tech_groups, name):
-    """Techs listed by name (techs) or by tech group (tech_groups), in the order listed"""
-    unknown = sorted(set(kinds) - {'tech_groups', 'techs'})
+def expand_techs(entry, techs, tech_groups, name):
+    """Return the techs a ban entry lists: techs by name, then each tech group's members.
+
+    Tech names are matched ignoring case, as in GAMS, and keep the case they are written in.
+    A tech listed more than once, by name or through a group, appears once.
+
+    Args:
+        entry (dict): The ban entry, with techs, tech_groups, or both (e.g.
+            {'tech_groups': ['PSH'], 'techs': ['hydSD']}).
+        techs (list): Every tech name, from read_techs.
+        tech_groups (dict): {tech group: [techs]}, from read_techs.
+        name (str): Where the entry came from, for error messages (e.g. 'techs_banned_rps:MD').
+
+    Returns:
+        list: The techs, without duplicates.
+
+    Raises:
+        ValueError: The entry has a key other than techs or tech_groups, or an unknown tech
+            or tech group.
+
+    Examples:
+        >>> techs = ['Nuclear', 'hydSD', 'pumped-hydro', 'pumped-hydro-flex']
+        >>> tech_groups = {'PSH': ['pumped-hydro', 'pumped-hydro-flex']}
+        >>> expand_techs({'tech_groups': ['PSH'], 'techs': ['hydSD', 'pumped-hydro']},
+        ...              techs, tech_groups, 'example')
+        ['hydSD', 'pumped-hydro', 'pumped-hydro-flex']
+        >>> expand_techs({'techs': ['nuclear']}, techs, tech_groups, 'example')
+        ['nuclear']
+        >>> expand_techs({'techs': ['hydro']}, techs, tech_groups, 'example')
+        Traceback (most recent call last):
+            ...
+        ValueError: example has unknown techs: ['hydro']
+    """
+    unknown = sorted(set(entry) - {'tech_groups', 'techs'})
     if unknown:
         raise ValueError(f"{name} has {unknown} but must use ['tech_groups', 'techs']")
-    unknown = sorted(set(kinds.get('tech_groups', [])) - set(tech_groups))
+    unknown = sorted(set(entry.get('tech_groups', [])) - set(tech_groups))
     if unknown:
         raise ValueError(f'{name} has unknown tech groups: {unknown}')
     # GAMS ignores case in set elements (e.g. nuclear for Nuclear)
     known = {i.lower() for i in techs}
-    unknown = sorted(i for i in kinds.get('techs', []) if i.lower() not in known)
+    unknown = sorted(i for i in entry.get('techs', []) if i.lower() not in known)
     if unknown:
         raise ValueError(f'{name} has unknown techs: {unknown}')
-    expanded = list(kinds.get('techs', []))
-    for group in kinds.get('tech_groups', []):
+    expanded = list(entry.get('techs', []))
+    for group in entry.get('tech_groups', []):
         expanded.extend(tech_groups[group])
     return list(dict.fromkeys(expanded))
 
 
 def get_rps_ces_techs_banned(policy_dir, inputs_case, param):
-    """1 for techs (rows) that are banned from the given policy in each state (columns)"""
+    """Return the techs each state excludes from its RPS or CES as a table with tech (rows)
+    by state (columns).
+
+    techs_banned_rps and techs_banned_ces keep a tech from counting toward the state's RPS
+    or CES; techs_banned_imports_rps lets it count toward the RPS only when generated in the
+    state. Only listed states get a column. With GSw_StateRPS = 0, the table is empty and
+    the entries are not checked.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+        param (str): 'techs_banned_rps', 'techs_banned_ces', or 'techs_banned_imports_rps'.
+
+    Returns:
+        pd.DataFrame: An i column of techs and one column per listed state, with 1 where the
+        state excludes the tech and blank (read by GAMS as 0) elsewhere.
+
+    Raises:
+        ValueError: An entry lists an unknown state, tech, or tech group, or a key other than
+            techs or tech_groups.
+    """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     techs_banned = rps_ces[param] if rps_ces['GSw_StateRPS'] else {}
     techs, tech_groups = read_techs(policy_dir)
     check_states(techs_banned, read_model_states(policy_dir), param)
     banned = {
-        st: expand_techs(kinds, techs, tech_groups, f'{param}:{st}')
-        for st, kinds in sorted(techs_banned.items())
+        st: expand_techs(entry, techs, tech_groups, f'{param}:{st}')
+        for st, entry in sorted(techs_banned.items())
     }
     rows = list(dict.fromkeys(i for st_techs in banned.values() for i in st_techs))
     df = pd.DataFrame(
@@ -1243,9 +1761,24 @@ def check_mandate_values(mandates, name): #TODO
 
 
 def get_offshore_req(policy_dir, inputs_case):
-    """
-    Cumulative offshore wind capacity requirement [MW] by state (rows) and year (columns),
-    from the first year any state has a requirement through the last RPS/CES year
+    """Return the cumulative offshore wind capacity requirement [MW] by state (rows) and year
+    (columns), from the first year any state has a requirement through the last RPS/CES year.
+
+    Values are filled by fill_missing_values and are 0 before a state's first listed year.
+    The override_file, if named, replaces the states it lists. GAMS also uses the requirement
+    to allow offshore wind before its first year in the states that have one.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+
+    Returns:
+        pd.DataFrame: A st column and one column per year; empty when GSw_OfsWindMandate is 0.
+
+    Raises:
+        ValueError: The fill method or override_file is invalid or has a blank state cell, a state
+            is unknown, no state is listed, a value is negative, or a state lists a year after the
+            last RPS/CES year. A state whose requirement decreases raises a warning.
     """
     offshore = read_run_policies(inputs_case)['offshore_wind_mandates']
     method, offshore_req = split_fill_method(
@@ -1267,16 +1800,31 @@ def get_offshore_req(policy_dir, inputs_case):
     df = pd.DataFrame(
         {st: fill_years(req, years, method).fillna(0) for st, req in offshore_req.items()}
     ).T.rename_axis('st')
-    # Write whole-number requirements without decimals
-    df = df.astype({y: int for y in years if (df[y] % 1 == 0).all()})
     df.columns = df.columns.astype(str)
     return (df if offshore['GSw_OfsWindMandate'] else df.iloc[0:0]).reset_index()
 
 
 def get_storage_mandates(policy_dir, inputs_case):
-    """
-    Cumulative battery storage mandate [MW] by state and year, from each state's first
-    mandate year through the last RPS/CES year (the last year of the state policy inputs)
+    """Return the cumulative battery storage mandate [MW] by state and year, from each state's
+    first mandate year through the last RPS/CES year (the last year of the state policy inputs).
+
+    Values are filled by fill_missing_values; there are no rows before a state's first listed
+    year, which GAMS reads as no mandate. The override_file, if named, has one row per state
+    and year (columns *st, t, MW) and replaces the states it lists. GAMS also uses the mandate
+    to allow batteries before their first year in the states that have one.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+
+    Returns:
+        pd.DataFrame: Columns *st, t, and MW, one row per state and year; empty when
+        GSw_BatteryMandate is 0.
+
+    Raises:
+        ValueError: The fill method or override_file is invalid or has a blank cell, a state is
+            unknown, a value is negative, or a state lists a year after the last RPS/CES year.
+            A mandate that decreases raises a warning.
     """
     storage = read_run_policies(inputs_case)['storage_mandates']
     _, _, requirement_years = read_requirements(policy_dir, inputs_case)
@@ -1291,7 +1839,7 @@ def get_storage_mandates(policy_dir, inputs_case):
             ['*st', 't', 'MW'], ['*st', 't'], states=model_states)
         # Applied after the state entries, so the file wins for the states it lists
         mandates.update({
-            st: dict(zip(rows.t.astype(int), rows.MW.astype(float)))
+            st: dict(zip(rows['t'].astype(int), rows['MW'].astype(float)))
             for st, rows in override.groupby('*st')
         })
     check_states(mandates, model_states, 'storage_mandates')
@@ -1309,7 +1857,24 @@ def get_storage_mandates(policy_dir, inputs_case):
 
 
 def get_forced_retirements(policy_dir, inputs_case):
-    """Year by which each tech must be retired, by tech and state"""
+    """Return the year by which each tech must be retired, by tech and state.
+
+    Each year lists techs by name, or a {techs, tech_groups} map as in the tech bans. From that
+    year on, GAMS retires the tech's capacity in the state's zones and allows no new investment
+    in it. An override replaces a state's whole {year: techs} map.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+
+    Returns:
+        pd.DataFrame: Columns i, st, and t, one row per tech and state, sorted by tech and
+        state; empty when forced_retirements is not enabled.
+
+    Raises:
+        ValueError: A state, tech, or tech group is unknown, a year's entry is not a list or a
+            map, or a tech is listed in more than one year for the same state.
+    """
     retirements = read_run_policies(inputs_case)['forced_retirements']
     by_state = retirements['forced_retirements']
     check_states(by_state, read_model_states(policy_dir), 'forced_retirements')
@@ -1335,7 +1900,23 @@ def get_forced_retirements(policy_dir, inputs_case):
 
 
 def get_nuclear_subsidies(policy_dir, inputs_case):
-    """Year an existing nuclear subsidy ends, by state"""
+    """Return the year each existing nuclear subsidy ends, by state.
+
+    Before that year, GAMS keeps existing nuclear capacity in the state's zones from retiring.
+    Each state has one year, so an override changes the states it lists and keeps the others;
+    null removes a state's subsidy.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+
+    Returns:
+        pd.DataFrame: Columns st and year, sorted by state; empty when nuclear_subsidies is not
+        enabled.
+
+    Raises:
+        ValueError: A state is unknown or a state's value is not a whole-number year.
+    """
     subsidies = read_run_policies(inputs_case)['nuclear_subsidies']
     end_years = subsidies['nuclear_subsidies']
     check_states(end_years, read_model_states(policy_dir), 'nuclear_subsidies')
@@ -1351,23 +1932,72 @@ def get_nuclear_subsidies(policy_dir, inputs_case):
 
 
 def get_ban_regions(scopes, hierarchy, r_county, name):
-    """Zones covered by state-wide bans or by bans in all of a zone's counties"""
+    """Return the zones covered by one tech's bans: every zone in a banned state and every zone
+    whose counties are all banned.
+
+    A zone with only some of its counties banned is not covered, so county bans depend on the
+    run's zone set. Counties not in the run match nothing.
+
+    Args:
+        scopes (dict): Where the tech is banned: {'st': [states], 'county': [FIPS codes]}.
+        hierarchy (pd.DataFrame): The run's zones (*r) and their states (st).
+        r_county (pd.DataFrame): The run's zone (r) of each county (county, as p + 5-digit FIPS).
+        name (str): Where the bans came from, for error messages (e.g. 'techs_banned:nuclear').
+
+    Returns:
+        list: The zones covered; a zone covered by both a state and county ban appears twice.
+
+    Raises:
+        ValueError: scopes has a key other than st or county.
+
+    Examples:
+        >>> hierarchy = pd.DataFrame({'*r': ['p1', 'p2', 'p3'], 'st': ['CA', 'NY', 'NY']})
+        >>> r_county = pd.DataFrame({
+        ...     'r': ['p1', 'p2', 'p2', 'p3', 'p3'],
+        ...     'county': ['p06037', 'p36059', 'p36103', 'p36061', 'p36047']})
+        >>> get_ban_regions({'st': ['CA']}, hierarchy, r_county, 'example')
+        ['p1']
+        >>> get_ban_regions({'county': [36059, 36103]}, hierarchy, r_county, 'example')
+        ['p2']
+        >>> get_ban_regions({'county': [36059, 36061]}, hierarchy, r_county, 'example')
+        []
+    """
     check_scopes(scopes, ['st', 'county'], name)
     ban_regions = []
     if 'st' in scopes:
-        ban_regions.extend(hierarchy.loc[hierarchy.st.isin(scopes['st']), '*r'])
+        ban_regions.extend(hierarchy.loc[hierarchy['st'].isin(scopes['st']), '*r'])
     if 'county' in scopes:
         ban_counties = ['p' + str(fips).zfill(5) for fips in scopes['county']]
-        num_counties = r_county.r.value_counts()
-        num_bans = r_county.loc[r_county.county.isin(ban_counties)].r.value_counts()
+        num_counties = r_county['r'].value_counts()
+        num_bans = r_county.loc[r_county['county'].isin(ban_counties), 'r'].value_counts()
         ban_regions.extend(num_counties.loc[num_counties - num_bans == 0].index)
     return ban_regions
 
 
 def get_techs_banned(policy_dir, inputs_case, r_county):
-    """
-    Tech bans as a tech (rows) by zone (columns) table of 0/1 flags, plus the list of
-    zones that ban new nuclear (which has its own switches and so is written separately)
+    """Return tech bans by zone and the zones that ban new nuclear.
+
+    A state-wide ban covers every zone in the state. A county ban covers a zone only if
+    every county in the zone bans the tech. Nuclear can be banned two ways: the NUCLEAR tech
+    group follows GSw_NukeStateBan (no ban, no new nuclear, or a capital cost penalty), so
+    its zones form the second table, which is empty when GSw_NukeStateBan is 0; Nuclear or
+    Nuclear-SMR listed by name are always banned and in the first table. With tech_bans
+    enabled: false, both tables are empty.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml and
+            hierarchy.csv.
+        r_county (pd.DataFrame): The run's zone (r) of each county (county, as p + 5-digit FIPS).
+
+    Returns:
+        tuple[pd.DataFrame, pd.DataFrame]: A table with an i column of banned techs and one
+        column of 0/1 flags per zone, and a table with a *r column of the zones that ban new 
+        nuclear.
+
+    Raises:
+        ValueError: A ban lists an unknown scope, state, tech, or tech group or lists
+            nuclear in techs spelled other than Nuclear (use the NUCLEAR group or Nuclear).
     """
     tech_bans = read_run_policies(inputs_case)['tech_bans']
     techs_banned = tech_bans['techs_banned'] if tech_bans['enabled'] else {}
@@ -1377,23 +2007,24 @@ def get_techs_banned(policy_dir, inputs_case, r_county):
     # {tech: {scope: [regions]}}, since county bans are mapped to zones tech by tech
     scopes_by_tech = {}
     for scope, regions in techs_banned.items():
-        for region, kinds in regions.items():
+        for region, entry in regions.items():
             name = f'techs_banned:{scope}:{region}'
             # The NUCLEAR group follows GSw_NukeStateBan for every nuclear tech, while Nuclear or
             # Nuclear-SMR listed by name get a ban on new investment in that tech only
             ambiguous = [
-                i for i in kinds.get('techs', []) if i.lower() == 'nuclear' and i != 'Nuclear']
+                i for i in entry.get('techs', []) if i.lower() == 'nuclear' and i != 'Nuclear']
             if ambiguous:
                 raise ValueError(
                     f'{name} has {ambiguous} in techs; use tech_groups: [{NUCLEAR_BAN_GROUP}] '
                     '(every nuclear tech, following GSw_NukeStateBan) or techs: [Nuclear] (only '
                     'Nuclear, always banned)')
-            groups = kinds.get('tech_groups', [])
-            kinds = {**kinds, 'tech_groups': [g for g in groups if g != NUCLEAR_BAN_GROUP]}
-            banned = expand_techs(kinds, techs, tech_groups, name)
+            groups = entry.get('tech_groups', [])
+            entry = {**entry, 'tech_groups': [g for g in groups if g != NUCLEAR_BAN_GROUP]}
+            banned = expand_techs(entry, techs, tech_groups, name)
             if NUCLEAR_BAN_GROUP in groups:
                 banned.append(NUCLEAR_BAN)
             for tech in banned:
+                # Build a nested dict as {tech: {scope: [regions]}}
                 scopes_by_tech.setdefault(tech, {}).setdefault(scope, []).append(region)
     hierarchy = pd.read_csv(Path(inputs_case, 'hierarchy.csv'))
     df = pd.DataFrame(0, columns=hierarchy['*r'], index=list(scopes_by_tech))
