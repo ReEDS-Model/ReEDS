@@ -354,7 +354,8 @@ storage_mandates:
 forced_retirements:
   enabled: true
   forced_retirements:
-    # Year by which each tech must be retired, by state: {state: {year: [techs]}}
+    # Year by which each tech must be retired, by state: {state: {year: [techs]}}. A year can
+    # instead list {techs: [...], tech_groups: [...]}, as in the tech bans.
     IL:
       2045: [CoalOldScr, CoalOldUns, coal-CCS_mod, coal-IGCC, coal-new, gas-CC, gas-CC_h_1x1,
             gas-CC_h_2x1, gas-CT, gas-CT_aero, ng-fuel-cell, o-g-s]
