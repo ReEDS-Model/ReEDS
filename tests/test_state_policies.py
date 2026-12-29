@@ -1,3 +1,4 @@
+import re
 import shutil
 import warnings
 from pathlib import Path
@@ -21,6 +22,10 @@ def policy_dir(tmp_path):
                 'fill_missing_values': 'step_fill', 'default': 200, 'CA': 50,
                 'MA': {2010: 53, 2015: 58},
             },
+            'rps_fraction': {
+                'default_file': 'rps_fraction.csv', 'fill_missing_values': 'linear_interpolation'},
+            'ces_fraction': {
+                'default_file': 'ces_fraction.csv', 'fill_missing_values': 'linear_interpolation'},
             'rectable': {'non_us': ['MEX'], 'groups': {}, 'trade': {'CA': {'unbundled': ['CA']}}},
         },
         'tech_bans': {
@@ -39,11 +44,18 @@ def policy_dir(tmp_path):
     }
     tmp_path.joinpath('scenarios').mkdir()
     tmp_path.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
+    for name in ['rps_fraction.csv', 'ces_fraction.csv']:
+        shutil.copy(REPO_POLICY_DIR.joinpath(name), tmp_path.joinpath(name))
     return tmp_path
 
 
 def write_override(policy_dir, name, override):
     policy_dir.joinpath('scenarios', f'{name}.yaml').write_text(yaml.safe_dump(override))
+
+
+def blank_cells(cells):
+    """Return a regex matching check_blank_cells' message for {column: rows}."""
+    return re.escape(f'has blank cells (column: rows): {cells}')
 
 
 def test_default_has_no_overrides(policy_dir):
@@ -110,6 +122,12 @@ def test_missing_override_file_raises(policy_dir):
         state_policies.get_policies(policy_dir, 'does_not_exist')
 
 
+@pytest.mark.parametrize('statepolicyscen', ['', 'none..x', 'none.', 'sub/x', 'sub\\x', '/tmp/x'])
+def test_override_names_must_be_plain(policy_dir, statepolicyscen):
+    with pytest.raises(ValueError, match='without folders'):
+        state_policies.get_policies(policy_dir, statepolicyscen)
+
+
 def test_non_ascii_yaml_loads(policy_dir, tmp_path_factory):
     # YAML is UTF-8, whatever the machine's default encoding; cp1252 can't decode \u00c1 (C3 81)
     policy_dir.joinpath('scenarios', 'a.yaml').write_text(
@@ -136,6 +154,21 @@ def test_repeated_or_unhashable_yaml_keys_raise(policy_dir, text, match):
         state_policies.read_run_policies(policy_dir)
 
 
+@pytest.mark.parametrize('text', ['', '# rps_ces:\n#   acp_prices: {CA: 60}\n'])
+def test_empty_override_changes_nothing(policy_dir, text):
+    policy_dir.joinpath('scenarios', 'a.yaml').write_text(text)
+    assert state_policies.get_policies(policy_dir, 'a') == state_policies.get_policies(
+        policy_dir, 'default')
+
+
+@pytest.mark.parametrize('text, kind', [
+    ('- rps_ces\n', 'list'), ('rps_ces\n', 'str'), ('0\n', 'int'), ('[]\n', 'list')])
+def test_override_that_is_not_a_map_raises(policy_dir, text, kind):
+    policy_dir.joinpath('scenarios', 'a.yaml').write_text(text)
+    with pytest.raises(TypeError, match=f'a.yaml must be a map of policies, not {kind}'):
+        state_policies.get_policies(policy_dir, 'a')
+
+
 def test_run_record_round_trips(policy_dir, tmp_path_factory):
     write_override(policy_dir, 'a', {'tech_bans': {'techs_banned': {'st': {'CA': None}}}})
     inputs_case = tmp_path_factory.mktemp('inputs_case')
@@ -159,6 +192,19 @@ def test_invalid_settings_raise(policy_dir, override):
     write_override(policy_dir, 'a', override)
     with pytest.raises(ValueError):
         state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('text, hint', [
+    ('rps_ces:\n  GSw_StateRPS: off\n', True),
+    ('tech_bans:\n  GSw_NukeStateBan: no\n', True),
+    # A cost multiplier takes any number, so no switch-value hint
+    ('tech_bans:\n  GSw_NukeStateBanCostMult: off\n', False),
+])
+def test_yaml_bool_for_switch_hints(policy_dir, text, hint):
+    policy_dir.joinpath('scenarios', 'a.yaml').write_text(text)
+    with pytest.raises(ValueError, match='but must be one of') as error:
+        state_policies.get_policies(policy_dir, 'a')
+    assert ('YAML reads unquoted off/on/yes/no as false/true' in str(error.value)) == hint
 
 
 def test_carveouts_without_rps_ces_warn(policy_dir):
@@ -465,17 +511,17 @@ def test_repo_long_island_nuclear_scenario(tmp_path):
 
 
 @pytest.mark.parametrize('GSw_NukeStateBan', [0, 1, 2])
-@pytest.mark.parametrize('kinds, mode_ban, full_bans', [
+@pytest.mark.parametrize('entry, mode_ban, full_bans', [
     ({'tech_groups': ['NUCLEAR']}, True, []),
     ({'techs': ['Nuclear']}, False, ['Nuclear']),
     ({'techs': ['Nuclear-SMR']}, False, ['Nuclear-SMR']),
     ({'techs': ['Nuclear', 'Nuclear-SMR']}, False, ['Nuclear', 'Nuclear-SMR']),
     ({'techs': ['Nuclear'], 'tech_groups': ['NUCLEAR']}, True, ['Nuclear']),
 ])
-def test_nuclear_bans(tmp_path, GSw_NukeStateBan, kinds, mode_ban, full_bans):
+def test_nuclear_bans(tmp_path, GSw_NukeStateBan, entry, mode_ban, full_bans):
     policies = state_policies.get_policies(REPO_POLICY_DIR)
     policies['tech_bans']['GSw_NukeStateBan'] = GSw_NukeStateBan
-    policies['tech_bans']['techs_banned'] = {'st': {'CA': kinds}}
+    policies['tech_bans']['techs_banned'] = {'st': {'CA': entry}}
     df, nuclear, _ = get_techs_banned(tmp_path, policies)
     df = df.set_index('i')
     ca_zones = pd.read_csv(tmp_path.joinpath('hierarchy.csv')).query("st == 'CA'")['*r']
@@ -507,7 +553,7 @@ def test_empty_techs_banned_bans_nothing(tmp_path):
 def test_invalid_techs_banned_raise(tmp_path, techs_banned):
     policies = state_policies.get_policies(REPO_POLICY_DIR)
     policies['tech_bans']['techs_banned'] = techs_banned
-    with pytest.raises((ValueError, NotImplementedError)):
+    with pytest.raises(ValueError):
         get_techs_banned(tmp_path, policies)
 
 
@@ -569,8 +615,9 @@ def test_fraction_maps_interpolate(fraction_dirs):
 def test_fraction_files_are_copied_and_interpolated(fraction_dirs):
     policy_dir, inputs_case = fraction_dirs
     policy_dir.joinpath('trajectories').mkdir()
-    pd.DataFrame({'t': [2030, 2040], 'st': 'NY', 'rps_all': [0.6, 0.8]}).to_csv(
-        policy_dir.joinpath('trajectories', 'ny.csv'), index=False)
+    pd.DataFrame(
+        {'t': [2030, 2040], 'st': 'NY', 'rps_all': [0.6, 0.8], 'rps_solar': 0.0, 'rps_wind': 0.0}
+    ).to_csv(policy_dir.joinpath('trajectories', 'ny.csv'), index=False)
     rps, _ = get_fractions(
         policy_dir, inputs_case, {'rps_ces': {'rps_fraction': {'NY': {'rps_all': 'trajectories/ny.csv'}}}})
     assert rps.loc[(2035, 'NY'), 'rps_all'] == pytest.approx(0.7)
@@ -597,7 +644,7 @@ def test_default_file_replaces_whole_csv(fraction_dirs):
     assert set(rps.index.get_level_values('st')) == {'NY'}
     assert rps.loc[(2029, 'NY'), 'rps_all'] == 0.5 and rps.loc[(2030, 'NY'), 'rps_all'] == 0.7
     assert set(ces.index.get_level_values('st')) == {'AZ'}
-    assert (ces.Value == 0.9).all()
+    assert (ces['Value'] == 0.9).all()
     # Both files are copied into the run
     assert inputs_case.joinpath(state_policies.RUN_FILES_DIR, 'goals', 'rps.csv').is_file()
     assert inputs_case.joinpath(state_policies.RUN_FILES_DIR, 'goals', 'ces.csv').is_file()
@@ -625,6 +672,8 @@ def test_default_file_is_required(fraction_dirs):
     ({'*t': [2030, 2030], 'st': ['VA', 'VA'], 'Value': [0.5, 0.6]}, 'more than once'),
     ({'*t': [2030], 'st': ['VA'], 'Value': [1.5]}, r'^ces_fraction:default_file:Value must be between'),
     ({'*t': [2030], 'st': ['XX'], 'Value': [0.5]}, 'unknown states'),
+    ({'*t': [2030, None], 'st': ['VA', 'VA'], 'Value': [0.5, 0.6]}, blank_cells({'*t': [3]})),
+    ({'*t': [2030], 'st': ['VA'], 'Value': [None]}, blank_cells({'Value': [2]})),
 ])
 def test_invalid_default_files_raise(fraction_dirs, rows, match):
     policy_dir, inputs_case = fraction_dirs
@@ -692,9 +741,136 @@ def test_fraction_errors_name_yaml_path(fraction_dirs):
     policy_dir.joinpath('trajectories').mkdir()
     pd.DataFrame({'*t': [2030], 'st': 'VA', 'ces': [0.5]}).to_csv(
         policy_dir.joinpath('trajectories', 'va.csv'), index=False)
-    with pytest.raises(ValueError, match=r'^ces_fraction:VA: .* \(the header used in ces_fraction.csv\)'):
+    with pytest.raises(ValueError, match=r"^ces_fraction:VA: trajectories/va.csv must have the columns"):
         get_fractions(
             policy_dir, inputs_case, {'rps_ces': {'ces_fraction': {'VA': 'trajectories/va.csv'}}})
+
+
+RPS_ROW = {'t': [2030], 'st': ['NY'], 'rps_all': [0.6], 'rps_solar': [0.0], 'rps_wind': [0.0]}
+
+
+@pytest.mark.parametrize('rows, match', [
+    ({'t': [2030], 'st': ['NY'], 'rps_all': [0.6]}, 'must have the columns'),
+    ({**RPS_ROW, 'rps_all': [None]}, blank_cells({'rps_all': [2]})),
+    ({**RPS_ROW, 't': [None]}, blank_cells({'t': [2]})),
+    ({**RPS_ROW, 'st': [None]}, blank_cells({'st': [2]})),
+    ({**{k: v * 2 for k, v in RPS_ROW.items()}}, 'lists a state and year more than once'),
+    ({**{k: v * 2 for k, v in RPS_ROW.items()}, 'st': ['NY', 'XX']}, 'unknown states'),
+])
+def test_state_fraction_file_is_checked(fraction_dirs, rows, match):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame(rows).to_csv(policy_dir.joinpath('ny.csv'), index=False)
+    with pytest.raises(ValueError, match=rf'^rps_fraction:NY:rps_all: ny.csv .*{match}'):
+        get_fractions(
+            policy_dir, inputs_case, {'rps_ces': {'rps_fraction': {'NY': {'rps_all': 'ny.csv'}}}})
+
+
+def test_state_fraction_file_used_by_two_states(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame({'*t': [2030, 2030], 'st': ['VA', 'NY'], 'Value': [0.5, 0.4]}).to_csv(
+        policy_dir.joinpath('goals.csv'), index=False)
+    override = {'rps_ces': {'ces_fraction': {'VA': 'goals.csv', 'NY': 'goals.csv'}}}
+    _, ces = get_fractions(policy_dir, inputs_case, override)
+    assert ces.loc[(2030, 'VA'), 'Value'] == 0.5 and ces.loc[(2030, 'NY'), 'Value'] == 0.4
+
+
+FILL_OVERRIDES = [
+    ('rps_ces', 'acp_prices', 'MA', {'MA': {}}),
+    ('rps_ces', 'unbundled_limit_rps', 'MA', {'MA': {}}),
+    ('rps_ces', 'unbundled_limit_ces', 'MA', {'MA': {}}),
+    ('rps_ces', 'rps_fraction', 'NY:rps_all', {'NY': {'rps_all': {}}}),
+    ('rps_ces', 'ces_fraction', 'VA', {'VA': {}}),
+    ('offshore_wind_mandates', 'offshore_req', 'MA', {'MA': {}}),
+    ('storage_mandates', 'storage_mandates', 'MA', {'MA': {}}),
+]
+
+
+def fill_override(entry, year_map):
+    """Return entry with year_map in place of its innermost empty map."""
+    return {
+        key: fill_override(value, year_map) if value else year_map
+        for key, value in entry.items()
+    }
+
+
+@pytest.mark.parametrize('policy, param, path, entry', FILL_OVERRIDES)
+@pytest.mark.parametrize('year_map, match', [
+    ({'2030': 0.5}, r"has quoted years \['2030'\]; write them without quotes"),
+    ({2030: 'high'}, r"must have a number for each year; got \{2030: 'high'\}"),
+    ({2030: True}, r'must have a number for each year; got \{2030: True\}'),
+    ({2030: float('nan')}, r'must have a number for each year; got \{2030: nan\}'),
+    ({2030: 0.5, '2040': 0.6}, r"has quoted years \['2040'\]; write them without quotes"),
+])
+def test_invalid_fill_values_raise(policy_dir, policy, param, path, entry, year_map, match):
+    write_override(policy_dir, 'a', {policy: {param: fill_override(entry, year_map)}})
+    with pytest.raises(ValueError, match=rf'^a.yaml: {policy}:{param}:{path} {match}'):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+def test_quoted_year_among_states_raises(policy_dir):
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {'MA': 50, '2030': 40}}})
+    match = r"^a.yaml: rps_ces:acp_prices has quoted years \['2030'\]"
+    with pytest.raises(ValueError, match=match):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('key', ['default', 'MA'])
+@pytest.mark.parametrize('value', ['high', True, float('nan'), [50]])
+def test_invalid_acp_prices_for_all_years_raise(policy_dir, key, value):
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {key: value}}})
+    match = rf'^a.yaml: rps_ces:acp_prices:{key} must be a number or a \{{year: price\}} map'
+    with pytest.raises(ValueError, match=match):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+def test_null_acp_price_removes_state(policy_dir):
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {'MA': None}}})
+    assert 'MA' not in state_policies.get_policies(policy_dir, 'a')['rps_ces']['acp_prices']
+
+
+def test_acp_prices_default_is_required(policy_dir):
+    write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {'default': None}}})
+    with pytest.raises(ValueError, match='rps_ces:acp_prices:default must be a number'):
+        state_policies.get_policies(policy_dir, 'a')
+    # A later file can set it again
+    write_override(policy_dir, 'b', {'rps_ces': {'acp_prices': {'default': 300}}})
+    assert state_policies.get_policies(policy_dir, 'a.b')['rps_ces']['acp_prices']['default'] == 300
+
+
+FRACTION_MAP = r'must be a \{year: fraction\} map'
+MW_MAP = r'must be a \{year: MW\} map'
+
+
+@pytest.mark.parametrize('policy, param, entry, match', [
+    ('rps_ces', 'unbundled_limit_rps', {'MA': 0.5}, f'MA {FRACTION_MAP}; got 0.5'),
+    ('rps_ces', 'unbundled_limit_ces', {'MA': 0.5}, f'MA {FRACTION_MAP}; got 0.5'),
+    ('offshore_wind_mandates', 'offshore_req', {'MA': 500}, f'MA {MW_MAP}; got 500'),
+    ('storage_mandates', 'storage_mandates', {'MA': 500}, f'MA {MW_MAP}; got 500'),
+    ('storage_mandates', 'storage_mandates', {'MA': 'a.csv'}, f"MA {MW_MAP}; got 'a.csv'"),
+    ('rps_ces', 'ces_fraction', {'VA': 0.5}, f'VA {FRACTION_MAP} or a file name; got 0.5'),
+    ('rps_ces', 'rps_fraction', {'NY': 0.5}, r"NY must be a map of \['rps_all', 'rps_solar'"),
+    ('rps_ces', 'rps_fraction', {'NY': {'rps_all': 0.5}}, f'NY:rps_all {FRACTION_MAP} or a file'),
+])
+def test_invalid_state_entries_raise(policy_dir, policy, param, entry, match):
+    write_override(policy_dir, 'a', {policy: {param: entry}})
+    with pytest.raises(ValueError, match=rf'^a.yaml: {policy}:{param}:{match}'):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('param, entry', [
+    ('ces_fraction', {'VA': 'ces_fraction.csv'}),
+    ('rps_fraction', {'NY': {'rps_all': 'rps_fraction.csv', 'rps_solar': {2030: 0.1}}}),
+])
+def test_fraction_state_entries_can_name_files(policy_dir, param, entry):
+    write_override(policy_dir, 'a', {'rps_ces': {param: entry}})
+    assert state_policies.get_policies(policy_dir, 'a')['rps_ces'][param]
+
+
+def test_quoted_county_fips_still_loads(policy_dir):
+    county = {'06037': {'techs': ['Gas-CT']}}
+    write_override(policy_dir, 'a', {'tech_bans': {'techs_banned': {'county': county}}})
+    policies = state_policies.get_policies(policy_dir, 'a')
+    assert '06037' in policies['tech_bans']['techs_banned']['county']
 
 
 def test_fractions_without_overrides_do_not_warn(fraction_dirs):
@@ -742,7 +918,7 @@ def get_storage(policy_dir, inputs_case, override=None):
     if override is not None:
         write_override(policy_dir, 'a', {'storage_mandates': {'storage_mandates': override}})
     state_policies.write_run_policies(policy_dir, 'a' if override else 'default', inputs_case)
-    return state_policies.get_storage_mandates(policy_dir, inputs_case).set_index(['*st', 't']).MW
+    return state_policies.get_storage_mandates(policy_dir, inputs_case).set_index(['*st', 't'])['MW']
 
 
 def test_storage_override_file_wins_for_its_states(fraction_dirs):
@@ -791,6 +967,11 @@ def test_storage_override_file_can_reproduce_defaults(fraction_dirs):
     ({'*st': ['XX'], 't': [2030], 'MW': [5000]}, 'unknown states'),
     ({'*st': ['MA'], 't': [2030], 'MW': [-1]}, 'negative MW'),
     ({'*st': ['MA'], 't': [2060], 'MW': [5000]}, 'lists years after'),
+    ({'*st': ['MA', None], 't': [2030, 2035], 'MW': [1, 2]}, blank_cells({'*st': [3]})),
+    ({'*st': ['MA', 'MA'], 't': [2030, None], 'MW': [1, 2]}, blank_cells({'t': [3]})),
+    ({'*st': ['MA', 'MA'], 't': [2030, 2035], 'MW': [1, None]}, blank_cells({'MW': [3]})),
+    # Two blank states are reported as blank, not as a state listed twice
+    ({'*st': [None, None], 't': [2030, 2035], 'MW': [1, 2]}, blank_cells({'*st': [2, 3]})),
 ])
 def test_invalid_storage_override_files_raise(fraction_dirs, rows, match):
     policy_dir, inputs_case = fraction_dirs
@@ -802,10 +983,16 @@ def test_invalid_storage_override_files_raise(fraction_dirs, rows, match):
 @pytest.mark.parametrize('override, match', [
     ({'override_file': {2030: 5000}}, 'must be a file name'),
     ({'XX': {2030: 5000}}, 'unknown states'),
+    ({'MA': {2030: -1}}, 'negative MW'),
 ])
 def test_invalid_storage_entries_raise(fraction_dirs, override, match):
     with pytest.raises(ValueError, match=match):
         get_storage(*fraction_dirs, override)
+
+
+def test_decreasing_storage_mandate_warns(fraction_dirs):
+    with pytest.warns(UserWarning, match='storage_mandates:MA decreases'):
+        get_storage(*fraction_dirs, {'MA': {2030: 3500, 2035: 1000}})
 
 
 WIDE_OVERRIDES = [
@@ -833,6 +1020,23 @@ def test_wide_override_file_can_reproduce_defaults(fraction_dirs, policy, param)
     assert inputs_case.joinpath(state_policies.RUN_FILES_DIR, 'all.csv').is_file()
 
 
+@pytest.mark.parametrize('policy, param', WIDE_OVERRIDES)
+def test_wide_override_file_unknown_states_raise(fraction_dirs, policy, param):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame({'st': ['NX'], '2030': [1]}).to_csv(policy_dir.joinpath('bad.csv'), index=False)
+    with pytest.raises(ValueError, match=rf"{param}:override_file: bad.csv has unknown states"):
+        get_wide(policy_dir, inputs_case, policy, param, {'override_file': 'bad.csv'})
+
+
+@pytest.mark.parametrize('policy, param', WIDE_OVERRIDES)
+def test_wide_override_file_blank_state_raises(fraction_dirs, policy, param):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame({'st': ['MA', None], '2030': [1, 2]}).to_csv(
+        policy_dir.joinpath('bad.csv'), index=False)
+    with pytest.raises(ValueError, match='bad.csv ' + blank_cells({'st': [3]})):
+        get_wide(policy_dir, inputs_case, policy, param, {'override_file': 'bad.csv'})
+
+
 def test_wide_override_file_wins_for_its_states(fraction_dirs):
     policy_dir, inputs_case = fraction_dirs
     default = get_wide(policy_dir, inputs_case, 'rps_ces', 'unbundled_limit_rps')
@@ -845,6 +1049,47 @@ def test_wide_override_file_wins_for_its_states(fraction_dirs):
     assert df.loc['MI', '2029':'2030'].isna().tolist() == [True, False]
     assert df.loc['MI', '2030'] == 0.2 and df.loc['MI', '2050'] == 0.1
     pd.testing.assert_frame_equal(df.drop(index='MI'), default.drop(index='MI'))
+
+
+@pytest.mark.parametrize('override, match', [
+    ({'default': -1}, 'acp_prices:default'),
+    ({'CA': -5}, 'acp_prices:CA'),
+    ({'MA': {2010: 50, 2020: -1}}, 'acp_prices:MA'),
+    ({'override_file': 'acp.csv'}, 'acp_prices:MA'),
+])
+def test_negative_acp_prices_raise(fraction_dirs, override, match):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame({'st': ['MA'], '2010': [-70]}).to_csv(policy_dir.joinpath('acp.csv'), index=False)
+    with pytest.raises(ValueError, match=f'{match} has a negative price'):
+        get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices', override)
+
+
+@pytest.mark.parametrize('override, match', [
+    ({'NX': 50}, 'rps_ces:acp_prices has unknown states'),
+    ({'override_file': 'acp.csv'}, 'acp_prices:override_file: acp.csv has unknown states'),
+])
+def test_acp_prices_unknown_states_raise(fraction_dirs, override, match):
+    policy_dir, inputs_case = fraction_dirs
+    pd.DataFrame({'st': ['NX'], '2010': [50]}).to_csv(policy_dir.joinpath('acp.csv'), index=False)
+    with pytest.raises(ValueError, match=rf"{match}: \['NX'\]"):
+        get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices', override)
+
+
+def test_unquoted_on_gets_hint(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    # Written as text, not with yaml.safe_dump, so ON is unquoted as a user would type it
+    policy_dir.joinpath('scenarios', 'a.yaml').write_text(
+        'rps_ces:\n  acp_prices:\n    ON: 50\n    CX: 40\n')
+    match = r"unknown states: \['CX', True\] \(quote 'ON', which YAML otherwise reads as true\)"
+    state_policies.write_run_policies(policy_dir, 'a', inputs_case)
+    with pytest.raises(ValueError, match=match):
+        state_policies.get_acp_prices(policy_dir, inputs_case)
+
+
+def test_acp_prices_map_starting_late_raises(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    with pytest.raises(ValueError, match='rps_ces:acp_prices:MA starts in 2050'):
+        get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices', {'MA': {2050: 50}})
 
 
 def test_acp_prices_override_file_keeps_default(fraction_dirs):
@@ -889,6 +1134,177 @@ def test_forced_retirements_one_year_per_tech_and_state(tmp_path):
         state_policies.get_forced_retirements(REPO_POLICY_DIR, tmp_path)
 
 
+def get_forced(tmp_path, by_state):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['forced_retirements']['forced_retirements'].update(by_state)
+    with open(tmp_path.joinpath(state_policies.RUN_FILE), 'w') as f:
+        yaml.safe_dump(policies, f)
+    return state_policies.get_forced_retirements(REPO_POLICY_DIR, tmp_path)
+
+
+@pytest.mark.parametrize('by_state, match', [
+    ({'VX': {2030: ['coal-new']}}, 'unknown states'),
+    ({'CA': {2030: ['coal-nwe']}}, 'unknown techs'),
+    ({'CA': {2030: {'tech_groups': ['GASCT']}}}, 'unknown tech groups'),
+    ({'CA': {2030: 'coal-new'}}, 'must be a list of techs'),
+    # VA retires gas-CT in 2045, and GAMS reads Gas-CT as the same tech
+    ({'VA': {2045: ['gas-CT'], 2050: ['Gas-CT']}}, 'more than one year'),
+])
+def test_invalid_forced_retirements_raise(tmp_path, by_state, match):
+    with pytest.raises(ValueError, match=match):
+        get_forced(tmp_path, by_state)
+
+
+def test_forced_retirements_tech_groups(tmp_path):
+    df = get_forced(tmp_path, {'CA': {2035: {'tech_groups': ['GAS_CT'], 'techs': ['o-g-s']}}})
+    ca = df.loc[df['st'] == 'CA']
+    assert sorted(ca['i'].str.lower()) == ['gas-ct', 'gas-ct_aero', 'o-g-s']
+    assert (ca['t'] == 2035).all()
+
+
+def test_forced_retirements_same_tech_in_one_year_is_written_once(tmp_path):
+    df = get_forced(tmp_path, {'CA': {2035: {'tech_groups': ['GAS_CT'], 'techs': ['gas-CT']}}})
+    assert sorted(df.loc[df['st'] == 'CA', 'i'].str.lower()) == ['gas-ct', 'gas-ct_aero']
+
+
+@pytest.mark.parametrize('end_years, match', [
+    ({'NX': 2030}, 'unknown states'),
+    ({'NY': 2030.5}, 'one year'),
+    ({'NY': '2030'}, 'one year'),
+    ({'NY': True}, 'one year'),
+    ({'NY': [2030]}, 'one year'),
+])
+def test_invalid_nuclear_subsidies_raise(tmp_path, end_years, match):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['nuclear_subsidies']['nuclear_subsidies'].update(end_years)
+    with open(tmp_path.joinpath(state_policies.RUN_FILE), 'w') as f:
+        yaml.safe_dump(policies, f)
+    with pytest.raises(ValueError, match=match):
+        state_policies.get_nuclear_subsidies(REPO_POLICY_DIR, tmp_path)
+
+
+@pytest.mark.parametrize('name, text, error, match', [
+    ('defaults.yaml', '', ValueError, 'defaults.yaml is empty'),
+    ('defaults.yaml', '# only a comment\n', ValueError, 'defaults.yaml is empty'),
+    ('defaults.yaml', '[]', TypeError, 'defaults.yaml must be a map of policies, not list'),
+    ('defaults.yaml', 'rps_ces: null', ValueError, 'defaults.yaml: rps_ces cannot be null'),
+    ('defaults.yaml', 'rps_ces: {acp_prices: null}', ValueError,
+     'defaults.yaml: rps_ces:acp_prices cannot be null'),
+    ('defaults.yaml', 'rps_ces: {GSw_StateRPS: null}', ValueError,
+     'defaults.yaml: rps_ces:GSw_StateRPS cannot be null'),
+    ('scenarios/a.yaml', 'rps_ces: 5', TypeError, 'a.yaml: rps_ces must be a map, not int'),
+    ('scenarios/a.yaml', 'rps_ces: step_fill', TypeError,
+     'a.yaml: rps_ces must be a map, not str'),
+    ('scenarios/a.yaml', 'rps_ces: [GSw_StateRPS]', TypeError,
+     'a.yaml: rps_ces must be a map, not list'),
+    ('scenarios/a.yaml', 'rps_ces: null', ValueError, 'a.yaml: rps_ces cannot be null'),
+    ('scenarios/a.yaml', 'rps_ces: {acp_prices: null}', ValueError,
+     'a.yaml: rps_ces:acp_prices cannot be null'),
+    ('scenarios/a.yaml', 'rps_ces: {GSw_StateRPS: null}', ValueError,
+     'a.yaml: rps_ces:GSw_StateRPS cannot be null'),
+])
+def test_policy_file_shape_raises(policy_dir, name, text, error, match):
+    policy_dir.joinpath(name).write_text(text)
+    with pytest.raises(error, match=match):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('override, match', [
+    ({'rps_ces': {'acp_prices': 5}}, 'a.yaml: rps_ces:acp_prices must be a map, not int'),
+    ({'rps_ces': {'acp_prices': 'step_fill'}}, 'a.yaml: rps_ces:acp_prices must be a map, not str'),
+    ({'tech_bans': {'techs_banned': ['Gas-CC']}},
+     'a.yaml: tech_bans:techs_banned must be a map, not list'),
+])
+def test_parameter_set_to_non_map_raises(policy_dir, override, match):
+    write_override(policy_dir, 'a', override)
+    with pytest.raises(TypeError, match=match):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('text, name', [
+    ('rps_ces:\n  acp_prices: {}\n', 'rps_ces:acp_prices'),
+    ('tech_bans:\n  techs_banned:\n    st: {}\n', 'tech_bans:techs_banned:st'),
+])
+def test_empty_map_in_override_raises(policy_dir, text, name):
+    policy_dir.joinpath('scenarios', 'a.yaml').write_text(text)
+    with pytest.raises(ValueError, match=f'a.yaml: {name} is an empty map, which changes nothing'):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+def test_mixed_year_map_in_override_raises(policy_dir):
+    policy_dir.joinpath('scenarios', 'a.yaml').write_text(
+        'rps_ces:\n  acp_prices:\n    MA: {2030: 45, default: 50}\n')
+    match = r"a.yaml: rps_ces:acp_prices:MA mixes years with other keys: \['default'\]"
+    with pytest.raises(ValueError, match=match):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('param', ['rps_fraction', 'ces_fraction'])
+def test_missing_fraction_parameter_raises(policy_dir, param):
+    defaults = yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
+    del defaults['rps_ces'][param]
+    policy_dir.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
+    with pytest.raises(KeyError, match=f'defaults.yaml: rps_ces:{param} is missing'):
+        state_policies.get_policies(policy_dir, 'default')
+
+
+def test_missing_rectable_raises(policy_dir):
+    defaults = yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
+    del defaults['rps_ces']['rectable']
+    policy_dir.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
+    with pytest.raises(KeyError, match='defaults.yaml: rps_ces:rectable is missing'):
+        state_policies.get_policies(policy_dir, 'default')
+
+
+@pytest.mark.parametrize('key', ['non_us', 'groups', 'trade'])
+def test_rectable_key_set_to_null_raises(policy_dir, key):
+    # null deletes the key, but get_rectable needs all three
+    write_override(policy_dir, 'a', {'rps_ces': {'rectable': {key: None}}})
+    match = f'defaults.yaml \\+ a.yaml: rps_ces:rectable:{key} is missing'
+    with pytest.raises(KeyError, match=match):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('rectable, error, match', [
+    ({'non_us': 5}, TypeError, 'rectable:non_us must be a list of names'),
+    ({'non_us': 'MEX'}, TypeError, 'rectable:non_us must be a list of names'),
+    # Unquoted ON is read as true
+    ({'non_us': ['MEX', True]}, TypeError, "rectable:non_us must be a list of names \\(quote"),
+    ({'groups': ['QC']}, TypeError, 'rectable:groups must be a map, not list'),
+    ({'groups': {'canada': 'QC'}}, TypeError, 'rectable:groups:canada must be a list of names'),
+    ({'trade': ['CA']}, TypeError, 'rectable:trade must be a map, not list'),
+    ({'trade': {'CA': ['CA']}}, TypeError, 'rectable:trade:CA must be a map like'),
+    ({'trade': {'CA': 5}}, TypeError, 'rectable:trade:CA must be a map like'),
+    ({'trade': {'CA': {'unbundled_only': ['CA']}}}, ValueError, 'rectable:trade:CA has'),
+    ({'trade': {'CA': {'unbundled': 'NV'}}}, TypeError, 'rectable:trade:CA:unbundled must be'),
+    ({'trade': {'CA': {'unbundled': {'NV': 1}}}}, TypeError, 'rectable:trade:CA:unbundled must'),
+    ({'trade': {'MN': {'unbundled': [True]}}}, TypeError, 'rectable:trade:MN:unbundled must be'),
+])
+def test_rectable_wrong_shape_raises(policy_dir, rectable, error, match):
+    defaults = yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
+    defaults['rps_ces']['rectable'].update(rectable)
+    policy_dir.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
+    with pytest.raises(error, match=f'defaults.yaml: rps_ces:{match}'):
+        state_policies.get_policies(policy_dir, 'default')
+
+
+def test_mixed_year_map_in_defaults_raises(policy_dir):
+    defaults = yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
+    defaults['rps_ces']['acp_prices']['MA'] = {2030: 45, 'CA': 50}
+    policy_dir.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
+    with pytest.raises(ValueError, match='defaults.yaml: rps_ces:acp_prices:MA mixes years'):
+        state_policies.get_policies(policy_dir, 'default')
+
+
+def test_bool_keys_are_not_years():
+    assert state_policies.is_trajectory({2025: 30, 2030: 40})
+    assert not state_policies.is_trajectory(yaml.safe_load('{yes: 1, no: 0}'))
+    # A map of only bool keys isn't mixed; one with a bool and a year is
+    state_policies.check_year_maps({'a': {True: 1, False: 0}}, 'a.yaml')
+    with pytest.raises(ValueError, match=r"a.yaml: a mixes years with other keys: \['True'\]"):
+        state_policies.check_year_maps({'a': {True: 1, 2030: 5}}, 'a.yaml')
+
+
 def test_forced_retirements_override_replaces_state(policy_dir):
     # A {year: [techs]} map is a trajectory, so an override replaces the state's whole map
     base = {'forced_retirements': {'enabled': True, 'forced_retirements': {
@@ -896,6 +1312,29 @@ def test_forced_retirements_override_replaces_state(policy_dir):
     override = {'forced_retirements': {'forced_retirements': {'VA': {2030: ['coal-new']}}}}
     merged = state_policies.merge_policies(base, override, 'test')
     assert merged['forced_retirements']['forced_retirements']['VA'] == {2030: ['coal-new']}
+
+
+@pytest.mark.parametrize('override, match', [
+    ({'NX': {2030: 100}}, 'unknown states'),
+    ({'CT': {2030: -1}}, 'negative MW'),
+])
+def test_invalid_offshore_req_entries_raise(fraction_dirs, override, match):
+    with pytest.raises(ValueError, match=match):
+        get_wide(*fraction_dirs, 'offshore_wind_mandates', 'offshore_req', override)
+
+
+def test_offshore_req_with_no_states_raises(fraction_dirs):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    states = policies['offshore_wind_mandates']['offshore_req']
+    override = {st: None for st in states if st != 'fill_missing_values'}
+    with pytest.raises(ValueError, match='lists no states'):
+        get_wide(*fraction_dirs, 'offshore_wind_mandates', 'offshore_req', override)
+
+
+def test_decreasing_offshore_req_warns(fraction_dirs):
+    with pytest.warns(UserWarning, match='offshore_req:CT decreases'):
+        get_wide(*fraction_dirs, 'offshore_wind_mandates', 'offshore_req',
+                 {'CT': {2030: 1000, 2035: 500}})
 
 
 def test_offshore_req_zero_before_first_year(tmp_path):
@@ -941,11 +1380,14 @@ def test_linear_interpolation_of_step_filled_defaults(
     assert df.loc[st, str(year)] == pytest.approx(expected)
 
 
-@pytest.mark.parametrize('value', ['linear', None])
-def test_invalid_fill_methods_raise(fraction_dirs, value):
+@pytest.mark.parametrize('value, match', [
+    ('linear', "acp_prices:fill_missing_values = 'linear' but must be one of"),
+    (None, 'acp_prices:fill_missing_values is missing; set it to one of'),
+])
+def test_invalid_fill_methods_raise(fraction_dirs, value, match):
     policy_dir, _ = fraction_dirs
     write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {'fill_missing_values': value}}})
-    with pytest.raises(ValueError, match='acp_prices:fill_missing_values'):
+    with pytest.raises(ValueError, match=match):
         state_policies.get_policies(policy_dir, 'a')
 
 
@@ -977,7 +1419,7 @@ def test_requirements_follow_run_fractions(fraction_dirs):
     # Years end with the run's fractions, not the repo CSVs
     assert acp_prices.columns[-1] == '2045'
     storage = state_policies.get_storage_mandates(policy_dir, inputs_case)
-    assert storage.t.max() == 2045
+    assert storage['t'].max() == 2045
 
 
 def test_requirement_years_with_rps_ces_disabled(fraction_dirs):
@@ -988,7 +1430,7 @@ def test_requirement_years_with_rps_ces_disabled(fraction_dirs):
     assert state_policies.get_rps_fraction(policy_dir, inputs_case).empty
     # Storage mandates don't depend on GSw_StateRPS
     storage = state_policies.get_storage_mandates(policy_dir, inputs_case)
-    assert not storage.empty and storage.t.max() == 2050
+    assert not storage.empty and storage['t'].max() == 2050
 
 
 def test_stale_acp_prices_are_dropped_with_a_warning(fraction_dirs):
@@ -1000,9 +1442,9 @@ def test_stale_acp_prices_are_dropped_with_a_warning(fraction_dirs):
     assert 'CA' in default.index
     # A default_file without CA leaves its listed price with no requirement
     df = pd.read_csv(policy_dir.joinpath('rps_fraction.csv'))
-    df.loc[df.st != 'CA'].to_csv(policy_dir.joinpath('rps_no_ca.csv'), index=False)
+    df.loc[df['st'] != 'CA'].to_csv(policy_dir.joinpath('rps_no_ca.csv'), index=False)
     df = pd.read_csv(policy_dir.joinpath('ces_fraction.csv'))
-    df.loc[df.st != 'CA'].to_csv(policy_dir.joinpath('ces_no_ca.csv'), index=False)
+    df.loc[df['st'] != 'CA'].to_csv(policy_dir.joinpath('ces_no_ca.csv'), index=False)
     write_override(policy_dir, 'a', {'rps_ces': {
         'rps_fraction': {'default_file': 'rps_no_ca.csv'},
         'ces_fraction': {'default_file': 'ces_no_ca.csv'},
@@ -1039,7 +1481,7 @@ def test_acp_disallowed_default_applies_to_every_state(fraction_dirs, default):
     write_override(policy_dir, 'a', {'rps_ces': {'acp_disallowed': {'default': default}}})
     state_policies.write_run_policies(policy_dir, 'a', inputs_case)
     df = state_policies.get_acp_disallowed(policy_dir, inputs_case)
-    rows = set(zip(df.st, df.RPSCat))
+    rows = set(zip(df['st'], df['RPSCat']))
     us_states = pd.read_csv(REPO_POLICY_DIR.parent.joinpath('zones', 'state_groups.csv')).st
     categories = {'CES'} if isinstance(default, dict) else {
         'RPS_All', 'RPS_Wind', 'RPS_Solar', 'CES'}
@@ -1055,8 +1497,8 @@ def test_acp_disallowed_rps_all_leaves_carveouts_allowed(fraction_dirs):
         'default': {'RPS_All': True}, 'NY': {'RPS_All': True}}}})
     state_policies.write_run_policies(policy_dir, 'a', inputs_case)
     df = state_policies.get_acp_disallowed(policy_dir, inputs_case)
-    assert set(df.RPSCat) == {'RPS_All', 'CES'}
-    assert set(df.loc[df.RPSCat == 'CES', 'st']) == {'NY'}
+    assert set(df['RPSCat']) == {'RPS_All', 'CES'}
+    assert set(df.loc[df['RPSCat'] == 'CES', 'st']) == {'NY'}
 
 
 def test_acp_disallowed_listed_state_replaces_default(fraction_dirs):
@@ -1066,7 +1508,7 @@ def test_acp_disallowed_listed_state_replaces_default(fraction_dirs):
         'default': True, 'NY': {'CES': False}, 'MA': False, 'CT': {'RPS_All': False}}}})
     state_policies.write_run_policies(policy_dir, 'a', inputs_case)
     df = state_policies.get_acp_disallowed(policy_dir, inputs_case)
-    rows = set(zip(df.st, df.RPSCat))
+    rows = set(zip(df['st'], df['RPSCat']))
     # NY: RPS_All false from the defaults and CES false from the override; the carve-outs
     # follow the default. MA: false for every key.
     assert {r for r in rows if r[0] == 'NY'} == {('NY', 'RPS_Wind'), ('NY', 'RPS_Solar')}
@@ -1075,43 +1517,3 @@ def test_acp_disallowed_listed_state_replaces_default(fraction_dirs):
     assert {r for r in rows if r[0] == 'CT'} == {
         ('CT', 'RPS_Wind'), ('CT', 'RPS_Solar'), ('CT', 'CES')}
     assert not any(c in state_policies.ACP_UNWRITTEN for _, c in rows)
-
-
-def test_missing_rectable_raises(policy_dir):
-    defaults = yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
-    del defaults['rps_ces']['rectable']
-    policy_dir.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
-    with pytest.raises(KeyError, match='defaults.yaml: rps_ces:rectable is missing'):
-        state_policies.get_policies(policy_dir, 'default')
-
-
-@pytest.mark.parametrize('key', ['non_us', 'groups', 'trade'])
-def test_rectable_key_set_to_null_raises(policy_dir, key):
-    # null deletes the key, but get_rectable needs all three
-    write_override(policy_dir, 'a', {'rps_ces': {'rectable': {key: None}}})
-    match = f'defaults.yaml \\+ a.yaml: rps_ces:rectable:{key} is missing'
-    with pytest.raises(KeyError, match=match):
-        state_policies.get_policies(policy_dir, 'a')
-
-
-@pytest.mark.parametrize('rectable, error, match', [
-    ({'non_us': 5}, TypeError, 'rectable:non_us must be a list of names'),
-    ({'non_us': 'MEX'}, TypeError, 'rectable:non_us must be a list of names'),
-    # Unquoted ON is read as true
-    ({'non_us': ['MEX', True]}, TypeError, "rectable:non_us must be a list of names \\(quote"),
-    ({'groups': ['QC']}, TypeError, 'rectable:groups must be a map, not list'),
-    ({'groups': {'canada': 'QC'}}, TypeError, 'rectable:groups:canada must be a list of names'),
-    ({'trade': ['CA']}, TypeError, 'rectable:trade must be a map, not list'),
-    ({'trade': {'CA': ['CA']}}, TypeError, 'rectable:trade:CA must be a map like'),
-    ({'trade': {'CA': 5}}, TypeError, 'rectable:trade:CA must be a map like'),
-    ({'trade': {'CA': {'unbundled_only': ['CA']}}}, ValueError, 'rectable:trade:CA has'),
-    ({'trade': {'CA': {'unbundled': 'NV'}}}, TypeError, 'rectable:trade:CA:unbundled must be'),
-    ({'trade': {'CA': {'unbundled': {'NV': 1}}}}, TypeError, 'rectable:trade:CA:unbundled must'),
-    ({'trade': {'MN': {'unbundled': [True]}}}, TypeError, 'rectable:trade:MN:unbundled must be'),
-])
-def test_rectable_wrong_shape_raises(policy_dir, rectable, error, match):
-    defaults = yaml.safe_load(policy_dir.joinpath('defaults.yaml').read_text())
-    defaults['rps_ces']['rectable'].update(rectable)
-    policy_dir.joinpath('defaults.yaml').write_text(yaml.safe_dump(defaults, sort_keys=False))
-    with pytest.raises(error, match=f'defaults.yaml: rps_ces:{match}'):
-        state_policies.get_policies(policy_dir, 'default')

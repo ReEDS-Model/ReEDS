@@ -10,6 +10,7 @@ it like any other region-indexed input.
 
 #%% Imports
 import copy
+import math
 import warnings
 from collections.abc import Hashable
 from functools import partial
@@ -98,6 +99,12 @@ RPS_FRACTION_COLUMNS = ['rps_all', 'rps_solar', 'rps_wind']
 DEFAULT_FILE = 'default_file'
 # Key that names a file applied after the state entries, replacing the states it lists
 OVERRIDE_FILE = 'override_file'
+# What a state's {year: value} map holds in each fill parameter but acp_prices, for messages
+ENTRY_VALUES = {
+    'unbundled_limit_rps': 'fraction', 'unbundled_limit_ces': 'fraction',
+    'rps_fraction': 'fraction', 'ces_fraction': 'fraction',
+    'offshore_req': 'MW', 'storage_mandates': 'MW',
+}
 # Parameters whose override_file has a st column and one column per year, as {param}.csv does
 WIDE_OVERRIDE_PARAMETERS = {
     'rps_ces': ['acp_prices', 'unbundled_limit_ces', 'unbundled_limit_rps'],
@@ -248,6 +255,136 @@ def check_year_maps(value, source, _name=''):
         check_year_maps(item, source, f'{_name}:{key}' if _name else str(key))
 
 
+def is_number(value):
+    """Return whether value is a finite int or float (not a bool, which YAML reads from yes/no)."""
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def check_fill_values(policies, source):
+    """Raise a ValueError if a year map in a parameter with fill_missing_values is not valid.
+
+    These parameters' year maps hold numbers (fractions, prices, or MW), so each year must be
+    unquoted and each value a finite number. Other parameters are skipped; their year maps can
+    hold other values (e.g. forced_retirements' techs), and their keys can be digit strings
+    (e.g. quoted county FIPS codes like '06037' in techs_banned). acp_prices also takes one
+    price for all years, for its default and for each state, which must be a finite number too.
+    In the other parameters, each state's entry must be a {year: value} map; in ces_fraction it
+    can also be a file name, and in rps_fraction it is a map of categories, each a map or a file
+    name.
+
+    Args:
+        policies (dict): One file's policies, e.g., from defaults.yaml or an override file.
+        source (str): Name of the file, for the error message.
+
+    Raises:
+        ValueError: A map in FILL_PARAMETERS has a quoted year, a year map there has a value
+            that is not a finite number, an acp_prices price for all years is not one, or a
+            state's entry in another parameter does not have the shape above.
+
+    Examples:
+        >>> check_fill_values({'rps_ces': {'acp_prices': {'MA': {2030: 50}}}}, 'a')
+        >>> check_fill_values({'rps_ces': {'acp_prices': {'MA': {'2030': 50}}}}, 'a')
+        Traceback (most recent call last):
+            ...
+        ValueError: a: rps_ces:acp_prices:MA has quoted years ['2030']; write them without quotes
+        >>> check_fill_values({'rps_ces': {'acp_prices': {'MA': {2030: 'high'}}}}, 'a')
+        Traceback (most recent call last):
+            ...
+        ValueError: a: rps_ces:acp_prices:MA must have a number for each year; got {2030: 'high'}
+    """
+    for policy, params in FILL_PARAMETERS.items():
+        for param in params:
+            check_year_values(policies.get(policy, {}).get(param), source, f'{policy}:{param}')
+    # acp_prices also takes one price for all years, for its default and for each state
+    for key, value in policies.get('rps_ces', {}).get('acp_prices', {}).items():
+        if key in (FILL_KEY, OVERRIDE_FILE) or value is None or isinstance(value, dict):
+            continue
+        if not is_number(value):
+            raise ValueError(
+                f'{source}: rps_ces:acp_prices:{key} must be a number or a {{year: price}} map; '
+                f'got {value!r}')
+    for policy, params in FILL_PARAMETERS.items():
+        for param in params:
+            if param not in ENTRY_VALUES:
+                continue
+            unit = ENTRY_VALUES[param]
+            for st, entry in policies.get(policy, {}).get(param, {}).items():
+                if st in (FILL_KEY, DEFAULT_FILE, OVERRIDE_FILE) or entry is None:
+                    continue
+                name = f'{policy}:{param}:{st}'
+                if param != 'rps_fraction':
+                    check_state_entry(entry, source, name, unit, param == 'ces_fraction')
+                    continue
+                if not isinstance(entry, dict):
+                    raise ValueError(
+                        f'{source}: {name} must be a map of {RPS_FRACTION_COLUMNS}; got {entry!r}')
+                for column, item in entry.items():
+                    check_state_entry(item, source, f'{name}:{column}', unit, True)
+
+
+def check_state_entry(entry, source, name, unit, file_ok):
+    """Raise a ValueError unless entry is null, a {year: value} map, or (if file_ok) a file name.
+
+    Checks only the entry's shape. The years and values inside a map are checked by
+    check_year_values, and a named file by the parameter's builder.
+
+    Args:
+        entry: One state's entry in a fill parameter (or one category's, for rps_fraction).
+        source (str): Name of the file, for the error message.
+        name (str): The path to entry in the policies, e.g. 'storage_mandates:storage_mandates:MA'.
+        unit (str): What the map's values are, for the message (e.g. 'fraction' or 'MW').
+        file_ok (bool): Whether entry can also be a file name, as in rps_fraction and
+            ces_fraction.
+
+    Raises:
+        ValueError: entry is not null, a {year: value} map, or (if file_ok) a string.
+
+    Examples:
+        >>> check_state_entry({2030: 500}, 'a', 'storage_mandates:MA', 'MW', False)
+        >>> check_state_entry('ny.csv', 'a', 'ces_fraction:NY', 'fraction', True)
+        >>> check_state_entry(500, 'a', 'storage_mandates:MA', 'MW', False)
+        Traceback (most recent call last):
+            ...
+        ValueError: a: storage_mandates:MA must be a {year: MW} map; got 500
+        >>> check_state_entry(0.5, 'a', 'ces_fraction:VA', 'fraction', True)
+        Traceback (most recent call last):
+            ...
+        ValueError: a: ces_fraction:VA must be a {year: fraction} map or a file name; got 0.5
+    """
+    if entry is None or is_trajectory(entry) or (file_ok and isinstance(entry, str)):
+        return
+    shape = f'{{year: {unit}}} map' + (' or a file name' if file_ok else '')
+    raise ValueError(f'{source}: {name} must be a {shape}; got {entry!r}')
+
+
+def check_year_values(value, source, name):
+    """Raise a ValueError for quoted years or a non-number in any year map within value.
+
+    Args:
+        value: A parameter or an entry within it; only maps are checked.
+        source (str): Name of the file, for the error message.
+        name (str): The path to value in the policies, e.g. 'rps_ces:acp_prices'.
+
+    Raises:
+        ValueError: A map has a quoted year, or a year map has a value that is not a finite
+            number (a bool, string, list, null, .nan, or .inf).
+    """
+    if not isinstance(value, dict):
+        return
+    # Quoted years aren't years, so they'd be read as states or mixed in with real years
+    quoted = sorted(key for key in value if isinstance(key, str) and key.isdigit())
+    if quoted:
+        raise ValueError(
+            f'{source}: {name} has quoted years {quoted}; write them without quotes')
+    if is_trajectory(value):
+        bad = {year: v for year, v in value.items() if not is_number(v)}
+        if bad:
+            raise ValueError(f'{source}: {name} must have a number for each year; got {bad}')
+        return
+    for key, item in value.items():
+        check_year_values(item, source, f'{name}:{key}')
+
+
 def merge_policies(base, override, source, _keys=()):
     """
     Merge override into base (in place): maps merge key by key; trajectories, lists, and
@@ -257,12 +394,14 @@ def merge_policies(base, override, source, _keys=()):
         keys = _keys + (key,)
         name = ':'.join(str(k) for k in keys)
         if value is None:
-            # Policies and parameters stay in place; only entries within them can be removed
-            if len(keys) <= 2:
-                raise ValueError(f'{source}: {name} cannot be null')
             if key not in base:
                 raise KeyError(f'{source}: {name} is set to null but is not in the defaults')
             del base[key]
+        elif isinstance(value, dict) and not value:
+            # Merging an empty map changes nothing, which a user expecting it to clear would miss
+            raise ValueError(
+                f'{source}: {name} is an empty map, which changes nothing; set its entries to '
+                'null to remove them, or use the policy switch to turn it off')
         elif (
             isinstance(value, dict) and isinstance(base.get(key), dict)
             and not is_trajectory(value) and not is_trajectory(base[key])
@@ -274,14 +413,30 @@ def merge_policies(base, override, source, _keys=()):
 
 
 def check_policies(policies, source):
-    # A null policy is reported by merge_policies
-    unknown = {
-        policy: sorted(set(params or {}) - set(POLICIES.get(policy, [])))
-        for policy, params in policies.items()
-        if (policy not in POLICIES) or (set(params or {}) - set(POLICIES[policy]))
-    }
+    # get_policies turns an empty override file into {}, so only an empty defaults.yaml is None
+    if policies is None:
+        raise ValueError(f'{source} is empty')
+    if not isinstance(policies, dict):
+        raise TypeError(f'{source} must be a map of policies, not {type(policies).__name__}')
+    unknown = {}
+    for policy, params in policies.items():
+        if params is None:
+            raise ValueError(f'{source}: {policy} cannot be null')
+        if not isinstance(params, dict):
+            raise TypeError(f'{source}: {policy} must be a map, not {type(params).__name__}')
+        extra = sorted(set(params) - set(POLICIES.get(policy, [])))
+        if (policy not in POLICIES) or extra:
+            unknown[policy] = extra
+        for key, value in params.items():
+            name = f'{policy}:{key}'
+            if value is None:
+                raise ValueError(f'{source}: {name} cannot be null')
+            if key in PARAMETERS.get(policy, []) and not isinstance(value, dict):
+                raise TypeError(f'{source}: {name} must be a map, not {type(value).__name__}')
+    # Raise after the loop so the error lists every unknown name in the file
     if unknown:
         raise KeyError(f'Unknown policies or parameters in {source}: {unknown}')
+    check_fill_values(policies, source)
     check_year_maps(policies, source)
 
 
@@ -302,7 +457,7 @@ def check_settings(policies, source):
                 hint = (
                     ' (YAML reads unquoted off/on/yes/no as false/true)'
                     if isinstance(value, bool) and not isinstance(allowed, tuple)
-                    and all(isinstance(a, str) for a in allowed) else ''
+                    and not any(isinstance(a, bool) for a in allowed) else ''
                 )
                 raise ValueError(
                     f'{source}: {name} = {value!r} but must be one of {allowed}{hint}')
@@ -316,19 +471,26 @@ def check_settings(policies, source):
     if (not policies['tech_bans']['enabled']) and policies['tech_bans']['GSw_NukeStateBan']:
         warnings.warn(
             f"{source}: tech_bans:GSw_NukeStateBan = {policies['tech_bans']['GSw_NukeStateBan']} "
-            'with tech_bans:enabled = false bans nuclear in no zone in the YAML-built inputs '
-            '(GAMS still reads the existing nuclear_ba_ban_list.csv until cutover)')
+            'has no effect with tech_bans:enabled = false, since no zone is then on the nuclear '
+            'ban list')
     for policy, params in FILL_PARAMETERS.items():
         for param in params:
             if param in policies.get(policy, {}):
                 split_fill_method(policies[policy][param], f'{source}: {policy}:{param}')
     for param in ['rps_fraction', 'ces_fraction']:
-        if param in policies['rps_ces']:
-            value = policies['rps_ces'][param].get(DEFAULT_FILE)
-            if not isinstance(value, str):
-                raise ValueError(
-                    f'{source}: rps_ces:{param}:{DEFAULT_FILE} must be a file name (e.g. '
-                    f'{param}.csv); got {value!r}')
+        if param not in policies['rps_ces']:
+            raise KeyError(f'{source}: rps_ces:{param} is missing')
+        value = policies['rps_ces'][param].get(DEFAULT_FILE)
+        if not isinstance(value, str):
+            raise ValueError(
+                f'{source}: rps_ces:{param}:{DEFAULT_FILE} must be a file name (e.g. '
+                f'{param}.csv); got {value!r}')
+    # get_acp_prices gives this price to every state with a requirement that isn't listed
+    value = policies['rps_ces']['acp_prices'].get('default')
+    if not is_number(value):
+        raise ValueError(
+            f'{source}: rps_ces:acp_prices:default must be a number (the price for states '
+            f'not listed); got {value!r}')
     if 'rectable' not in policies['rps_ces']:
         raise KeyError(f'{source}: rps_ces:rectable is missing')
     check_rectable(policies['rps_ces']['rectable'], source)
@@ -400,6 +562,8 @@ def split_fill_method(entries, name):
     """A parameter's fill method, and its entries without it"""
     entries = dict(entries)
     method = entries.pop(FILL_KEY, None)
+    if method is None:
+        raise ValueError(f'{name}:{FILL_KEY} is missing; set it to one of {FILL_METHODS}')
     if method not in FILL_METHODS:
         raise ValueError(f'{name}:{FILL_KEY} = {method!r} but must be one of {FILL_METHODS}')
     return method, entries
@@ -428,7 +592,10 @@ def get_policies(policy_dir, statepolicyscen='default'):
     sources = [defaults_path.name]
     for path in get_override_paths(policy_dir, statepolicyscen):
         with open(path, encoding='utf-8') as f:
-            override = yaml.load(f, Loader=UniqueKeyLoader) or {}
+            override = yaml.load(f, Loader=UniqueKeyLoader)
+        # An empty file, or one with only comments, loads as None and changes nothing
+        if override is None:
+            override = {}
         check_policies(override, path.name)
         merge_policies(policies, override, path.name)
         sources.append(path.name)
@@ -524,14 +691,45 @@ def read_model_states(policy_dir):
 
 
 def check_states(states, allowed, name): #TODO: add docstring
-    unknown = sorted(set(states) - set(allowed))
+    # key=str so a YAML key read as true or false (e.g. ON) can be sorted with the strings
+    unknown = sorted(set(states) - set(allowed), key=str)
     if unknown:
-        raise ValueError(f'{name} has unknown states: {unknown}')
+        hint = ''
+        if any(isinstance(state, bool) for state in unknown):
+            hint = " (quote 'ON', which YAML otherwise reads as true)"
+        raise ValueError(f'{name} has unknown states: {unknown}{hint}')
+
+
+def check_blank_cells(df, columns, name):
+    """Raise a ValueError if any of the given columns of a named file has a blank cell.
+
+    Rows are numbered as in a spreadsheet, with the header as row 1, assuming the file has no
+    empty lines.
+
+    Args:
+        df (pd.DataFrame): The file as read by pd.read_csv.
+        columns (list): The columns that must be filled.
+        name (str): Where the file is named and its name, to start the message.
+
+    Raises:
+        ValueError: A cell is blank; the message lists the rows for each column.
+
+    Examples:
+        >>> df = pd.DataFrame({'*st': ['MA', 'MA'], 't': [2030, 2035], 'MW': [1000, None]})
+        >>> check_blank_cells(df, ['*st', 't'], 'goals.csv')
+        >>> check_blank_cells(df, df.columns, 'goals.csv')
+        Traceback (most recent call last):
+            ...
+        ValueError: goals.csv has blank cells (column: rows): {'MW': [3]}
+    """
+    blank = {c: list(df.index[df[c].isna()] + 2) for c in columns if df[c].isna().any()}
+    if blank:
+        raise ValueError(f'{name} has blank cells (column: rows): {blank}')
 
 
 def check_scopes(scopes, allowed, name):
     if not set(scopes).issubset(allowed):
-        raise NotImplementedError(
+        raise ValueError(
             f'The regional scope of {name} must be one of {allowed}; got {sorted(scopes)}'
         )
 
@@ -596,23 +794,24 @@ def read_wide_override(entries, inputs_case, param, states=None):
     the state entries, so the file's {year: value} maps win for the states it lists
     """
     entries = dict(entries)
-    spec = entries.pop(OVERRIDE_FILE, None)
-    if spec is None:
+    filename = entries.pop(OVERRIDE_FILE, None)
+    if filename is None:
         return entries
     name = f'{param}:{OVERRIDE_FILE}'
-    if not isinstance(spec, str):
-        raise ValueError(f'{name} must be a file name; got {spec!r}')
-    df = pd.read_csv(Path(inputs_case, RUN_FILES_DIR, spec), dtype={'st': str})
+    if not isinstance(filename, str):
+        raise ValueError(f'{name} must be a file name; got {filename!r}')
+    df = pd.read_csv(Path(inputs_case, RUN_FILES_DIR, filename), dtype={'st': str})
     if (df.columns[0] != 'st') or not all(c.isdigit() for c in df.columns[1:]):
         raise ValueError(
-            f'{name}: {spec} must have a st column and one column per year; '
+            f'{name}: {filename} must have a st column and one column per year; '
             f'got {list(df.columns)}')
-    duplicates = sorted(df.loc[df.st.duplicated(), 'st'])
+    # Blank year cells are allowed (years without a value), but every row needs a state
+    check_blank_cells(df, ['st'], f'{name}: {filename}')
+    duplicates = sorted(df.loc[df['st'].duplicated(), 'st'])
     if duplicates:
-        raise ValueError(f'{name}: {spec} lists a state more than once: {duplicates}')
-    unknown = sorted(set(df.st) - set(states)) if states is not None else []
-    if unknown:
-        raise ValueError(f'{name}: {spec} has unknown states: {unknown}')
+        raise ValueError(f'{name}: {filename} lists a state more than once: {duplicates}')
+    if states is not None:
+        check_states(df['st'], states, f'{name}: {filename}')
     # Blank cells are years without a value, as before a state's first year
     overrides = {
         st: {int(y): float(v) for y, v in row.dropna().items()}
@@ -620,7 +819,7 @@ def read_wide_override(entries, inputs_case, param, states=None):
     }
     empty = sorted(st for st, values in overrides.items() if not values)
     if empty:
-        raise ValueError(f'{name}: {spec} has no values for {empty}')
+        raise ValueError(f'{name}: {filename} has no values for {empty}')
     entries.update(overrides)
     return entries
 
@@ -716,22 +915,18 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
     return df
 
 
-def read_fraction_points(spec, inputs_case, param, column, st, name):
+def read_fraction_points(entry, files, column, st, name):
     """{year: fraction} from a map, or from a named file's rows for st in the given column"""
-    if isinstance(spec, str):
-        df = pd.read_csv(Path(inputs_case, RUN_FILES_DIR, spec))
-        if column not in df:
-            raise ValueError(
-                f'{name}: {spec} has no {column} column (the header used in {param}.csv)')
-        rows = df.loc[df.st == st]
+    if isinstance(entry, str):
+        df = files[entry]
+        rows = df.loc[df['st'] == st]
         if rows.empty:
-            raise ValueError(f'{name}: {spec} has no rows for {st}')
+            raise ValueError(f'{name}: {entry} has no rows for {st}')
         # The year column is first, as in rps_fraction.csv (t) and ces_fraction.csv (*t)
-        points = dict(zip(rows.iloc[:, 0].astype(int), rows[column].astype(float)))
-    elif is_trajectory(spec):
-        points = {year: float(value) for year, value in spec.items()}
-    else:
-        raise ValueError(f'{name} must be a {{year: fraction}} map or a file name; got {spec!r}')
+        return dict(zip(rows.iloc[:, 0].astype(int), rows[column].astype(float)))
+    if not is_trajectory(entry):
+        raise ValueError(f'{name} must be a {{year: fraction}} map or a file name; got {entry!r}')
+    points = {year: float(value) for year, value in entry.items()}
     check_fractions(points, name)
     return points
 
@@ -744,35 +939,35 @@ def fill_fractions(years, values, points, method):
     return np.where(np.isnan(filled), values, filled)
 
 
-def read_policy_file(spec, inputs_case, param, key, columns, keys, states=None):
+def read_policy_file(filename, inputs_case, param, key, columns, keys, states=None): #TODO
     """The file named by a default_file or override_file key, with the given columns"""
     name = f'{param}:{key}'
-    if not isinstance(spec, str):
-        raise ValueError(f'{name} must be a file name; got {spec!r}')
-    df = pd.read_csv(Path(inputs_case, RUN_FILES_DIR, spec))
+    if not isinstance(filename, str):
+        raise ValueError(f'{name} must be a file name; got {filename!r}')
+    df = pd.read_csv(Path(inputs_case, RUN_FILES_DIR, filename))
     if list(df.columns) != list(columns):
         raise ValueError(
-            f'{name}: {spec} must have the columns {list(columns)}; got {list(df.columns)}')
+            f'{name}: {filename} must have the columns {list(columns)}; got {list(df.columns)}')
+    check_blank_cells(df, df.columns, f'{name}: {filename}')
     duplicates = df.loc[df.duplicated(keys), keys]
     if not duplicates.empty:
         raise ValueError(
-            f'{name}: {spec} lists a state and year more than once: '
+            f'{name}: {filename} lists a state and year more than once: '
             f'{duplicates.values.tolist()}')
     if states is not None:
-        check_states(df['*st' if '*st' in df else 'st'], states, f'{name}: {spec}')
+        check_states(df['*st' if '*st' in df else 'st'], states, f'{name}: {filename}')
     return df
 
 
-def read_fraction_file(spec, inputs_case, param, key, existing, us_states):
+def read_fraction_file(filename, inputs_case, param, key, existing, model_states): #TODO
     year_col = existing.columns[0]
-    df = read_policy_file(spec, inputs_case, param, key, existing.columns, [year_col, 'st'])
+    df = read_policy_file(
+        filename, inputs_case, param, key, existing.columns, [year_col, 'st'],
+        states=set(model_states) | set(existing['st']))
     name = f'{param}:{key}'
-    unknown = sorted(set(df.st) - set(us_states) - set(existing.st))
-    if unknown:
-        raise ValueError(f'{name}: {spec} has unknown states: {unknown}')
     for column in df.columns[2:]:
         check_fractions(
-            dict(zip(df.st + ' ' + df[year_col].astype(str), df[column])), f'{name}:{column}')
+            dict(zip(df['st'] + ' ' + df[year_col].astype(str), df[column])), f'{name}:{column}')
     return df
 
 
@@ -785,34 +980,55 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
     # The repo's {param}.csv sets the layout that named files must follow
     existing = pd.read_csv(Path(policy_dir, f'{param}.csv'))
     model_states = read_model_states(policy_dir)
-    df = read_fraction_file(default_file, inputs_case, param, DEFAULT_FILE, existing, model_states)
+    # Each named file is read and checked once, however many states and columns name it
+    files = {}
+
+    def read_named_file(filename, key):
+        """Return the table for filename, reading and checking it the first time only.
+
+        Args:
+            filename (str): A named file, relative to the run's state_policy_files folder.
+            key (str): Where the file is named, for messages (e.g. 'default_file' or 'NY:rps_all').
+        """
+        if filename not in files:
+            files[filename] = read_fraction_file(
+                filename, inputs_case, param, key, existing, model_states)
+        return files[filename]
+
+    # Copy the default since the loop below changes df and a state's entry could name default_file
+    df = read_named_file(default_file, DEFAULT_FILE).copy()
     year_col = df.columns[0]
     check_states(overrides, set(model_states) | set(df['st']), param)
     replacements = []
-    for st, specs in overrides.items():
+    for st, entries in overrides.items():
         if len(columns) == 1:
-            specs = {columns[0]: specs}
-        elif not isinstance(specs, dict) or set(specs) - set(columns):
-            raise ValueError(f'{param}:{st} must be a map with keys from {columns}; got {specs!r}')
-        replacements.append((st, specs, f'{param}:{st}'))
+            entries = {columns[0]: entries}
+        elif not isinstance(entries, dict) or set(entries) - set(columns):
+            raise ValueError(
+                f'{param}:{st} must be a map with keys from {columns}; got {entries!r}')
+        for column, entry in entries.items():
+            if isinstance(entry, str):
+                read_named_file(entry, st if len(columns) == 1 else f'{st}:{column}')
+        replacements.append((st, entries, f'{param}:{st}'))
     if override_file is not None:
-        # Applied last, so the file wins over state entries for the states it lists
-        override = read_fraction_file(
-            override_file, inputs_case, param, OVERRIDE_FILE, existing, model_states)
+        # Apply the override last so it wins over state entries for the states it lists
+        override = read_named_file(override_file, OVERRIDE_FILE)
         replacements += [
             (st, dict.fromkeys(columns, override_file), f'{param}:{OVERRIDE_FILE}:{st}')
             for st in override['st'].unique()
         ]
     years = np.array(sorted(df[year_col].unique()))
-    for st, specs, prefix in replacements:
-        if st not in set(df.st):
+    for st, entries, prefix in replacements:
+        if st not in set(df['st']):
             # A state with no existing requirement starts from 0
-            df = pd.concat([df, pd.DataFrame({year_col: years, 'st': st, **{c: 0.0 for c in columns}})])
-        rows = df.st == st
-        for column, spec in specs.items():
-            # Name the category only where the YAML has one (rps_fraction, not ces_fraction)
+            df = pd.concat(
+                [df, pd.DataFrame({year_col: years, 'st': st, **{c: 0.0 for c in columns}})]
+            )
+        rows = df['st'] == st
+        for column, entry in entries.items():
+            # Only rps_fraction's YAML has categories (rps_all, ...), so only its names include them
             name = prefix if len(columns) == 1 else f'{prefix}:{column}'
-            points = read_fraction_points(spec, inputs_case, param, column, st, name)
+            points = read_fraction_points(entry, files, column, st, name)
             df.loc[rows, column] = fill_fractions(
                 df.loc[rows, year_col].to_numpy(), df.loc[rows, column].to_numpy(float), points,
                 method)
@@ -1043,6 +1259,17 @@ def get_techs_banned_imports_rps(policy_dir, inputs_case):
     return get_rps_ces_techs_banned(policy_dir, inputs_case, 'techs_banned_imports_rps')
 
 
+def check_mandate_values(mandates, name): #TODO
+    """Make sure cumulative mandates are not negative, and warn if one decreases"""
+    for st, mandate in mandates.items():
+        values = [float(mandate[y]) for y in sorted(mandate)]
+        if min(values) < 0:
+            raise ValueError(f'{name}:{st} has negative MW: {mandate}')
+        # A drop is most likely a typo, but GAMS can still solve with it
+        if any(later < earlier for earlier, later in zip(values, values[1:])):
+            warnings.warn(f'{name}:{st} decreases, though it is cumulative: {mandate}')
+
+
 def get_offshore_req(policy_dir, inputs_case):
     """
     Cumulative offshore wind capacity requirement [MW] by state (rows) and year (columns),
@@ -1051,8 +1278,9 @@ def get_offshore_req(policy_dir, inputs_case):
     offshore = read_run_policies(inputs_case)['offshore_wind_mandates']
     method, offshore_req = split_fill_method(
         offshore['offshore_req'], 'offshore_wind_mandates:offshore_req')
-    offshore_req = read_wide_override(offshore_req, inputs_case, 'offshore_req')
-    check_states(offshore_req, read_model_states(policy_dir), 'offshore_req')
+    model_states = read_model_states(policy_dir)
+    offshore_req = read_wide_override(offshore_req, inputs_case, 'offshore_req', model_states)
+    check_states(offshore_req, model_states, 'offshore_req')
     if not offshore_req:
         raise ValueError(
             'offshore_req lists no states; set GSw_OfsWindMandate: 0 to turn off the mandates')
@@ -1071,17 +1299,6 @@ def get_offshore_req(policy_dir, inputs_case):
     df = df.astype({y: int for y in years if (df[y] % 1 == 0).all()})
     df.columns = df.columns.astype(str)
     return (df if offshore['GSw_OfsWindMandate'] else df.iloc[0:0]).reset_index()
-
-
-def check_mandate_values(mandates, name): #TODO
-    """Make sure cumulative mandates are not negative, and warn if one decreases"""
-    for st, mandate in mandates.items():
-        values = [float(mandate[y]) for y in sorted(mandate)]
-        if min(values) < 0:
-            raise ValueError(f'{name}:{st} has negative MW: {mandate}')
-        # A drop is most likely a typo, but GAMS can still solve with it
-        if any(later < earlier for earlier, later in zip(values, values[1:])):
-            warnings.warn(f'{name}:{st} decreases, though it is cumulative: {mandate}')
 
 
 def get_storage_mandates(policy_dir, inputs_case):
@@ -1137,11 +1354,13 @@ def get_forced_retirements(policy_dir, inputs_case):
                 raise ValueError(f'{name} must be a list of techs or a {{techs, tech_groups}} map')
             rows.extend((i, st, int(t)) for i in expand_techs(entry, techs, tech_groups, name))
     df = pd.DataFrame(rows, columns=['i', 'st', 't'])
-    duplicated = df.loc[df.duplicated(['i', 'st'], keep=False)]
+    # GAMS ignores case, so gas-CC (by name) and Gas-CC (from a group) are the same tech
+    df = df.assign(i_lower=df['i'].str.lower()).drop_duplicates(['i_lower', 'st', 't'])
+    duplicated = df.loc[df.duplicated(['i_lower', 'st'], keep=False), ['i', 'st', 't']]
     if len(duplicated):
         raise ValueError(
             f'forced_retirements lists a tech in more than one year for a state:\n{duplicated}')
-    df = df.sort_values(['i', 'st']).reset_index(drop=True)
+    df = df.drop(columns='i_lower').sort_values(['i', 'st']).reset_index(drop=True)
     if not retirements['enabled']:
         df = df.iloc[0:0]
     return df
