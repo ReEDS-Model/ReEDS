@@ -517,7 +517,8 @@ def check_rectable(rectable, source):
     Examples:
         >>> rectable = {'non_us': [], 'groups': {}, 'trade': {'CA': {'unbundled': ['CA']}}}
         >>> check_rectable(rectable, 'a')
-        >>> check_rectable({'non_us': [], 'groups': {}, 'trade': {'CA': {'unbundled': 'CA'}}}, 'a')
+        >>> rectable['trade']['CA']['unbundled'] = 'CA'
+        >>> check_rectable(rectable, 'a')  # doctest: +ELLIPSIS
         Traceback (most recent call last):
             ...
         TypeError: a: rps_ces:rectable:trade:CA:unbundled must be a list of names (...); got 'CA'
