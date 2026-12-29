@@ -1132,6 +1132,7 @@ def read_wide_override(entries, inputs_case, param, states=None): #TODO
             f'got {list(df.columns)}')
     # Blank year cells are allowed (years without a value), but every row needs a state
     check_blank_cells(df, ['st'], f'{name}: {filename}')
+    check_number_cells(df, df.columns[1:], f'{name}: {filename}')
     duplicates = sorted(df.loc[df['st'].duplicated(), 'st'])
     if duplicates:
         raise ValueError(f'{name}: {filename} lists a state more than once: {duplicates}')
@@ -1322,13 +1323,18 @@ def read_policy_file(filename, inputs_case, param, key, columns, keys, states=No
         raise ValueError(
             f'{name}: {filename} must have the columns {list(columns)}; got {list(df.columns)}')
     check_blank_cells(df, df.columns, f'{name}: {filename}')
+    st_col = '*st' if '*st' in df else 'st'
+    # Every column but the state holds numbers; the year (the other key) must be whole
+    check_number_cells(
+        df, df.columns.drop(st_col), f'{name}: {filename}',
+        whole=[c for c in keys if c != st_col])
     duplicates = df.loc[df.duplicated(keys), keys]
     if not duplicates.empty:
         raise ValueError(
             f'{name}: {filename} lists a state and year more than once: '
             f'{duplicates.values.tolist()}')
     if states is not None:
-        check_states(df['*st' if '*st' in df else 'st'], states, f'{name}: {filename}')
+        check_states(df[st_col], states, f'{name}: {filename}')
     return df
 
 
