@@ -886,9 +886,7 @@ def get_oosfrac(policy_dir, inputs_case):
     check_fractions(rps_ces['oosfrac'], 'oosfrac')
     df = pd.DataFrame(
         [(st, float(v)) for st, v in rps_ces['oosfrac'].items()], columns=['*st', 'value'])
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df
+    return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
 def get_hydrofrac_policy(policy_dir, inputs_case):
@@ -910,9 +908,7 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
         [[st] + [float(hydrofrac.get(st, {}).get(c, 0)) for c in rpscats] for st in model_states],
         columns=['st'] + rpscats,
     )
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df
+    return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
 def read_fraction_points(entry, files, column, st, name):
@@ -1037,9 +1033,7 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
 
 def get_rps_fraction(policy_dir, inputs_case):
     df = get_fraction_overrides(policy_dir, inputs_case, 'rps_fraction', RPS_FRACTION_COLUMNS)
-    if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df
+    return df if read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS'] else df.iloc[0:0]
 
 
 def get_ces_fraction(policy_dir, inputs_case):
@@ -1104,9 +1098,7 @@ def get_recstyle(policy_dir, inputs_case):
             if styles.get(rpscat, 'end_use') != 'end_use'
         )
     df = pd.DataFrame(rows, columns=['*st', 'RPSCat', 'style'])
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df
+    return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
 def get_unbundled_limit(policy_dir, inputs_case, param):
@@ -1133,17 +1125,7 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
                 'list a nonzero limit in at least one year')
     df = pd.DataFrame(rows, index=years, dtype=float).T.rename_axis('st')
     df.columns = df.columns.astype(str)
-    if not rps_ces['GSw_StateRPS']:
-        df = df.iloc[0:0]
-    return df.reset_index()
-
-
-def get_unbundled_limit_ces(policy_dir, inputs_case):
-    return get_unbundled_limit(policy_dir, inputs_case, 'unbundled_limit_ces')
-
-
-def get_unbundled_limit_rps(policy_dir, inputs_case):
-    return get_unbundled_limit(policy_dir, inputs_case, 'unbundled_limit_rps')
+    return (df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]).reset_index()
 
 
 def get_rectable(policy_dir, inputs_case):
@@ -1247,18 +1229,6 @@ def get_rps_ces_techs_banned(policy_dir, inputs_case, param):
     return df.reset_index()
 
 
-def get_techs_banned_rps(policy_dir, inputs_case):
-    return get_rps_ces_techs_banned(policy_dir, inputs_case, 'techs_banned_rps')
-
-
-def get_techs_banned_ces(policy_dir, inputs_case):
-    return get_rps_ces_techs_banned(policy_dir, inputs_case, 'techs_banned_ces')
-
-
-def get_techs_banned_imports_rps(policy_dir, inputs_case):
-    return get_rps_ces_techs_banned(policy_dir, inputs_case, 'techs_banned_imports_rps')
-
-
 def check_mandate_values(mandates, name): #TODO
     """Make sure cumulative mandates are not negative, and warn if one decreases"""
     for st, mandate in mandates.items():
@@ -1333,9 +1303,7 @@ def get_storage_mandates(policy_dir, inputs_case):
         mw = fill_years(mandate, years, method)
         rows.extend(zip([st] * len(years), years, mw.values))
     df = pd.DataFrame(rows, columns=['*st', 't', 'MW'])
-    if not storage['GSw_BatteryMandate']:
-        df = df.iloc[0:0]
-    return df
+    return df if storage['GSw_BatteryMandate'] else df.iloc[0:0]
 
 
 def get_forced_retirements(policy_dir, inputs_case):
@@ -1361,9 +1329,7 @@ def get_forced_retirements(policy_dir, inputs_case):
         raise ValueError(
             f'forced_retirements lists a tech in more than one year for a state:\n{duplicated}')
     df = df.drop(columns='i_lower').sort_values(['i', 'st']).reset_index(drop=True)
-    if not retirements['enabled']:
-        df = df.iloc[0:0]
-    return df
+    return df if retirements['enabled'] else df.iloc[0:0]
 
 
 def get_nuclear_subsidies(policy_dir, inputs_case):
@@ -1379,9 +1345,7 @@ def get_nuclear_subsidies(policy_dir, inputs_case):
     if bad:
         raise ValueError(f'nuclear_subsidies must give each state one year: {bad}')
     df = pd.DataFrame(sorted(end_years.items()), columns=['st', 'year'])
-    if not subsidies['enabled']:
-        df = df.iloc[0:0]
-    return df
+    return df if subsidies['enabled'] else df.iloc[0:0]
 
 
 def get_ban_regions(scopes, hierarchy, r_county, name):
