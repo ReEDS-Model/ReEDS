@@ -9,14 +9,16 @@ battery fleet's net output, shaded where the fleet discharges or charges, and ne
 imports. Stress-period load includes the planning reserve margin. Net imports are inter-zone flows
 after losses; Canadian imports are a generator in ReEDS and are not in them.
 
-Bottom panel: bars are the new batteries' net output (discharge - charge) as a share of their power
-capacity, and the line is the ISO's reserve-margin price, both MW-weighted over the ISO's zones that
-built that year - the zones and weights behind the dots. A day's credit is close to the
+Bottom panel, only the ISO's zones that built batteries that year: bars are battery net output
+(discharge - charge) as a share of power capacity, and the line is the reserve-margin price, both
+weighted by the MW each zone built - the zones and weights behind the dots. The bars are the output
+of all batteries in those zones, not of the new units alone, which ReEDS doesn't dispatch
+separately. A day's credit is close to the
 price-weighted mean of its bars (exact for a single zone); the label gives the exact value from
 stressday_cc. Each day is eight 3-hour blocks, in Central Standard Time (ReEDS model time).
 
 Also writes dispatch_corr_<scenario>.csv: by ISO, the median over the days drawn of the within-day
-Spearman correlation of the fleet's net output with net load, net load less net imports, and price.
+Spearman correlation of the fleet's net output with net load, net load less net imports, and the price drawn.
 """
 import os, sys
 import numpy as np, pandas as pd
@@ -58,8 +60,8 @@ days = days[(days.scenario == scen) & (days.weight >= MINW)]
 sc = pd.read_csv(scen_csv)
 sc = sc[sc.scenario == scen].set_index(['transreg', 'year'])
 
-# output share of each zone's new batteries: fleet net output / fleet CAP, the new MW's share since
-# all batteries share one vintage (see stressday_cc.py)
+# net output per MW of all of a zone's batteries, which stands in for its new batteries' since all
+# after the initial fleet share one vintage (see stressday_cc.py)
 ng = ng.merge(cap.groupby(['r', 't']).cap.sum().reset_index(), on=['r', 't'])
 ng['share'] = ng.mw / ng.cap
 
@@ -105,7 +107,7 @@ for iso in isos.split(','):
         ax.axhline(0, color='#888', lw=0.8)
         ax.set_ylim(-1.15, 1.15); ax.set_xlim(-1, x0 - 1)
         ax.set_xticks(ticks); ax.set_xticklabels(ticklabels, fontsize=7)
-        ax.set_ylabel('net output /\nnew MW', fontsize=8, color=BAR); ax.tick_params(axis='y', labelsize=7, colors=BAR)
+        ax.set_ylabel('net output /\nMW', fontsize=8, color=BAR); ax.tick_params(axis='y', labelsize=7, colors=BAR)
         ax2 = ax.twinx()
         pmax = max(p.max() for _, p in prices) or 1
         for xs, p in prices:
@@ -120,14 +122,14 @@ for iso in isos.split(','):
         axn.set_title(f'{t}: annual credit {cc:.2f}, batteries {pen:.1%} of peak', loc='left', fontsize=10, pad=24)
     dur = scen.split('_')[-1].replace('h', '-hour')
     H = fig.get_size_inches()[1]
-    fig.text(0.01, 1 - 0.12 / H, f'{iso}: net load before and after batteries (top), and new {dur} battery net output '
-             f'with reserve-margin price (bottom), on stress days', ha='left', va='top', fontsize=11)
+    fig.text(0.01, 1 - 0.12 / H, f'{iso}, {dur} run, stress days: ISO net load before and after batteries (top); '
+             f'battery net output and price in zones that built that year (bottom)', ha='left', va='top', fontsize=11)
     handles = [Line2D([], [], color=PRICE, lw=1.6, label='net load (load less wind and solar)'),
                Line2D([], [], color=AFTER, lw=1.6, ls='--', label='net load after batteries'),
                Patch(color=BAR, alpha=0.45, label='fleet discharging'), Patch(color=CHARGE, alpha=0.45, label='fleet charging')]
     handles += [Line2D([], [], color=IMPORTS, lw=1.3, ls=':', label='net load less net imports'),
-                Patch(color=BAR, label='new-battery net output'),
-                Line2D([], [], color=PRICE, lw=1.4, marker='o', ms=3, label='reserve-margin price')]
+                Patch(color=BAR, label='battery net output in zones that built (per MW)'),
+                Line2D([], [], color=PRICE, lw=1.4, marker='o', ms=3, label='reserve-margin price in zones that built')]
     fig.legend(handles=handles, loc='upper left', bbox_to_anchor=(0.005, 1 - 0.32 / H), ncol=4, fontsize=8, frameon=False)
     fig.savefig(os.path.join(out, f'fig_dispatch_{scen}_{iso}.png'), dpi=150)
     plt.close(fig)
