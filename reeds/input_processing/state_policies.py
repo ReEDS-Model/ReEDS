@@ -708,7 +708,7 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
         if fracs['CES'] < fracs['RPS_All']:
             raise ValueError(f'hydrofrac_policy:{st}: CES must be at least RPS_All; got {fracs}')
     df = pd.DataFrame(
-        [[st] + [float(hydrofrac.get(st, {}).get(c, 0)) for c in rpscats] for st in us_states],
+        [[st] + [float(hydrofrac.get(st, {}).get(c, 0)) for c in rpscats] for st in model_states],
         columns=['st'] + rpscats,
     )
     if not rps_ces['GSw_StateRPS']:
@@ -744,7 +744,7 @@ def fill_fractions(years, values, points, method):
     return np.where(np.isnan(filled), values, filled)
 
 
-def read_policy_file(spec, inputs_case, param, key, columns, keys):
+def read_policy_file(spec, inputs_case, param, key, columns, keys, states=None):
     """The file named by a default_file or override_file key, with the given columns"""
     name = f'{param}:{key}'
     if not isinstance(spec, str):
@@ -758,6 +758,8 @@ def read_policy_file(spec, inputs_case, param, key, columns, keys):
         raise ValueError(
             f'{name}: {spec} lists a state and year more than once: '
             f'{duplicates.values.tolist()}')
+    if states is not None:
+        check_states(df['*st' if '*st' in df else 'st'], states, f'{name}: {spec}')
     return df
 
 
@@ -1071,6 +1073,17 @@ def get_offshore_req(policy_dir, inputs_case):
     return (df if offshore['GSw_OfsWindMandate'] else df.iloc[0:0]).reset_index()
 
 
+def check_mandate_values(mandates, name): #TODO
+    """Make sure cumulative mandates are not negative, and warn if one decreases"""
+    for st, mandate in mandates.items():
+        values = [float(mandate[y]) for y in sorted(mandate)]
+        if min(values) < 0:
+            raise ValueError(f'{name}:{st} has negative MW: {mandate}')
+        # A drop is most likely a typo, but GAMS can still solve with it
+        if any(later < earlier for earlier, later in zip(values, values[1:])):
+            warnings.warn(f'{name}:{st} decreases, though it is cumulative: {mandate}')
+
+
 def get_storage_mandates(policy_dir, inputs_case):
     """
     Cumulative battery storage mandate [MW] by state and year, from each state's first
@@ -1092,9 +1105,9 @@ def get_storage_mandates(policy_dir, inputs_case):
             st: dict(zip(rows.t.astype(int), rows.MW.astype(float)))
             for st, rows in override.groupby('*st')
         })
-    unknown = sorted(set(mandates) - set(us_states))
     check_states(mandates, model_states, 'storage_mandates')
     check_mandate_values(mandates, 'storage_mandates')
+    rows = []
     for st, mandate in mandates.items():
         if max(mandate) > last_year:
             raise ValueError(f'storage_mandates for {st} lists years after {last_year}')
