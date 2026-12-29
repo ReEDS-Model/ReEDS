@@ -473,7 +473,7 @@ def get_techs_banned(inputs_case, policies=None):
         inputs_case.joinpath('hierarchy.csv'), index=False)
     county2zone = pd.read_csv(zones.joinpath('county2zone.csv'))
     r_county = pd.DataFrame({
-        'r': county2zone.r, 'county': 'p' + county2zone.FIPS.astype(str).str.zfill(5)})
+        'r': county2zone['r'], 'county': 'p' + county2zone['FIPS'].astype(str).str.zfill(5)})
     if policies is None:
         state_policies.write_run_policies(REPO_POLICY_DIR, 'default', inputs_case)
     else:
@@ -605,7 +605,7 @@ def test_fraction_maps_interpolate(fraction_dirs):
     assert rps.loc[(2050, 'NY'), 'rps_solar'] == existing.loc[(2050, 'NY'), 'rps_solar']
     # A state without an existing requirement starts from 0
     assert rps.loc[(2029, 'AL'), 'rps_solar'] == 0 and rps.loc[(2040, 'AL'), 'rps_solar'] == 0.1
-    assert (rps.xs('AL', level='st').rps_all == 0).all()
+    assert (rps.xs('AL', level='st')['rps_all'] == 0).all()
     assert ces.loc[(2035, 'VA'), 'Value'] == pytest.approx(2 / 3, abs=1e-6)
     # Other states are unchanged
     pd.testing.assert_frame_equal(
@@ -939,11 +939,12 @@ def test_storage_override_file_wins_for_its_states(fraction_dirs):
 
 def test_repo_example_storage_targets(tmp_path):
     state_policies.write_run_policies(REPO_POLICY_DIR, 'example_storage_targets', tmp_path)
-    storage = state_policies.get_storage_mandates(REPO_POLICY_DIR, tmp_path).set_index(['*st', 't']).MW
+    storage = state_policies.get_storage_mandates(
+        REPO_POLICY_DIR, tmp_path).set_index(['*st', 't'])['MW']
     tmp_path.joinpath('default').mkdir()
     state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path.joinpath('default'))
     existing = state_policies.get_storage_mandates(
-        REPO_POLICY_DIR, tmp_path.joinpath('default')).set_index(['*st', 't']).MW
+        REPO_POLICY_DIR, tmp_path.joinpath('default')).set_index(['*st', 't'])['MW']
     targets = pd.read_csv(REPO_POLICY_DIR.joinpath('scenarios', 'example_storage_targets.csv'))
     for row in targets.itertuples():
         assert storage[(row[1], 2050)] == row.MW and (row[1], row.t - 1) not in storage.index
@@ -1482,7 +1483,7 @@ def test_acp_disallowed_default_applies_to_every_state(fraction_dirs, default):
     state_policies.write_run_policies(policy_dir, 'a', inputs_case)
     df = state_policies.get_acp_disallowed(policy_dir, inputs_case)
     rows = set(zip(df['st'], df['RPSCat']))
-    us_states = pd.read_csv(REPO_POLICY_DIR.parent.joinpath('zones', 'state_groups.csv')).st
+    us_states = pd.read_csv(REPO_POLICY_DIR.parent.joinpath('zones', 'state_groups.csv'))['st']
     categories = {'CES'} if isinstance(default, dict) else {
         'RPS_All', 'RPS_Wind', 'RPS_Solar', 'CES'}
     # NY lists RPS_All: false in the defaults
