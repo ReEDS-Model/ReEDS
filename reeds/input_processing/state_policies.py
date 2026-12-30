@@ -1071,8 +1071,38 @@ def check_scopes(scopes, allowed, name):
         )
 
 
-def read_acp_flags(flags, name): #TODO
-    """Return {ACP_CATEGORIES key: true/false} from a map, or from one value for every key"""
+def read_acp_flags(flags, name):
+    """Check an acp_disallowed entry and return it as {ACP_CATEGORIES key: true/false}.
+
+    An entry is true or false for all four keys (RPS_All, RPS_Wind, RPS_Solar, CES) or a map of
+    some of them. The result can be partial or empty; the caller fills the rest from the
+    default. The bundled categories can't be set; they follow RPS_All and CES.
+
+    Args:
+        flags (bool | dict): The entry from the YAML.
+        name (str): Where the entry is, for messages (e.g. 'acp_disallowed:NY').
+
+    Returns:
+        dict: {key: bool} for the keys given, or for all four keys if flags is a bool.
+
+    Raises:
+        ValueError: flags is not a bool or a map of bools (1 and 0 are not accepted), or a map
+            has a key other than the four.
+
+    Examples:
+        >>> read_acp_flags(True, 'acp_disallowed:MA')
+        {'RPS_All': True, 'RPS_Wind': True, 'RPS_Solar': True, 'CES': True}
+        >>> read_acp_flags({'CES': True}, 'acp_disallowed:NY')
+        {'CES': True}
+        >>> read_acp_flags({'CES': 1}, 'acp_disallowed:NY')  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        ValueError: acp_disallowed:NY must be true, false, or a {...} map; got {'CES': 1}
+        >>> read_acp_flags({'CES_Bundled': True}, 'acp_disallowed:NY')  # doctest: +ELLIPSIS
+        Traceback (most recent call last):
+            ...
+        ValueError: acp_disallowed:NY lists ['CES_Bundled'], but only ... can be set; ...
+    """
     keys = ' | '.join(ACP_CATEGORIES)
     if isinstance(flags, bool):
         flags = dict.fromkeys(ACP_CATEGORIES, flags)
@@ -1087,8 +1117,28 @@ def read_acp_flags(flags, name): #TODO
     return flags
 
 
-def get_acp_disallowed(policy_dir, inputs_case): #TODO
-    """Flag RPS/CES categories for which ACP purchases are disallowed, by state"""
+def get_acp_disallowed(policy_dir, inputs_case):
+    """Return the RPS/CES categories for which each state can't buy ACPs.
+
+    Each model state's flags are its acp_disallowed entry over the default (see read_acp_flags).
+    A true key disallows its categories in ACP_CATEGORIES, e.g., RPS_All also disallows
+    RPS_Bundled; the bundled categories are not written since GAMS has no separate bundled
+    requirement. A key left out of both the state's entry and the default is allowed.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder, for the model states and
+            inputs/sets/RPSCat.csv.
+        inputs_case (str | Path): The run's inputs_case folder, for the merged policies.
+
+    Returns:
+        pd.DataFrame: A row (st, RPSCat, val=1) for each disallowed state and category, in the
+            order of the model states and RPSCat.csv; empty if GSw_StateRPS is 0.
+
+    Raises:
+        ValueError: acp_disallowed has no default; ACP_CATEGORIES doesn't list each category in
+            RPSCat.csv once (a code error); an entry is invalid (see read_acp_flags); or a state
+            is not a model state.
+    """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     acp_disallowed = dict(rps_ces['acp_disallowed'])
     if 'default' not in acp_disallowed:
@@ -1124,9 +1174,32 @@ def read_requirements(policy_dir, inputs_case): #TODO
     return rps, ces, years
 
 
-def read_wide_override(entries, inputs_case, param, states=None): #TODO
-    """Apply the file named by an override_file entry (a st column and one column per year) after
-    the state entries, so the file's {year: value} maps win for the states it lists
+def read_wide_override(entries, inputs_case, param, states=None):
+    """Apply a parameter's override_file, whose states replace their entries in the YAML.
+
+    The file, from the run's copy, has a st column and one column per year, as {param}.csv
+    does. Each state's row becomes a {year: value} map from its filled cells; blank cells are
+    years without a value. A state in the file replaces its whole entry (years are not merged),
+    other entries are kept, and filling the years is left to the caller. Used for acp_prices,
+    unbundled_limit_rps, unbundled_limit_ces, and offshore_req.
+
+    Args:
+        entries (dict): The parameter's entries without fill_missing_values, e.g.
+            {'MA': {2030: 50}, 'override_file': 'acp.csv'}.
+        inputs_case (str | Path): The run's inputs_case folder.
+        param (str): The parameter, for messages (e.g. 'acp_prices').
+        states (iterable, optional): The allowed states. If None, states are not checked.
+
+    Returns:
+        dict: The entries, copied so the original entries are not changed, without
+            override_file, and updated with the states in the override_file, if provided. A
+            state in the file replaces its original entry.
+
+    Raises:
+        ValueError: override_file is not a string; the file's first column is not st or another
+            header is not a year; a st cell is blank; a filled year cell is not a finite number;
+            a state is listed more than once; a state is not in states; or a state has no
+            values.
     """
     entries = dict(entries)
     filename = entries.pop(OVERRIDE_FILE, None)
@@ -1321,9 +1394,32 @@ def fill_fractions(years, values, points, method): #TODO
     return np.where(np.isnan(filled), values, filled)
 
 
-def read_policy_file(filename, inputs_case, param, key, columns, keys, states=None): #TODO
-    """Read the file named by a default_file or override_file key, and check that it has the given
-    columns and that its states (if given) are among states
+def read_policy_file(filename, inputs_case, param, key, columns, keys, states=None):
+    """Read a file the policies name, from the run's copy, and check its layout.
+
+    Used for rps_fraction's and ces_fraction's files (default_file, override_file, and files named
+    for one state) and for storage_mandates' override_file. The checks run in the order listed
+    under Raises. The values are checked by the callers: read_fraction_file (fractions between
+    0 and 1) and get_storage_mandates (MW).
+
+    Args:
+        filename (str): The file name from the YAML, relative to the run's state_policy_files
+            folder (e.g. 'goals/ces.csv').
+        inputs_case (str | Path): The run's inputs_case folder.
+        param (str): The parameter that names the file, for messages (e.g. 'ces_fraction').
+        key (str): Where in the parameter the file is named, for messages (e.g. 'override_file').
+        columns (list): The columns the file must have, in this order.
+        keys (list): The columns that must be unique together, e.g. the state and year.
+        states (iterable, optional): The allowed states. If None, states are not checked.
+
+    Returns:
+        pd.DataFrame: The file as read.
+
+    Raises:
+        ValueError: filename is not a string; the file's columns are not columns, in order; a
+            cell is blank (including NA); a cell other than the state is not a finite number,
+            or a year is not a whole number; a state and year are listed more than once; or a
+            state is not in states.
     """
     name = f'{param}:{key}'
     if not isinstance(filename, str):
@@ -1348,15 +1444,40 @@ def read_policy_file(filename, inputs_case, param, key, columns, keys, states=No
     return df
 
 
-def read_fraction_file(filename, inputs_case, param, key, existing, model_states): #TODO
+def read_fraction_file(filename, inputs_case, param, key, existing, model_states):
+    """Read a fraction file the policies name and check its layout and fractions.
+
+    The file must have the layout of the repo's {param}.csv (existing): the same columns in the
+    same order, with the year first. read_policy_file checks the layout, blank cells, numbers,
+    repeated states and years, and states; this function then checks that every fraction is
+    between 0 and 1. Every row is checked, including rows for states the caller won't use.
+
+    Args:
+        filename (str): The file name from the YAML, relative to the run's state_policy_files
+            folder.
+        inputs_case (str | Path): The run's inputs_case folder.
+        param (str): 'rps_fraction' or 'ces_fraction'.
+        key (str): Where in the parameter the file is named, for messages: default_file,
+            override_file, or a state's entry (e.g. 'NY:rps_all' or 'VA').
+        existing (pd.DataFrame): The repo's {param}.csv, for its columns and states.
+        model_states (list): The model's states. States in existing are also allowed, so a
+            copy of the repo file always passes.
+
+    Returns:
+        pd.DataFrame: The file as read.
+
+    Raises:
+        ValueError: The errors of read_policy_file, or a fraction is not between 0 and 1.
+    """
     year_col = existing.columns[0]
     df = read_policy_file(
         filename, inputs_case, param, key, existing.columns, [year_col, 'st'],
         states=set(model_states) | set(existing['st']))
-    name = f'{param}:{key}'
+    name = f'{param}:{key}: {filename}'
     for column in df.columns[2:]:
         check_fractions(
-            dict(zip(df['st'] + ' ' + df[year_col].astype(str), df[column])), f'{name}:{column}')
+            dict(zip(df['st'] + ' ' + df[year_col].astype(str), df[column])),
+            f'{name} column {column}')
     return df
 
 
