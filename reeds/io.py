@@ -1064,6 +1064,96 @@ def read_pras_results(filepath):
         return df
 
 
+def _is_required_file(runfiles_row, sw):
+    """
+    Determine whether or not the file corresponding to the provided row of
+    runfiles.csv is required using the row's "required_if" value.
+
+    Note that the code snippets assume that a variable 'sw' has been
+    initialized and holds the result of reeds.io.get_switches(), which is why
+    this function takes 'sw' as an argument despite 'sw' not being used
+    explicitly.
+    """
+    required_if_value = runfiles_row['required_if']
+    is_required = eval(required_if_value)
+    if is_required not in [True, False, 1, 0]:
+        raise ValueError(
+            "The 'required_if' value must evaluate to a true/false statement."
+            f"Update the entry for {runfiles_row['filename']} in "
+            "runfiles.csv."
+        )
+    return is_required
+
+
+def read_runfiles(case:str|Path|None=None):
+    """
+    Read runfiles.csv and return the runfiles dataframe
+    Identify files that have a region index versus those that do not.
+    """
+    sw = reeds.io.get_switches(case)
+    runfiles = (
+        pd.read_csv(
+            os.path.join(reeds_path, 'reeds', 'input_processing', 'runfiles.csv'),
+            dtype={'fix_cols':str,
+                   'depends_on_switch':str,
+                   'depends_on_switch_value': str},
+            comment='#',
+        ).fillna({'fix_cols':'',
+                  'depends_on_switch':'',
+                  'depends_on_switch_value':''})
+    )
+
+    runfiles['file_is_required'] = runfiles.apply(
+        axis=1,
+        func=_is_required_file,
+        args=(sw,),
+    )
+
+    # Determine existence of each file
+    runfiles['full_filepath'] = runfiles.apply(
+        axis=1,
+        func=lambda row: os.path.join(reeds_path, row['filepath'].format(**sw))
+    )
+    runfiles['file_exists'] = (
+        runfiles['full_filepath'].apply(lambda x: os.path.exists(x))
+    )
+
+    # Raise an error if any of the required files are missing
+    missing_required_files = (
+        runfiles.loc[runfiles['file_is_required'] & ~runfiles['file_exists']]
+        ['filepath']
+        .tolist()
+    )
+    if len(missing_required_files) > 0:
+        raise FileNotFoundError(
+            'The following required files are missing. Add them '
+            'to the inputs directory or update runfiles.csv to specify optionality:\n{}\n'
+            .format('\n'.join(missing_required_files))
+        )
+
+    # Non-region files that need copied either do not have an entry in region_col
+    # or have 'ignore' as the entry. They also have a filepath specified.
+    non_region_files = (
+        runfiles[
+            (
+                (runfiles['region_col'].isna())
+                | (runfiles['region_col'] == 'ignore')
+            )
+            & (~runfiles['filepath'].isna())]
+        )
+
+    # Region files are those that have a region and do not specify 'ignore'
+    # Also ignore files that are created after this script runs (i.e., post_copy = 1)
+    region_files = (
+        runfiles[
+            (~runfiles['region_col'].isna())
+            & (runfiles['region_col'] != 'ignore')
+            & (runfiles['post_copy'] != 1)]
+        )
+
+    return runfiles, non_region_files, region_files
+
+
 def get_temperatures(case, tz_in='UTC', tz_out='Etc/GMT+6', subset_years=True):
     ### Derived inputs
     inputs_case = case if 'inputs_case' in case else os.path.join(case, 'inputs_case')

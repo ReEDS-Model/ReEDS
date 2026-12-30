@@ -985,13 +985,11 @@ def main(
         'dr_shift': int(sw.GSw_DRShift),
     }
     for dr_type, dr_on in dr_switches.items():
-        fpath_scalar = os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv')
         if dr_on == 1:
             dr_dat, dr_capacity_scalar_reg = process_dr_state_level(dr_type, disagg_data, state2r, deflate)
             allout_list.append(dr_dat)
         else:
-            dr_capacity_scalar_reg = pd.DataFrame(
-                columns=pd.read_csv(fpath_scalar, nrows=0).columns)
+            dr_capacity_scalar_reg = pd.DataFrame(columns=['i','r','allt','Value'])
         if write:
             # Write to inputs.h5 for GAMS to load from .gdx
             if 'Value' in dr_capacity_scalar_reg.columns:

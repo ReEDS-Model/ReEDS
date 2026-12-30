@@ -279,7 +279,6 @@ execute_unload 'handoff%ds%reeds_data%ds%reeds_data_%cur_year%.gdx'
     geo
     h_szn
     heat_rate_filt
-    hierarchy
     hydro_d
     hydro_nd
     hours

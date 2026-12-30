@@ -14,6 +14,66 @@ import reeds
 # Time the operation of this script
 tic = datetime.datetime.now()
 
+#%%### Functions
+def get_pvb_cost(
+        UPV_defaultILR_USDperWac, battery_USDperWac,
+        ILR_user=1.8, BIR_user=0.5,
+        inverter_cost_ac_fraction=0.05,
+        fixed_ac_noninverter_cost_USDperWac=0.0455,
+        ILR_ATB=1.3,
+):
+    # Inverter cost is taken as a fixed fraction of UPV AC cost
+    inverter_USDperWac = UPV_defaultILR_USDperWac * inverter_cost_ac_fraction
+    # Standalone PV $/Wdc is [$/Wac] * [Wac/Wdc], where [$/Wac] is the full
+    # $/Wac minus the inverter cost and AC fixed costs
+    UPV_USDperWdc = (
+        UPV_defaultILR_USDperWac
+        - inverter_USDperWac
+        - fixed_ac_noninverter_cost_USDperWac
+    ) / ILR_ATB
+    # Standalone PV $/Wac for the user-defined ILR: [$/Wac] + [$/Wdc] * ILR
+    UPV_USDperWac = (
+        inverter_USDperWac
+        + fixed_ac_noninverter_cost_USDperWac
+        + UPV_USDperWdc * ILR_user
+    )
+    # PVB system cost
+    PVB_USDperWac = (
+        ## PV
+        UPV_USDperWac
+        ## Battery sized relative to PV
+        + BIR_user * (
+            battery_USDperWac
+            ## Minus fixed AC costs
+            - fixed_ac_noninverter_cost_USDperWac
+            - inverter_USDperWac
+        )
+    )
+    # Standalone system cost for two systems with same DC capacity;
+    # here the battery needs its own inverter and AC fixed costs,
+    # so we don't subtract them out as we did above for PVB
+    standalone_USDperWac = (
+        # PV
+        UPV_USDperWac
+        # Battery sized relative to PV
+        + BIR_user * battery_USDperWac
+    )
+    ### Savings vs standalone
+    # savings_fraction = 1 - PVB_USDperWac / standalone_USDperWac
+    # savings_USDperWac = standalone_USDperWac - PVB_USDperWac
+    pvb_cost_fraction = PVB_USDperWac / standalone_USDperWac
+    ### Outputs
+    out = {
+        'pvb': PVB_USDperWac,
+        'standalone_pv_dc': UPV_USDperWdc,
+        'standalone_pv_ac': UPV_USDperWac,
+        'standalone_both': standalone_USDperWac,
+        'inverter': inverter_USDperWac,
+        'pvb_cost_fraction': pvb_cost_fraction,
+    }
+    return out
+
+
 #%% Parse arguments
 parser = argparse.ArgumentParser(description="""This file processes plant cost data by tech""")
 parser.add_argument("reeds_path", help="ReEDS directory")
@@ -24,10 +84,8 @@ reeds_path = args.reeds_path
 inputs_case = args.inputs_case
 
 # #%% Settings for testing
-#reeds_path = os.path.expanduser('~/github2/ReEDS/')
-#inputs_case = os.path.join(reeds_path,'runs','v20220421_prmM0_ercot_seq','inputs_case')
-#reeds_path = '/Users/apham/Documents/GitHub/ReEDS/ReEDS/'
-#inputs_case = '/Users/apham/Documents/GitHub/ReEDS/ReEDS/runs/test_Pacific/inputs_case/'
+# reeds_path = reeds.io.reeds_path
+# inputs_case = os.path.join(reeds_path,'runs','v20261228_setsM1_github_MA_county_CC','inputs_case')
 
 #%% Set up logger
 log = reeds.log.makelog(
@@ -61,15 +119,16 @@ def deflate_func(data,case):
 ### --- PROCEDURE ---
 ### ===========================================================================
 
-dollaryear = pd.concat(
-    [pd.read_csv(os.path.join(inputs_case,"dollaryear_plant.csv")),
-     pd.read_csv(os.path.join(inputs_case,"dollaryear_consume.csv"))]
-)
+dollaryear = pd.concat([
+    pd.read_csv(Path(reeds.io.reeds_path,'inputs','plant_characteristics','dollaryear.csv')),
+    pd.read_csv(Path(reeds.io.reeds_path,'inputs','consume','dollaryear.csv')),
+])
 deflator = pd.read_csv(
     os.path.join(inputs_case,"deflator.csv"),
     header=0, names=['Dollar.Year','Deflator'], index_col='Dollar.Year').squeeze(1)
 
 dollaryear = dollaryear.merge(deflator,on="Dollar.Year",how="left")
+keepdata = []
 
 #%% Get ILR_ATB from scalars
 scalars = reeds.io.get_scalars(inputs_case)
@@ -93,11 +152,11 @@ upv_stack = pd.concat(
     {'UPV_{}'.format(c): upv for c in range(1,11)},
     axis=0, names=['i','t']
 ).reset_index()
+keepdata.append(upv_stack)
 
 #%%########################
 #    -- Other Techs --    #
 ###########################
-
 conv_in = []
 conv_techs = ['gas', 'gas_ccs', 'coal', 'coal_ccs', 'biopower', 'nuclear', 'nuclear_smr','fuelcell','h2fuelcell', 'other']
 for ct in conv_techs:
@@ -106,16 +165,17 @@ for ct in conv_techs:
     df = deflate_func(df, sw[f'plantchar_{ct}'])
     conv_in.append(df)
 # combine into one set of "conventional" generators
-conv = pd.concat(conv_in).reset_index(drop=True)
+keepdata.append(pd.concat(conv_in).reset_index(drop=True))
 
-ccsflex = pd.read_csv(os.path.join(inputs_case,'plantchar_ccsflex_cost.csv'))
-ccsflex = deflate_func(ccsflex, sw.ccsflexscen)
-
-beccs = pd.read_csv(os.path.join(inputs_case,'plantchar_beccs.csv'))
-beccs = deflate_func(beccs, sw.plantchar_beccs)
-
-h2combustion = pd.read_csv(os.path.join(inputs_case,'plantchar_h2combustion.csv'))
-h2combustion = deflate_func(h2combustion, sw.plantchar_h2combustion)
+## Optional files
+runfiles, _, _ = reeds.io.read_runfiles(inputs_case)
+runfiles = runfiles.set_index('filename')
+for fname in ['plantchar_ccsflex_cost.csv', 'plantchar_beccs.csv', 'plantchar_h2combustion.csv']:
+    if int(runfiles.loc[fname, 'file_is_required']):
+        print(f'Loading {fname}')
+        df = pd.read_csv(os.path.join(inputs_case,fname))
+        df = deflate_func(df, sw.ccsflexscen)
+        keepdata.append(df)
 
 if sw.upgradescen != 'default':
     upgrade = pd.read_csv(os.path.join(inputs_case,'plantchar_upgrades.csv'))
@@ -182,6 +242,7 @@ winddata.loc[winddata['tech'].str.contains('ONSHORE'),'tech'] = 'wind-ons'
 winddata.loc[winddata['tech'].str.contains('OFFSHORE'),'tech'] = 'wind-ofs'
 winddata['i'] = winddata['tech'] + '_' + winddata['class'].astype(str)
 wind_stack = winddata[['t','i','capcost','fom','vom']].copy()
+keepdata.append(wind_stack)
 
 #%%#######################
 #    -- Geothermal --    #
@@ -192,6 +253,7 @@ geodata.columns = ['tech','class','depth','t','capcost','fom','vom']
 geodata['i'] = geodata['tech'] + '_' + geodata['depth'] + '_' + geodata['class'].astype(str)
 geodata = deflate_func(geodata, sw.plantchar_geo)
 geo_stack = geodata[['t','i','capcost','fom','vom']].copy()
+keepdata.append(geo_stack)
 
 
 #%%################
@@ -211,6 +273,7 @@ for n in range(1,13):
 	csp_stack = pd.concat([csp_stack,tcsp],sort=False)
 
 csp_stack = csp_stack[['t','capcost','fom','vom','i']]
+keepdata.append(csp_stack)
 
 #%%####################
 #    -- Storage --    #
@@ -256,14 +319,14 @@ battery['capcost_energy'] = (
     + scalars['batt_refurb_perc_energy'] * future_cost_batt * discount
 )
 battery = battery.reset_index()
+keepdata.append(battery)
 
 
 #%%############################
 #    -- Concat all data --    #
 ###############################
 
-alldata = pd.concat([conv,upv_stack,wind_stack,geo_stack,csp_stack,battery,
-                     beccs,ccsflex,h2combustion],sort=False)
+alldata = pd.concat(keepdata, sort=False)
 
 if sw.upgradescen != 'default':
     alldata = pd.concat([alldata,upgrade])
@@ -360,30 +423,29 @@ dr_types = {
 
 dr_data = {}  # Store all processed DR data
 for dr_type, config in dr_types.items():
-    # Read state-level files
-    cap_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}.csv'))
-    fom_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}_fom.csv'))
-    vom_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}_vom.csv'))
-
     # Disaggregate to regions if switch is ON, else create empty DataFrames
     if int(sw[config['switch']]):
+        # Read state-level files
+        cap_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}.csv'))
+        fom_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}_fom.csv'))
+        vom_data = pd.read_csv(os.path.join(inputs_case, f'plantchar_dr_{dr_type}_vom.csv'))
         dr_data[f'{dr_type}_capcost'] = disaggregate_to_regions(cap_data, state2r)
         dr_data[f'{dr_type}_fom'] = disaggregate_to_regions(fom_data, state2r)
         dr_data[f'{dr_type}_vom'] = disaggregate_to_regions(vom_data, state2r)
     else:
-        dr_data[f'{dr_type}_capcost'] = pd.DataFrame(columns=cap_data.columns)
-        dr_data[f'{dr_type}_fom'] = pd.DataFrame(columns=fom_data.columns)
-        dr_data[f'{dr_type}_vom'] = pd.DataFrame(columns=vom_data.columns)
-
-
-
+        dr_data[f'{dr_type}_capcost'] = pd.DataFrame(columns=['i','r','allt','Value'])
+        dr_data[f'{dr_type}_fom'] = pd.DataFrame(columns=['i','r','allt','Value'])
+        dr_data[f'{dr_type}_vom'] = pd.DataFrame(columns=['i','r','allt','Value'])
 
 #%%###############################
 #    -- Other Technologies --    #
 ##################################
 
-ccsflex_perf = pd.read_csv(os.path.join(inputs_case,'plantchar_ccsflex_perf.csv'),index_col=0).round(6)
 hydro = pd.read_csv(os.path.join(inputs_case,'plantchar_hydro.csv'), index_col=0).round(6)
+
+#%%###############################
+#    -- Degradation rates --    #
+##################################
 degrade = pd.read_csv(
 	os.path.join(inputs_case,'degradation_annual.csv'),
 	header=None)
@@ -394,140 +456,93 @@ degrade = degrade.set_index('i').round(6)
 #%%##################################
 #    -- PV+Battery Cost Model --    #
 #####################################
-
-# Get PVB designs
-pvb_ilr = pd.read_csv(
-    os.path.join(inputs_case, 'pvb_ilr.csv'),
-    header=0, names=['pvb_type','ilr'], index_col='pvb_type').squeeze(1)
-pvb_bir = pd.read_csv(
-    os.path.join(inputs_case, 'pvb_bir.csv'),
-    header=0, names=['pvb_type','bir'], index_col='pvb_type').squeeze(1)
-# Get PV and battery $/Wac costs for PVB
-battery_USDperWac = (
-    battery.loc[battery.i==f'battery_li'].set_index('t').capcost
-    + float(sw.GSw_PVB_Dur)
-      * battery.loc[battery.i==f'battery_li'].set_index('t').capcost_energy
-)
-UPV_defaultILR_USDperWac = upv.capcost * scalars['ilr_utility']
-# Get cost-sharing assumptions
-pvbvalues = pd.read_csv(os.path.join(inputs_case,'plantchar_pvb.csv'), index_col='parameter')
-fixed_ac_noninverter_cost_USDperWac = (
-    pvbvalues.loc['fixed','value']
-    * deflator[pvbvalues.loc['fixed','dollaryear']]
-    # Input units are in $/Wac, so convert to $/MWac to match units used in ReEDS
-    * 1000
-)
-
-def get_pvb_cost(
-        UPV_defaultILR_USDperWac, battery_USDperWac,
-        ILR_user=1.8, BIR_user=0.5,
-        inverter_cost_ac_fraction=0.05,
-        fixed_ac_noninverter_cost_USDperWac=0.0455,
-        ILR_ATB=1.3,
-):
-    # Inverter cost is taken as a fixed fraction of UPV AC cost
-    inverter_USDperWac = UPV_defaultILR_USDperWac * inverter_cost_ac_fraction
-    # Standalone PV $/Wdc is [$/Wac] * [Wac/Wdc], where [$/Wac] is the full
-    # $/Wac minus the inverter cost and AC fixed costs
-    UPV_USDperWdc = (
-        UPV_defaultILR_USDperWac
-        - inverter_USDperWac
-        - fixed_ac_noninverter_cost_USDperWac
-    ) / ILR_ATB
-    # Standalone PV $/Wac for the user-defined ILR: [$/Wac] + [$/Wdc] * ILR
-    UPV_USDperWac = (
-        inverter_USDperWac
-        + fixed_ac_noninverter_cost_USDperWac
-        + UPV_USDperWdc * ILR_user
+indices = ['allt', 'pvb_config']
+if int(sw.GSw_PVB):
+    # Get PVB designs
+    pvb_ilr = pd.read_csv(
+        os.path.join(inputs_case, 'pvb_ilr.csv'),
+        header=0, names=['pvb_type','ilr'], index_col='pvb_type').squeeze(1)
+    pvb_bir = pd.read_csv(
+        os.path.join(inputs_case, 'pvb_bir.csv'),
+        header=0, names=['pvb_type','bir'], index_col='pvb_type').squeeze(1)
+    # Get PV and battery $/Wac costs for PVB
+    battery_USDperWac = (
+        battery.loc[battery.i=='battery_li'].set_index('t').capcost
+        + float(sw.GSw_PVB_Dur)
+        * battery.loc[battery.i=='battery_li'].set_index('t').capcost_energy
     )
-    # PVB system cost
-    PVB_USDperWac = (
-        ## PV
-        UPV_USDperWac
-        ## Battery sized relative to PV
-        + BIR_user * (
-            battery_USDperWac
-            ## Minus fixed AC costs
-            - fixed_ac_noninverter_cost_USDperWac
-            - inverter_USDperWac
-        )
+    UPV_defaultILR_USDperWac = upv.capcost * scalars['ilr_utility']
+    # Get cost-sharing assumptions
+    pvbvalues = pd.read_csv(os.path.join(inputs_case,'plantchar_pvb.csv'), index_col='parameter')
+    fixed_ac_noninverter_cost_USDperWac = (
+        pvbvalues.loc['fixed','value']
+        * deflator[pvbvalues.loc['fixed','dollaryear']]
+        # Input units are in $/Wac, so convert to $/MWac to match units used in ReEDS
+        * 1000
     )
-    # Standalone system cost for two systems with same DC capacity;
-    # here the battery needs its own inverter and AC fixed costs,
-    # so we don't subtract them out as we did above for PVB
-    standalone_USDperWac = (
-        # PV
-        UPV_USDperWac
-        # Battery sized relative to PV
-        + BIR_user * battery_USDperWac
+
+    ### Calculate PVB cost fraction for each PVB design
+    _pvb = {}
+    for i in sw['GSw_PVB_Types'].split('_'):
+        _pvb['pvb{}'.format(i)] = get_pvb_cost(
+            UPV_defaultILR_USDperWac=UPV_defaultILR_USDperWac,
+            battery_USDperWac=battery_USDperWac,
+            ILR_user=pvb_ilr['pvb{}'.format(i)],
+            BIR_user=pvb_bir['pvb{}'.format(i)],
+            inverter_cost_ac_fraction=pvbvalues.loc['inverter_fraction','value'],
+            fixed_ac_noninverter_cost_USDperWac=fixed_ac_noninverter_cost_USDperWac,
+            ILR_ATB=scalars['ilr_utility'],
+        )['pvb_cost_fraction']
+    pvb = (
+        pd.concat(_pvb, names=indices).rename('Value')
+        .reset_index()[indices + ['Value']]
     )
-    ### Savings vs standalone
-    # savings_fraction = 1 - PVB_USDperWac / standalone_USDperWac
-    # savings_USDperWac = standalone_USDperWac - PVB_USDperWac
-    pvb_cost_fraction = PVB_USDperWac / standalone_USDperWac
-    ### Outputs
-    out = {
-        'pvb': PVB_USDperWac,
-        'standalone_pv_dc': UPV_USDperWdc,
-        'standalone_pv_ac': UPV_USDperWac,
-        'standalone_both': standalone_USDperWac,
-        'inverter': inverter_USDperWac,
-        'pvb_cost_fraction': pvb_cost_fraction,
-    }
-    return out
-
-#%% Calculate PVB cost fraction for each PVB design
-pvb = {}
-for i in sw['GSw_PVB_Types'].split('_'):
-    pvb['pvb{}'.format(i)] = get_pvb_cost(
-        UPV_defaultILR_USDperWac=UPV_defaultILR_USDperWac,
-        battery_USDperWac=battery_USDperWac,
-        ILR_user=pvb_ilr['pvb{}'.format(i)],
-        BIR_user=pvb_bir['pvb{}'.format(i)],
-        inverter_cost_ac_fraction=pvbvalues.loc['inverter_fraction','value'],
-        fixed_ac_noninverter_cost_USDperWac=fixed_ac_noninverter_cost_USDperWac,
-        ILR_ATB=scalars['ilr_utility'],
-    )['pvb_cost_fraction']
-pvb = pd.concat(pvb, axis=1)
+else:
+    pvb = pd.DataFrame(columns=(indices + ['Value']))
 
 
-## Create Electric DAC scenario output
-# For electric DAC, we assume a sorbent system: https://www.netl.doe.gov/energy-analysis/details?id=d5860604-fbc7-44bb-a756-76db47d8b85a
-# FYI, for DAC-gas we assume a solvent system: https://netl.doe.gov/energy-analysis/details?id=36385f18-3eaa-4f96-9983-6e2b607f6987
-dac_elec = pd.read_csv(os.path.join(inputs_case,'dac_elec.csv'))
-dac_elec = deflate_func(dac_elec, f'dac_elec_{sw.dacscen}').round(4)
-# Fill empty values with 0, melt to long format
-outdac_elec = (
-    dac_elec.fillna(0)
-    .melt(id_vars=['i','t'],value_vars=['capcost','fom','vom','conversionrate'])
-    ### Rename the columns so GAMS reads them as a comment
-    .rename(columns={'i':'*i'})
-)
-
+#%% Create Electric DAC scenario output
+if int(sw.GSw_DAC):
+    # For electric DAC, we assume a sorbent system: https://www.netl.doe.gov/energy-analysis/details?id=d5860604-fbc7-44bb-a756-76db47d8b85a
+    dac_elec = pd.read_csv(os.path.join(inputs_case,'dac_elec.csv'))
+    dac_elec = deflate_func(dac_elec, f'dac_elec_{sw.dacscen}').round(4)
+    # Fill empty values with 0, melt to long format
+    outdac_elec = (
+        dac_elec.fillna(0)
+        .melt(id_vars=['i','t'],value_vars=['capcost','fom','vom','conversionrate'])
+        .rename(columns={'t':'allt', 'variable':'consumecat', 'value':'Value'})
+    )
+else:
+    outdac_elec = pd.DataFrame(columns=['i','allt','consumecat','Value'])
 
 ## Create Gas DAC scenario output
-# For DAC-gas we assume a solvent system: https://netl.doe.gov/energy-analysis/details?id=36385f18-3eaa-4f96-9983-6e2b607f6987
-dac_gas = pd.read_csv(os.path.join(inputs_case,'dac_gas.csv'))
-dac_gas = deflate_func(dac_gas, f'dac_gas_{sw.GSw_DAC_Gas_Case}').round(4)
+if int(sw.GSw_DAC_Gas):
+    # For DAC-gas we assume a solvent system: https://netl.doe.gov/energy-analysis/details?id=36385f18-3eaa-4f96-9983-6e2b607f6987
+    fpath = Path(inputs_case,'dac_gas.csv')
+    dac_gas = (
+        deflate_func(pd.read_csv(fpath), f'dac_gas_{sw.GSw_DAC_Gas_Case}')
+        .round(4).set_index(['i','t'])
+        .stack().rename_axis(['i','allt','consumecat'])
+    )
+else:
+    dac_gas = pd.DataFrame(columns=['i','allt','consumecat','Value'])
 
 
 #%%###################################################
 #    -- Cost Adjustment for cost_upgrade Techs --    #
 ######################################################
-upgrade_mult_mid = pd.read_csv(os.path.join(inputs_case,"upgrade_mult_mid.csv"))
-upgrade_mult_advanced = pd.read_csv(os.path.join(inputs_case,"upgrade_mult_advanced.csv"))
-upgrade_mult_conservative = pd.read_csv(os.path.join(inputs_case,"upgrade_mult_conservative.csv"))
 
 if int(sw.GSw_UpgradeCost_Mult) == 0:
-    upgrade_mult = upgrade_mult_mid
+    upgrade_mult = pd.read_csv(os.path.join(inputs_case,"upgrade_mult_mid.csv"))
 elif int(sw.GSw_UpgradeCost_Mult) == 1:
-    upgrade_mult = upgrade_mult_advanced
+    upgrade_mult = pd.read_csv(os.path.join(inputs_case,"upgrade_mult_advanced.csv"))
 elif int(sw.GSw_UpgradeCost_Mult) == 2:
-    upgrade_mult = upgrade_mult_conservative
+    upgrade_mult = pd.read_csv(os.path.join(inputs_case,"upgrade_mult_conservative.csv"))
 elif int(sw.GSw_UpgradeCost_Mult) == 3:
     upgrade_mult = 1
 elif int(sw.GSw_UpgradeCost_Mult) == 4:
-    upgrade_mult = 1 + (1-upgrade_mult_mid)
+    upgrade_mult = pd.read_csv(os.path.join(inputs_case,"upgrade_mult_mid.csv"))
+    upgrade_mult = 1 + (1-upgrade_mult)
 elif int(sw.GSw_UpgradeCost_Mult) == 5:
     upgrade_mult = 1.2
 
@@ -539,7 +554,6 @@ print('writing plant data to:', os.getcwd())
 outdata.to_csv(os.path.join(inputs_case,'plantcharout.csv'), index=False)
 upv.cf_improvement.round(3).to_csv(os.path.join(inputs_case,'pv_cf_improve.csv'), header=False)
 outwindcfmult.to_csv(os.path.join(inputs_case,'windcfmult.csv'))
-ccsflex_perf.to_csv(os.path.join(inputs_case,'ccsflex_perf.csv'))
 consume_char.to_csv(os.path.join(inputs_case,'consume_char.csv'),index=False)
 hydro.to_csv(os.path.join(inputs_case,'hydrocapcostmult.csv'))
 
@@ -563,10 +577,19 @@ for dr_key, (param_name, kwargs, comment) in dr_write_config.items():
                                 gamstype='parameter', comment=comment, **kwargs)
 ofswind_rsc_mult.to_csv(os.path.join(inputs_case,'ofswind_rsc_mult.csv'))
 degrade.to_csv(os.path.join(inputs_case,'degradation_annual.csv'),header=False)
-pvb.to_csv(os.path.join(inputs_case,'pvbcapcostmult.csv'))
+reeds.io.write_to_inputs_h5(
+    pvb, 'pvbcapcostmult', inputs_case, 'parameter',
+    comment='PV+Battery capital cost multipliers over time', units='fraction',
+)
 upgrade_mult.round(4).to_csv(os.path.join(inputs_case,'upgrade_mult_final.csv'), index=False)
-outdac_elec.to_csv(os.path.join(inputs_case,'consumechardac.csv'), index=False)
-dac_gas.to_csv(os.path.join(inputs_case,'dac_gas.csv'), index=False)
+reeds.io.write_to_inputs_h5(
+    outdac_elec, 'consume_char_dac', inputs_case, 'parameter',
+    comment='Cost and performance for electric DAC', units='mixed',
+)
+reeds.io.write_to_inputs_h5(
+    dac_gas, 'dac_gas_char', inputs_case, 'parameter',
+    comment='Cost and performance for gas-fired DAC', units='mixed',
+)
 
 reeds.log.toc(tic=tic, year=0, process='input_processing/plantcostprep.py', 
     path=os.path.join(inputs_case,'..'))

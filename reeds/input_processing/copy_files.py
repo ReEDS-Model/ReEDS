@@ -19,94 +19,6 @@ import reeds
 #%% ===========================================================================
 ### --- General Read Functions---
 ### ===========================================================================
-def is_required_file(runfiles_row, sw):
-    """
-    Determine whether or not the file corresponding to the provided row of
-    runfiles.csv is required using the row's "required_if" value.
-
-    Note that the code snippets assume that a variable 'sw' has been
-    initialized and holds the result of reeds.io.get_switches(), which is why
-    this function takes 'sw' as an argument despite 'sw' not being used
-    explicitly.
-    """
-    required_if_value = runfiles_row['required_if']
-    is_required = eval(required_if_value)
-    if is_required not in [True, False, 1, 0]:
-        raise ValueError(
-            "The 'required_if' value must evaluate to a true/false statement."
-            f"Update the entry for {runfiles_row['filename']} in "
-            "runfiles.csv."
-        )
-    return is_required
-
-
-def read_runfiles(reeds_path, sw):
-    """
-    Read runfiles.csv and return the runfiles dataframe
-    Identify files that have a region index versus those that do not.
-    """
-    runfiles = (
-        pd.read_csv(
-            os.path.join(reeds_path, 'reeds', 'input_processing', 'runfiles.csv'),
-            dtype={'fix_cols':str,
-                   'depends_on_switch':str,
-                   'depends_on_switch_value': str},
-            comment='#',
-        ).fillna({'fix_cols':'',
-                  'depends_on_switch':'',
-                  'depends_on_switch_value':''})
-    )
-
-    runfiles['file_is_required'] = runfiles.apply(
-        axis=1,
-        func=is_required_file,
-        args=(sw,),
-    )
-
-    # Determine existence of each file
-    runfiles['full_filepath'] = runfiles.apply(
-        axis=1,
-        func=lambda row: os.path.join(reeds_path, row['filepath'].format(**sw))
-    )
-    runfiles['file_exists'] = (
-        runfiles['full_filepath'].apply(lambda x: os.path.exists(x))
-    )
-
-    # Raise an error if any of the required files are missing
-    missing_required_files = (
-        runfiles.loc[runfiles['file_is_required'] & ~runfiles['file_exists']]
-        ['filepath']
-        .tolist()
-    )
-    if len(missing_required_files) > 0:
-        raise FileNotFoundError(
-            'The following required files are missing. Add them '
-            'to the inputs directory or update runfiles.csv to specify optionality:\n{}\n'
-            .format('\n'.join(missing_required_files))
-        )
-
-    # Non-region files that need copied either do not have an entry in region_col
-    # or have 'ignore' as the entry. They also have a filepath specified.
-    non_region_files = (
-        runfiles[
-            (
-                (runfiles['region_col'].isna())
-                | (runfiles['region_col'] == 'ignore')
-            )
-            & (~runfiles['filepath'].isna())]
-        )
-
-    # Region files are those that have a region and do not specify 'ignore'
-    # Also ignore files that are created after this script runs (i.e., post_copy = 1)
-    region_files = (
-        runfiles[
-            (~runfiles['region_col'].isna())
-            & (runfiles['region_col'] != 'ignore')
-            & (runfiles['post_copy'] != 1)]
-        )
-
-    return runfiles, non_region_files, region_files
-
 def get_deflator_from_dollaryear_file(reeds_path, input_folder, filename):
     """
         given an input_folder and filename, get the deflator from the dollaryear.csv file
@@ -451,13 +363,25 @@ def subset_to_valid_regions(
 #%% ===========================================================================
 ### --- General Write Functions---
 ### ===========================================================================
-def write_empty_file(filepath):
+def write_empty_file(filepath, row:pd.Series):
     filetype = os.path.splitext(filepath)[1].strip('.')
     if filetype == 'h5':
         with h5py.File(filepath, 'w'):
             pass
     else:
-        open(filepath, 'a').close()
+        if row.GAMStype in ['set', 'parameter']:
+            ## Write an empty dataframe to inputs.h5
+            df = pd.DataFrame(columns=row.indices.split(',') + ['Value'])
+            case = Path(filepath).parent
+            reeds.io.write_to_inputs_h5(
+                df,
+                key=Path(row.filename).stem if isinstance(row.GAMSname, float) else row.GAMSname,
+                case=case, gamstype=row.GAMStype.lower(),
+                comment=(row.GAMScomment if isinstance(row.GAMScomment, str) else ''),
+            )
+        else:
+            ## Write an empty .csv file
+            open(filepath, 'a').close()
 
     return
 
@@ -732,11 +656,11 @@ def write_non_region_files(non_region_files, sw, inputs_case, regions_and_agglev
         else:
             dir_dst = os.path.dirname(inputs_case)
 
-        # If the file is missing and not required,
-        # an empty file is written with the given filename.
-        if (not row['file_exists']) and (not row['file_is_required']):
+        # If the file is not required,
+        # write an empty file with the given filename.
+        if not row['file_is_required']:
             print(f'...writing empty file {row.filename}')
-            write_empty_file(os.path.join(dir_dst,row['filename']))
+            write_empty_file(os.path.join(dir_dst,row['filename']), row)
         else:
             print(f'...copying {row.filename}')
             write_non_region_file(
@@ -934,14 +858,11 @@ def write_region_indexed_files(
     """
     print('Copying region-indexed files: filtering for valid regions')
     for _, row in region_files.iterrows():
-        # If the file is missing and not required,
-        # an empty file is written with the given filename.
-        if (
-            (not row['file_exists'])
-            and (not row['file_is_required'])
-        ):
+        # If the file is not required,
+        # write an empty file with the given filename.
+        if not row['file_is_required']:
             print(f'...writing empty file {row.filename}')
-            write_empty_file(os.path.join(inputs_case,row['filename']))
+            write_empty_file(os.path.join(inputs_case,row['filename']), row)
         else:
             print(f'...copying {row.filename}')
             # Read file and return dataframe filtered for valid regions
@@ -1332,7 +1253,7 @@ def main(reeds_path, inputs_case):
 
     sw = reeds.io.get_switches(inputs_case)
 
-    runfiles, non_region_files, region_files = read_runfiles(reeds_path, sw)
+    runfiles, non_region_files, region_files = reeds.io.read_runfiles(inputs_case)
 
     # Rewrite the switches tables as GAMS-readable definition
     # (gswitches.csv is first written at runreeds.py)
@@ -1381,7 +1302,7 @@ if __name__ == '__main__' and not hasattr(sys, 'ps1'):
 
     # #%% Settings for testing ###
     # reeds_path = reeds.io.reeds_path
-    # inputs_case = os.path.join(reeds_path,'runs','v20261226_setsM0_github_MA_county_CC','inputs_case')
+    # inputs_case = os.path.join(reeds_path,'runs','v20261228_setsM2_github_MA_county_CC','inputs_case')
 
     # ---- Set up logger ----
     tic = datetime.datetime.now()

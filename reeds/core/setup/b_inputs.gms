@@ -3071,15 +3071,6 @@ plant_char0("electrolyzer",t,"fom") = deflator("2022") * consume_char0("electrol
 * vom            - $/metric ton CO2
 * conversionrate - tons CO2/MWh
 
-parameter consume_char_dac(i,allt,consumecat) "--units vary-- input consuming facility characteristics"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%consumechardac.csv
-$offdelim
-$onlisting
-/ ;
-
 consume_char0("dac",t,"cost_cap") = consume_char_dac("dac",t,"capcost") ;
 consume_char0("dac",t,"vom") = consume_char_dac("dac",t,"vom") ;
 consume_char0("dac",t,"fom") = consume_char_dac("dac",t,"fom") ;
@@ -3099,14 +3090,6 @@ plant_char0("dac",t,"vom") = consume_char0("dac",t,"vom") * dac_conversion_rate(
 * Enable an FOM for DAC:
 plant_char0("dac",t,"fom") = consume_char0("dac",t,"fom") ;
 
-table dac_gas_char(i,allt,consumecat)
-$ondelim
-$offdigit
-$include inputs_case%ds%dac_gas.csv
-$ondigit
-$offdelim
-;
-
 * fill in historical years that don't have data
 * only for completeness given that we don't
 * allow dac_gas builds until 2025
@@ -3119,7 +3102,9 @@ plant_char0("dac_gas",t,"fom") = dac_gas_char("dac_gas",t,"fom") ;
 
 parameter dac_gas_cons_rate(i,v,t) "--mmBTU/metric ton CO2-- natural gas consumption by dac_gas technology";
 * convert from conversionrate units (metric tons CO2/MWh) to (mmBTU/metric ton CO2):
-dac_gas_cons_rate(i,newv,t)$[sameas(i,"dac_gas")$tmodel_new(t)$countnc(i,newv)] = sum{tt$ivt(i,newv,tt), 1 / dac_gas_char(i,tt,"conversionrate") / 0.293071 } / countnc(i,newv) ;
+dac_gas_cons_rate(i,newv,t)$[sameas(i,"dac_gas")
+    $tmodel_new(t)$countnc(i,newv)$dac_gas_char(i,t,"conversionrate")$countnc(i,newv)] =
+    sum{tt$ivt(i,newv,tt), 1 / dac_gas_char(i,tt,"conversionrate") / 0.293071 } / countnc(i,newv) ;
 
 *plant_char cannot be conditioned with valcap or valgen here since the plant_char for unmodeled years is being
 *used in calculations of heat_rate, cost_vom, and cost_fom and thus cannot be zeroed out
@@ -3228,14 +3213,6 @@ h2_network_load(h2_st,allt) = h2_cost_inputs(h2_st,allt,"electric_load") ;
 *==================================
 * --- Flexible CCS Parameters ---
 *==================================
-
-table ccsflex_perf(i,ccsflex_cat)  "--varies-- flexible ccs performance characteristics"
-$offlisting
-$ondelim
-$include inputs_case%ds%ccsflex_perf.csv
-$offdelim
-$onlisting
-;
 
 Parameter
   ccsflex_powlim(i,allt)           "--fraction-- ratio of maximum CCS loading (MWh) per gross generation (MWh) (gen to grid + gen to ccs)"
@@ -3834,15 +3811,6 @@ cost_opres(s,i,"combo",t) = smax{ortype, cost_opres(s,i,ortype,t) } ;
 *======================================================
 * --- MinLoading (only used if Sw_MinLoading != 0) ---
 *======================================================
-
-parameter minloadfrac0(i) "--fraction-- initial minimum loading fraction"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%minloadfrac0.csv
-$offdelim
-$onlisting
-/ ;
 
 minloadfrac0(i)$geo(i) = minloadfrac0("geothermal") ;
 
@@ -4541,19 +4509,11 @@ storinmaxfrac(i,v,r)$[(storage_standalone(i) or hyd_add_pump(i))$(not storinmaxf
 
 * --- Hybrid PV+Battery ---
 
-table pvbcapmult(allt,pvb_config) "PV+Battery capital cost multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%pvbcapcostmult.csv
-$offdelim
-$onlisting
-;
-
 * the capital cost for PVB includes both the PV and battery portions
 * total cost = cost(PV) * cap(PV) + cost(B) * cap(B)
 *            = cost(PV) * cap(PV) + cost(B) * bcr * cap(PV)
 *            = [cost(PV) + cost(B) * bcr ] * cap(PV)
-cost_cap(i,t)$pvb(i) = (cost_cap_pvb_p(i,t) + bcr(i) * cost_cap_pvb_b(i,t)) * sum{pvb_config$pvb_agg(pvb_config,i), pvbcapmult(t,pvb_config) } ;
+cost_cap(i,t)$pvb(i) = (cost_cap_pvb_p(i,t) + bcr(i) * cost_cap_pvb_b(i,t)) * sum{pvb_config$pvb_agg(pvb_config,i), pvbcapcostmult(t,pvb_config) } ;
 
 scalar pvb_itc_qual_frac "--fraction-- fraction of energy that must be charged from local PV for hybrid PV+battery" ;
 pvb_itc_qual_frac = %GSw_PVB_Charge_Constraint% ;

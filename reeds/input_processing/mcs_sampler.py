@@ -557,7 +557,7 @@ def get_dist_instructions(reeds_path: str, inputs_case: str) -> Tuple[pd.DataFra
     df_input_dist_ex['inputs_case'] = inputs_case
 
     # Read runfiles.csv to get instructions on how files must be copied.
-    runfiles, nonregion_files, region_files = copy_files.read_runfiles(reeds_path, sw)
+    runfiles, nonregion_files, region_files = reeds.io.read_runfiles(inputs_case)
 
     # Process each distribution instruction.
     for i, input_dist_row in df_input_dist.iterrows():
