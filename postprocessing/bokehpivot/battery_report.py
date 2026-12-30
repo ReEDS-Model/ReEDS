@@ -577,7 +577,7 @@ def build_html(output_dir, core_path):
         'builds in the fixed runs are exactly 4 and 8 hours, but the fleet also holds the shorter '
         'batteries prescribed before the forcing starts, so it sits below 4 and 8 hours until they '
         'are a small share of it. There are no factors here, since there is no benchmark price per '
-        'kWh of energy capacity. Fig 42 repeats this figure with new builds valued on their own.', order))
+        'kWh of energy capacity. Fig 43 repeats this figure with new builds valued on their own.', order))
 
     # ---- 13 inter-day storage linkage ----
     interday_figs = []
@@ -648,7 +648,22 @@ def build_html(output_dir, core_path):
                'Storage with one battery vintage and with a new vintage every two years, per kW.',
                'Fig 40 per kW, against installed storage capacity as a share of peak load, with '
                'the quantities and layout of Fig 28.', order),
-        figure(output_dir, 'plcoe_pitch_storage_perkwh_vintage.png', 42,
+        figure(output_dir, 'plcoe_pitch_storage_vintage_perkwh.png', 42,
+               'Storage with one battery vintage and with a new vintage every two years, per kWh of '
+               'energy capacity.',
+               'Figs 40 and 41 per kWh of energy capacity. There is no benchmark price on this '
+               'basis, so everything that is not specific to the batteries built is put on it at '
+               'four hours, the duration of LCOS base: benchmark price and PLCOS are the per-kW '
+               'ones of Fig 41 divided by 4, and the horizontal axis is installed energy capacity '
+               'as a share of four hours of peak load. LVOS and marginal LCOS are per kW divided by '
+               'the duration behind them, which is that of the fleet in the zones that build with '
+               'one vintage and that of the new builds with a new one every two years, as at the '
+               'bottom right of Figs 33 and 43. Value and cost factor are therefore the per-kW ones '
+               'times four over that duration, so their level depends on the choice of four hours '
+               'but the comparison of the two runs does not. Value&#8211;cost factor is the same as '
+               'per kW at any choice, and capacity credit is that of Fig 41; both are repeated here '
+               'against energy capacity.', order),
+        figure(output_dir, 'plcoe_pitch_storage_perkwh_vintage.png', 43,
                'LVOS and marginal LCOS by battery duration, on three denominators, with a new '
                'battery vintage every two years.',
                'Fig 33 for reruns of its three runs with a new battery vintage every two years from '
@@ -699,7 +714,7 @@ def build_html(output_dir, core_path):
   0.0875 times a finance factor of 1.0525, and capital cost includes construction financing and
   ATB&rsquo;s $100/kW (2022$) grid connection cost, which the ReEDS runs do not charge.
   <b>PLCOS</b> is LCOS base over value&#8211;cost factor, as in Fig 2. Quantities per kW are the same annual value or cost
-  per kW of power capacity, in $/kW-yr; Figs 33 and 42 also give them per kWh of energy capacity.</p>
+  per kW of power capacity, in $/kW-yr; Figs 33, 42 and 43 also give them per kWh of energy capacity.</p>
   <div class="meta"><span>{storage_tech}</span><span>scenario: {scen}</span>
     <span>{dollar_year}$</span></div>
 </header>

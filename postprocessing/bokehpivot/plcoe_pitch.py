@@ -1666,7 +1666,7 @@ def plot_grouped_vcf_grid(run_dir, valcostfac_core_path, output_path, tech='Batt
 
 
 def plot_storage_sensitivity(valcostfac_core_path, output_path, scenario, label, base_label,
-                             tech='Battery', perkw=False, base_scenario=None):
+                             tech='Battery', perkw=False, base_scenario=None, perkwh=False):
     """The core storage run, or base_scenario if given, (drawn as base_label) against another run
     (scenario, drawn as label),
     per MWh against market share, or with perkw, per kW against installed capacity as a share of
@@ -1679,6 +1679,12 @@ def plot_storage_sensitivity(valcostfac_core_path, output_path, scenario, label,
     is fitted per run and would differ between the two. Capacity credit is
     new_build_capacity_credit on each run. VCF is LCOE base times the forcing multiplier over the
     benchmark price, with no value term.
+
+    With perkwh, per kWh of energy capacity. There is no benchmark price on that basis, so it and LCOE
+    base are the per-kW ones over the four hours of the LCOE-base battery, and the axis is installed
+    energy capacity over four hours of peak load. LVOE is per kW over new_build_vintage_duration.
+    VCF is then the per-kW one, and value and cost factor are the per-kW ones times four over that
+    duration.
     """
     full_path = os.path.join(os.path.dirname(os.path.abspath(valcostfac_core_path)), 'valcostfac.csv')
     if not os.path.exists(full_path):
@@ -1710,9 +1716,28 @@ def plot_storage_sensitivity(valcostfac_core_path, output_path, scenario, label,
               else pd.Series(dtype=float))
         d['capacity_credit'] = d['year'].map(cc)
         d['cap_peak'] = d['year'].map(storage_cap_peak(scen, tech, peak_scenario=base.iloc[0]))
+        if perkwh:
+            dur = d['year'].map(new_build_vintage_duration(paths[scen], prefix))
+            for c in ['value_factor', 'cost_factor']:
+                d[c + '_perkwh'] = d[c + '_perkw'] * 4 / dur
+            d['value_cost_factor_perkwh'] = d['value_cost_factor_perkw']
+            for c in ['lvoe', 'lcoe_marg']:
+                d[c + '_perkwh'] = d[c + '_perkw'] / dur
+            for c in ['plcoe', 'benchmark_price']:
+                d[c + '_perkwh'] = d[c + '_perkw'] / 4
+            cap, energy = [pd.read_csv(os.path.join(paths[scen], 'outputs', f'{f}.csv'),
+                                       names=['i', 'v', 'r', 't', 'val'], header=0)
+                           for f in ['cap_ivrt', 'cap_energy_ivrt']]
+            cap, energy = [x[x['i'].str.lower().str.startswith(prefix)].groupby('t')['val'].sum()
+                           for x in [cap, energy]]
+            d['energy_peak'] = d['cap_peak'] * d['year'].map(energy / cap) / 4
         rows.append(d.assign(scenario=scen, variant=label))
     data = pd.concat(rows, ignore_index=True).sort_values(['variant', 'year'])
-    if perkw:
+    if perkwh:
+        sfx, basis, x = '_perkwh', 'per kWh', 'energy_peak'
+        xlabel = 'Installed energy (% of 4 h of peak load)'
+        unit, ymax = f'{dollar_year}$/kWh-yr', storage_dollar_ymax_perkw / 4
+    elif perkw:
         sfx, basis, x, xlabel = '_perkw', 'per kW', 'cap_peak', 'Installed capacity (% of peak load)'
         unit, ymax = f'{dollar_year}$/kW-yr', storage_dollar_ymax_perkw
     else:
@@ -3033,11 +3058,12 @@ def make_figs(valcostfac_core_path, output_dir=None):
                         *[(s, 'New vintage every two years', 'One vintage for all years (default)',
                            'vintage', None) for s, b in storage_vintage_scenarios.items()
                           if b not in storage_duration_scenarios]]:
-                    for perkw, sfx in [(False, '_permwh'), (True, '_perkw')]:
+                    for sfx in ['_permwh', '_perkw'] + ['_perkwh'] * (name == 'vintage'):
                         fig_sens, sens_tab = plot_storage_sensitivity(
                             valcostfac_core_path,
                             os.path.join(output_dir, f'plcoe_pitch_storage_{name}{sfx}.png'), sens,
-                            label, base_label, tech=tech, perkw=perkw, base_scenario=base_scen)
+                            label, base_label, tech=tech, perkw=sfx == '_perkw', base_scenario=base_scen,
+                            perkwh=sfx == '_perkwh')
                         if fig_sens is not None:
                             plt.close(fig_sens)
                             sens_tab.to_csv(
