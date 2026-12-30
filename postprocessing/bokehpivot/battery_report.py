@@ -577,7 +577,7 @@ def build_html(output_dir, core_path):
         'builds in the fixed runs are exactly 4 and 8 hours, but the fleet also holds the shorter '
         'batteries prescribed before the forcing starts, so it sits below 4 and 8 hours until they '
         'are a small share of it. There are no factors here, since there is no benchmark price per '
-        'kWh of energy capacity.', order))
+        'kWh of energy capacity. Fig 42 repeats this figure with new builds valued on their own.', order))
 
     # ---- 13 inter-day storage linkage ----
     interday_figs = []
@@ -628,6 +628,35 @@ def build_html(output_dir, core_path):
                'Fig 38 per kW, against installed storage capacity as a share of peak load, with '
                'the quantities and layout of Fig 28.', order)]
 
+    # ---- 15 battery vintages ----
+    vint_figs = [
+        figure(output_dir, 'plcoe_pitch_storage_vintage_permwh.png', 40,
+               'Storage with one battery vintage and with a new vintage every two years, per MWh.',
+               'The core storage run run twice: as it is, with one battery vintage for all years, '
+               'and with a new battery vintage every two years from 2027 (<span class="eq">'
+               'ivt_suffix=battery_vintages</span>), so the batteries built for each solve year '
+               'have their own. The value of new builds is that of their vintage scaled by new '
+               'over installed MW: with one vintage that is the average of the whole fleet in the '
+               'zones that build, and with a new vintage every two years it is the new builds '
+               'alone. Separate vintages also stop batteries of different ages in a zone from '
+               'sharing energy capacity, and fix each one&rsquo;s fixed O&amp;M per kW at its '
+               'build-year average. The multi-vintage run also has a correction to how ReEDS '
+               'retires batteries at the end of their life and newer solver settings, both '
+               'expected to have small effects. Per MWh, against market share, with the quantities '
+               'and layout of Fig 27.', order),
+        figure(output_dir, 'plcoe_pitch_storage_vintage_perkw.png', 41,
+               'Storage with one battery vintage and with a new vintage every two years, per kW.',
+               'Fig 40 per kW, against installed storage capacity as a share of peak load, with '
+               'the quantities and layout of Fig 28.', order),
+        figure(output_dir, 'plcoe_pitch_storage_perkwh_vintage.png', 42,
+               'LVOS and marginal LCOS by battery duration, on three denominators, with a new '
+               'battery vintage every two years.',
+               'Fig 33 for reruns of its three runs with a new battery vintage every two years from '
+               '2027, as in Fig 40. Everything here describes the new builds alone, so the fixed '
+               'runs sit at exactly 4 and 8 hours (bottom right) and their per-kWh values are their '
+               'per-kW values divided by 4 and 8. The 4-hour line starts in 2030 and the 8-hour line '
+               'in 2032, because those runs build no batteries in the earlier years.', order)]
+
     companion = (f'<a href="{valcostfac_report_url}" target="_blank" rel="noopener">'
                  f'{vr.report_title}</a>' if valcostfac_report_url else vr.report_title)
 
@@ -670,7 +699,7 @@ def build_html(output_dir, core_path):
   0.0875 times a finance factor of 1.0525, and capital cost includes construction financing and
   ATB&rsquo;s $100/kW (2022$) grid connection cost, which the ReEDS runs do not charge.
   <b>PLCOS</b> is LCOS base over value&#8211;cost factor, as in Fig 2. Quantities per kW are the same annual value or cost
-  per kW of power capacity, in $/kW-yr; Fig 33 also gives them per kWh of energy capacity.</p>
+  per kW of power capacity, in $/kW-yr; Figs 33 and 42 also give them per kWh of energy capacity.</p>
   <div class="meta"><span>{storage_tech}</span><span>scenario: {scen}</span>
     <span>{dollar_year}$</span></div>
 </header>
@@ -695,7 +724,12 @@ def build_html(output_dir, core_path):
      'capacity-credit formulation of the reserve margin '
      '(<span class="eq">GSw_PRM_CapCredit=1</span>) the reserve-margin value comes from seasonal '
      'firm capacity rather than stress-period dispatch, net of the duration-bin dual for storage, '
-     'and CSP and hybrid PV-battery are not covered.</p></div>',
+     'and CSP and hybrid PV-battery are not covered.</p>'
+     '<p>For batteries, &ldquo;new builds&rdquo; is an approximation. The value of new builds is '
+     'that of their vintage scaled by new over installed MW, and these runs have one battery '
+     'vintage for all years, so a battery&rsquo;s credit here is the average over the whole fleet '
+     'of the zones that build, weighted by new MW. The runs of section 15 give each two years of '
+     'battery builds their own vintage, so their credit is for new builds alone.</p></div>',
      cc_fig, cc_table, cc_gw_fig, cc_cap_fig, cc_sc_fig, cc_sc_table)}
 
 {sec('06', 'By transmission region', spread_fig, reg_vf_fig, reg_grid_fig, reg_comp_nat_fig, reg_comp_reg_fig, reg_lv_fig, reg_fig, reg_table, rdur_fig)}
@@ -739,6 +773,13 @@ def build_html(output_dir, core_path):
      'periods (weks) rather than single days, for both the representative and the stress '
      'periods, so storage dispatch runs in order across five days at a time.</p></div>',
      *wek_figs)}
+
+{sec('15', 'Battery vintages',
+     '<div class="col"><p>A sensitivity on how battery builds are grouped: a new vintage every two '
+     'years rather than one for all years, so that new batteries are valued on their own rather '
+     'than at the average of the fleet they join. Run with model-chosen duration, against the core '
+     'storage run, then with all three durations together as in Fig 33.</p></div>',
+     *vint_figs)}
 
 <section style="border-bottom:none">
   <footer>Generated by <code>battery_report.py</code> from the figures and tables of the

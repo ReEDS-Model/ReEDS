@@ -42,6 +42,7 @@ storage_formulation_scenario = 'battery_cc' #Scenario in the scenarios file that
 storage_duration_scenarios = {'battery_4h': 4, 'battery_8h': 8} #Scenarios in the scenarios file that rerun the storage forcing case with new battery builds fixed at this duration in hours (GSw_BatteryDuration) rather than chosen by the model. Sensitivities like storage_formulation_scenario: left out of the all-scenario capacity-credit figure and each drawn against the core storage run in its own comparison figure, skipped if absent.
 storage_interday_scenarios = {'battery_interday': 'battery', 'battery_interday_4h': 'battery_4h'} #Scenarios in the scenarios file that rerun a storage case with inter-day storage linkage (GSw_InterDayLinkage=1), each mapped to the run it repeats, which it is drawn against in its own comparison figure. Sensitivities like storage_formulation_scenario: left out of the all-scenario capacity-credit figure, skipped if absent. A run listed in storage_duration_scenarios is labelled with its fixed duration.
 storage_wek_scenarios = {'battery_wek8': 'battery'} #Scenarios in the scenarios file that rerun a storage case with five-day representative and stress periods (GSw_HourlyType=wek), each mapped to the run it repeats, which it is drawn against in its own comparison figure. Sensitivities like storage_formulation_scenario: left out of the all-scenario capacity-credit figure, skipped if absent.
+storage_vintage_scenarios = {'battery_vint': 'battery', 'battery_4h_vint': 'battery_4h', 'battery_8h_vint': 'battery_8h'} #Scenarios in the scenarios file that rerun a storage case with a new battery vintage every two years from 2027 (ivt_suffix=battery_vintages) rather than one battery vintage for all years, each mapped to the run it repeats. The rerun of the core storage run is drawn against it in its own comparison figure, and all of them in a second version of the three-denominator figure by battery duration. Sensitivities like storage_formulation_scenario: left out of the all-scenario capacity-credit figure, skipped if absent.
 storage_share_prefixes = ('battery', 'pumped-hydro', 'caes', 'evmc_storage') #Raw tech prefixes excluded from the regional market-share denominator, mirroring storage_techs in report_switches.
 regional_cc_level = 'transreg' #hierarchy.csv column the storage regional capacity-credit figure groups zones by. transreg (11 in the z54 zone set) is the coarsest level that nests inside interconnects - census divisions do not - and equals ccreg, the region the capacity-credit formulation sizes its storage duration bins over.
 cc_scenario_min_new_gw = 1.0 #In the all-scenario capacity-credit figure, drop a year where the tech added less than this many GW. In the thermal-forced runs storage adds a few hundred MW in some years, and the credit of so little capacity swings between 0.75 and 0.98 on which one or two regions happened to build.
@@ -939,7 +940,7 @@ def capacity_credit_by_scenario(techs=None):
         for _, sc in scen.iterrows():
             if sc['name'] in (storage_formulation_scenario, storage_startcost_scenario,
                               storage_pv_scenario, *storage_duration_scenarios, *storage_interday_scenarios,
-                              *storage_wek_scenarios):
+                              *storage_wek_scenarios, *storage_vintage_scenarios):
                 continue  #a storage sensitivity, compared in its own figure
             try:
                 credit = new_build_capacity_credit(sc['path'], prefix)
@@ -1336,7 +1337,7 @@ def grouped_capacity_credit(run_dir, prefix='battery', level=None):
 
 def grouped_capacity_credit_by_scenario(core_dir, prefix='battery', level=None):
     """grouped_capacity_credit for the core storage run and each storage duration, inter-day and
-    five-day-period sensitivity, stacked with a scenario column. Runs missing from the scenarios file are skipped.
+    five-day-period and multi-vintage sensitivity, stacked with a scenario column. Runs missing from the scenarios file are skipped.
 
     Penetration is over the stress-period peak, which includes the planning reserve margin
     (12% everywhere in these runs), so penetration over the peak without it is about 1.12 times
@@ -1346,7 +1347,7 @@ def grouped_capacity_credit_by_scenario(core_dir, prefix='battery', level=None):
     scen = pd.read_csv(scenarios_path).set_index('name')['path']
     runs = {n: p for n, p in scen.items() if os.path.normpath(p) == os.path.normpath(core_dir)}
     runs.update({n: scen[n] for n in [*storage_duration_scenarios, *storage_interday_scenarios,
-                                         *storage_wek_scenarios]
+                                         *storage_wek_scenarios, *storage_vintage_scenarios]
                  if n in scen})
     rows = []
     for name, path in runs.items():
@@ -1767,7 +1768,7 @@ def new_build_vintage_duration(run_dir, prefix='battery'):
     return g['new_mwh'] / g['new']
 
 
-def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefix='battery'):
+def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefix='battery', reruns=None):
     """LVOE and marginal LCOE of storage by model year for the core storage run and each
     fixed-duration run, on three denominators, one per row: MWh discharged, kW, and kWh of energy
     capacity. The right column has what turns per kW into the other two: hours of discharge a year
@@ -1778,6 +1779,9 @@ def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefi
     belongs to. LCOE base is the four-hour battery throughout: per kW at a capacity factor of 4/24,
     and that over 4 per kWh. There are no factors, as there is no benchmark price per kWh of energy
     capacity.
+
+    reruns maps scenarios to the run each one repeats, as storage_vintage_scenarios does; given, each
+    run is replaced by its rerun.
     """
     full = pd.read_csv(os.path.join(os.path.dirname(os.path.abspath(valcostfac_core_path)),
                                     'valcostfac.csv'))
@@ -1788,6 +1792,10 @@ def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefi
     series = [(base, 'Model-chosen duration', '#2A6F8E', 'o', '-')]
     series += [(s, f'Fixed {h}-hour duration', color, marker, ls) for (s, h), color, marker, ls in
                zip(storage_duration_scenarios.items(), ['#D98A00', '#C0392B'], ['^', 's'], ['-.', '--'])]
+    if reruns:
+        rerun_of = {b: s for s, b in reruns.items()}
+        series = [(rerun_of[s], *rest) for s, *rest in series if s in rerun_of]
+        base = rerun_of.get(base)
     rows = []
     for scen, label, *_ in series:
         d = full[(full['tech'] == tech) & (full['scenario'] == scen) & (full['year'] >= first_year(scen))]
@@ -1829,8 +1837,11 @@ def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefi
         ymax = cap or data[[c + sfx for c in ['lvoe', 'lcoe_marg', 'lcoe_base']]].max().max() * 1.05
         for ax, col, name in zip(row, ['lvoe', 'lcoe_marg'], ['LVOS', 'Marginal LCOS']):
             lines(ax, col + sfx, f'{name}, {basis}', f'{dollar_year}{unit}', ymax, 'lcoe_base' + sfx)
-    lines(axes[0, 2], 'discharge_hours', 'Fleet discharge per year where new batteries are built', 'Hours at full power')
-    lines(axes[2, 2], 'duration', 'Fleet duration where new batteries are built', 'Hours')
+    who = '{} of new batteries' if reruns else 'Fleet {} where new batteries are built'
+    for ax, col, what, ylabel in [(axes[0, 2], 'discharge_hours', 'discharge per year', 'Hours at full power'),
+                                  (axes[2, 2], 'duration', 'duration', 'Hours')]:
+        title = who.format(what)
+        lines(ax, col, title[0].upper() + title[1:], ylabel)
     axes[1, 2].axis('off')
     axes[1, 2].legend(*axes[0, 0].get_legend_handles_labels(), loc='center', fontsize=10, frameon=False)
     fig.tight_layout()
@@ -3018,7 +3029,10 @@ def make_figs(valcostfac_core_path, output_dir=None):
                            f'duration{h}h', None) for s, h in storage_duration_scenarios.items()],
                         *interday_runs,
                         *[(s, 'Five-day periods', 'One-day periods (default)',
-                           s.replace('battery_', ''), b) for s, b in storage_wek_scenarios.items()]]:
+                           s.replace('battery_', ''), b) for s, b in storage_wek_scenarios.items()],
+                        *[(s, 'New vintage every two years', 'One vintage for all years (default)',
+                           'vintage', None) for s, b in storage_vintage_scenarios.items()
+                          if b not in storage_duration_scenarios]]:
                     for perkw, sfx in [(False, '_permwh'), (True, '_perkw')]:
                         fig_sens, sens_tab = plot_storage_sensitivity(
                             valcostfac_core_path,
@@ -3081,12 +3095,15 @@ def make_figs(valcostfac_core_path, output_dir=None):
                         plt.close(fig_sp)
                         sp_tab.to_csv(os.path.join(output_dir, f'plcoe_pitch_storage_vf_spread_{h}h.csv'),
                                       index=False)
-                fig_kwh, kwh_tab = plot_storage_perkwh(
-                    valcostfac_core_path, os.path.join(output_dir, 'plcoe_pitch_storage_perkwh.png'),
-                    tech=tech, prefix=prefix)
-                if fig_kwh is not None:
-                    plt.close(fig_kwh)
-                    kwh_tab.to_csv(os.path.join(output_dir, 'plcoe_pitch_storage_perkwh.csv'), index=False)
+                for sfx, reruns in [('', None), ('_vintage', storage_vintage_scenarios)]:
+                    fig_kwh, kwh_tab = plot_storage_perkwh(
+                        valcostfac_core_path,
+                        os.path.join(output_dir, f'plcoe_pitch_storage_perkwh{sfx}.png'),
+                        tech=tech, prefix=prefix, reruns=reruns)
+                    if fig_kwh is not None:
+                        plt.close(fig_kwh)
+                        kwh_tab.to_csv(os.path.join(output_dir, f'plcoe_pitch_storage_perkwh{sfx}.csv'),
+                                       index=False)
                 fig_comp, comp_tab = plot_vf_components(
                     df_vcf, os.path.join(output_dir, 'plcoe_pitch_storage_vf_components.png'),
                     tech=tech)
