@@ -52,18 +52,18 @@ def build_html(output_dir, core_path):
 
     # ---- 02 value factor and value-cost factor ----
     dol_fig = figure(output_dir, 'plcoe_pitch_storage_dollars.png', 2,
-                     'LCOE base, marginal LCOE, LVOE, benchmark price and PLCOE for storage, per MWh '
+                     'LCOS base, marginal LCOS, LVOS, benchmark price and PLCOS for storage, per MWh '
                      'and per kW, by model year and by share.',
-                     'Top row, in $/MWh: LCOE base, the unforced ATB cost; LVOE, value per MWh of '
+                     'Top row, in $/MWh: LCOS base, the unforced ATB cost; LVOS, value per MWh of '
                      'discharge; and the benchmark price (Pb), the benchmark value per MWh of load. '
-                     'Bottom row, in $/kW-yr, per kW of new power capacity: LCOE base at a capacity '
-                     'factor of 4/24, a four-hour battery cycling once a day; LVOE, value per kW-yr; '
+                     'Bottom row, in $/kW-yr, per kW of new power capacity: LCOS base at a capacity '
+                     'factor of 4/24, a four-hour battery cycling once a day; LVOS, value per kW-yr; '
                      'and the benchmark price, the benchmark value over the reserve-margin requirement '
-                     'MW, as in section 08. On the margin the LVOE of new builds equals their LCOE '
-                     'after the forcing cost reduction, so marginal LCOE is LVOE divided by the forcing '
-                     'multiplier: the LCOE if forcing were a constraint rather than a cost reduction. '
-                     'PLCOE, LCOE base over value&#8211;cost factor, is Pb divided by the same '
-                     'multiplier, so PLCOE/Pb = marginal LCOE/LVOE. Left column against model year. '
+                     'MW, as in section 08. On the margin the LVOS of new builds equals their LCOS '
+                     'after the forcing cost reduction, so marginal LCOS is LVOS divided by the forcing '
+                     'multiplier: the LCOS if forcing were a constraint rather than a cost reduction. '
+                     'PLCOS, LCOS base over value&#8211;cost factor, is Pb divided by the same '
+                     'multiplier, so PLCOS/Pb = marginal LCOS/LVOS. Left column against model year. '
                      'Right column against market share, storage discharge as a share of total '
                      'generation excluding storage, for per MWh, and against installed storage '
                      'capacity as a share of national peak load, as in section 05, for per kW. The y '
@@ -72,23 +72,23 @@ def build_html(output_dir, core_path):
     fac_fig = figure(output_dir, 'plcoe_pitch_storage_factors.png', 3,
                      'Value factor, value&#8211;cost factor, cost factor and benefit&#8211;cost ratio '
                      'for storage, per MWh and per kW, by model year and by share.',
-                     'The ratios of the quantities in Fig 2, in the same layout. Value factor is LVOE '
-                     'over the benchmark price; value&#8211;cost factor is LCOE base times the forcing '
-                     'multiplier over the benchmark price; cost factor is LVOE over LCOE base times the '
+                     'The ratios of the quantities in Fig 2, in the same layout. Value factor is LVOS '
+                     'over the benchmark price; value&#8211;cost factor is LCOS base times the forcing '
+                     'multiplier over the benchmark price; cost factor is LVOS over LCOS base times the '
                      'forcing multiplier, so value&#8211;cost factor = value factor/cost factor. The '
-                     'per-kW versions take the per-kW LVOE, LCOE base and benchmark price of Fig 2. '
-                     'Benefit&#8211;cost ratio is LVOE over marginal LCOE, which is the forcing '
+                     'per-kW versions take the per-kW LVOS, LCOS base and benchmark price of Fig 2. '
+                     'Benefit&#8211;cost ratio is LVOS over marginal LCOS, which is the forcing '
                      'multiplier on either basis. The dotted line is 1.', order)
     vcf_fig = figure(output_dir, ['plcoe_pitch_VCF_storage_unfitted.png',
                                   'plcoe_pitch_VCF_power_storage.png'], 4,
                      'Value factor and value&#8211;cost factor for storage, without and with fits.',
                      'Left: the series as points joined in order of market share, with no fits, no '
-                     'shaded band and no LCOE-base scaling: value factor, value&#8211;cost factor and '
+                     'shaded band and no LCOS-base scaling: value factor, value&#8211;cost factor and '
                      'the reciprocal of the cost factor, each as computed. The gap between the '
                      'value-factor and value&#8211;cost-factor lines is the cost side read directly '
                      'from the data. Right: the construction of the headline value&#8211;cost factor '
                      'figure in the main report, drawn by the same function: power fits of value '
-                     'factor and value&#8211;cost factor against market share, with LCOE base scaled '
+                     'factor and value&#8211;cost factor against market share, with LCOS base scaled '
                      'so the two fits share an intercept at zero market share and the band between '
                      'them read as cost escalation. Storage is drawn on its own axes because its '
                      'value factor starts above one and its market share stops near 15%. The grey '
@@ -267,8 +267,8 @@ def build_html(output_dir, core_path):
                         'zone&rsquo;s value factor is that of its fleet, weighted by what it built '
                         'that year. Zones that built a megawatt or less, or only energy capacity, '
                         'are left out. The value&#8211;cost factor has no boxes: with the marginal '
-                        'LCOE as its cost it is the national value in every zone. The per-kW '
-                        'value&#8211;cost factor takes LCOE base per kW at the four-hour capacity '
+                        'LCOS as its cost it is the national value in every zone. The per-kW '
+                        'value&#8211;cost factor takes LCOS base per kW at the four-hour capacity '
                         'factor of Fig 2, whatever duration was built.', order)
     reg_vf_fig = figure(output_dir, 'plcoe_pitch_storage_regional_vf.png', 12,
                         'Value factor of new storage by transmission region.',
@@ -283,7 +283,7 @@ def build_html(output_dir, core_path):
                           'Value factor, cost factor and value&#8211;cost factor of new storage '
                           'by transmission region.',
                           'Every region on one panel, with the national curve in black. Value '
-                          'factor is as in Fig 12. Value&#8211;cost factor is national: LCOE base, '
+                          'factor is as in Fig 12. Value&#8211;cost factor is national: LCOS base, '
                           'the forcing multiplier and the benchmark price do not vary by region, so '
                           'each region takes the national value in the years it built, and a '
                           'region&rsquo;s cost factor is its value factor divided by that national '
@@ -423,7 +423,7 @@ def build_html(output_dir, core_path):
                     'benchmark price, value over load MWh. Per kW divides value by new power '
                     'capacity and the benchmark by the reserve-margin requirement MW (the highest '
                     'stress-period load in each zone, summed), the same national ratio of sums. The '
-                    'per-kW LCOE base is LCOE base at a capacity factor of 4/24, a four-hour battery '
+                    'per-kW LCOS base is LCOS base at a capacity factor of 4/24, a four-hour battery '
                     'cycling once a day, so the per-kW value&#8211;cost factor is the per-MWh one '
                     'times those 1,460 hours over load MWh per requirement MW. Same run and market '
                     'share as the top-right panel of Fig 2.', order)
@@ -455,11 +455,11 @@ def build_html(output_dir, core_path):
                       'which credits storage by duration bin against a fixed planning reserve '
                       'margin rather than by its dispatch in stress periods. Per MWh, against '
                       'market share. Top row: value factor, cost factor and value&#8211;cost '
-                      'factor as computed, without the LCOE-base scaling in the right panel of Fig'
+                      'factor as computed, without the LCOS-base scaling in the right panel of Fig'
                       ' 4, which is fitted per run, and capacity credit as in section 05. Bottom '
-                      'row: LVOE, marginal LCOE, PLCOE and benchmark price as in Fig 2, with its '
-                      'axis cap. Only the first column is a ratio pair: value factor is LVOE over '
-                      'the benchmark price. The value&#8211;cost factor is LCOE base times the '
+                      'row: LVOS, marginal LCOS, PLCOS and benchmark price as in Fig 2, with its '
+                      'axis cap. Only the first column is a ratio pair: value factor is LVOS over '
+                      'the benchmark price. The value&#8211;cost factor is LCOS base times the '
                       'forcing multiplier over the benchmark price and carries no value term, so '
                       'the two runs can differ in it only through the benchmark price. Under the '
                       'capacity-credit formulation, credited storage MW are a share of a regional '
@@ -487,11 +487,11 @@ def build_html(output_dir, core_path):
                     ' other figure here, and with gas-CC start costs added (<span '
                     'class="eq">GSw_StartCost=4</span>). Nothing else differs between the two '
                     'runs. Per MWh, against market share. Top row: value factor, cost factor and '
-                    'value&#8211;cost factor as computed, without the LCOE-base scaling in the '
+                    'value&#8211;cost factor as computed, without the LCOS-base scaling in the '
                     'right panel of Fig 4, which is fitted per run, and capacity credit as in '
-                    'section 05. Bottom row: LVOE, marginal LCOE, PLCOE and benchmark price as in '
+                    'section 05. Bottom row: LVOS, marginal LCOS, PLCOS and benchmark price as in '
                     'Fig 2, with its axis cap. Only the first column is a ratio pair: value factor'
-                    ' is LVOE over the benchmark price. The value&#8211;cost factor is LCOE base '
+                    ' is LVOS over the benchmark price. The value&#8211;cost factor is LCOS base '
                     'times the forcing multiplier over the benchmark price and carries no value '
                     'term, so the two runs can differ in it only through the benchmark price.', order)
     sc_kw_fig = figure(output_dir, 'plcoe_pitch_storage_startcost_perkw.png', 24,
@@ -507,13 +507,13 @@ def build_html(output_dir, core_path):
                     'Storage in the run that forces it, the basis of every other figure here, '
                     'against storage as built without forcing in the run that forces PV. Per MWh, '
                     'against market share. Top row: value factor, cost factor and value&#8211;cost'
-                    ' factor as computed, without the LCOE-base scaling in the right panel of Fig '
+                    ' factor as computed, without the LCOS-base scaling in the right panel of Fig '
                     '4, which is fitted per run, and capacity credit as in section 05. Bottom row:'
-                    ' LVOE, marginal LCOE, PLCOE and benchmark price as in Fig 2, with its axis '
-                    'cap. Only the first column is a ratio pair: value factor is LVOE over the '
+                    ' LVOS, marginal LCOS, PLCOS and benchmark price as in Fig 2, with its axis '
+                    'cap. Only the first column is a ratio pair: value factor is LVOS over the '
                     'benchmark price. Storage is not forced in the PV forcing run, so its forcing '
-                    'multiplier is 1: there its value&#8211;cost factor is LCOE base over the '
-                    'benchmark price, its marginal LCOE equals its LVOE and its PLCOE equals the '
+                    'multiplier is 1: there its value&#8211;cost factor is LCOS base over the '
+                    'benchmark price, its marginal LCOS equals its LVOS and its PLCOS equals the '
                     'benchmark price.', order)
     pv_kw_fig = figure(output_dir, 'plcoe_pitch_storage_pv_perkw.png', 26,
                        'Storage in the storage forcing run and in the PV forcing run, per kW.',
@@ -535,11 +535,11 @@ def build_html(output_dir, core_path):
                    f'class="eq">GSw_BatteryDuration={h}</span>). Builds prescribed before the '
                    'forcing starts keep their own durations. Nothing else differs between the two '
                    'runs. Per MWh, against market share. Top row: value factor, cost factor and '
-                   'value&#8211;cost factor as computed, without the LCOE-base scaling in the right'
+                   'value&#8211;cost factor as computed, without the LCOS-base scaling in the right'
                    ' panel of Fig 4, which is fitted per run, and capacity credit as in section 05.'
-                   ' Bottom row: LVOE, marginal LCOE, PLCOE and benchmark price as in Fig 2, with '
-                   'its axis cap. Only the first column is a ratio pair: value factor is LVOE over '
-                   'the benchmark price. LCOE base is the same four-hour battery in both runs, so '
+                   ' Bottom row: LVOS, marginal LCOS, PLCOS and benchmark price as in Fig 2, with '
+                   'its axis cap. Only the first column is a ratio pair: value factor is LVOS over '
+                   'the benchmark price. LCOS base is the same four-hour battery in both runs, so '
                    'a difference in what each run builds costs per MWh shows up in the cost factor.',
                    order),
             figure(output_dir, f'plcoe_pitch_storage_duration{h}h_perkw.png', n + 1,
@@ -547,7 +547,7 @@ def build_html(output_dir, core_path):
                    f'Fig {n} per kW, against installed storage capacity as a share of peak load (as'
                    ' in section 05) rather than market share, since market share is discharge: the'
                    f' per-kW factors of section 08, capacity credit as in Fig {n}, and the per-kW '
-                   'dollar quantities of Fig 2, with its axis cap. LCOE base per kW is the '
+                   'dollar quantities of Fig 2, with its axis cap. LCOS base per kW is the '
                    'four-hour battery in both runs.', order)]
     for i, h in enumerate([4, 8]):
         dur_sens_figs.append(figure(
@@ -559,7 +559,7 @@ def build_html(output_dir, core_path):
             'value&#8211;cost factor of that run, with the same axis cap and exclusions. As there, '
             'a dot is the value of the zone&rsquo;s fleet in the shared vintage, which also holds '
             'the batteries prescribed before the forcing starts, at their own durations. The '
-            'per-kW value&#8211;cost factor takes LCOE base per kW at the four-hour capacity '
+            'per-kW value&#8211;cost factor takes LCOS base per kW at the four-hour capacity '
             'factor of Fig 2 in this run too.', order))
 
     # ---- 13 inter-day storage linkage ----
@@ -642,13 +642,25 @@ def build_html(output_dir, core_path):
   one plots. A companion report, {companion}, covers every technology on shared terms. Numbers
   are computed from the tables the pipeline writes with the figures, so re-running the report
   restates them.</p>
+  <p class="stand" style="font-size:1rem"><b>Terms.</b> This report uses LVOS, LCOS and PLCOS for
+  storage where the companion report uses LVOE, LCOE and PLCOE; the methods are the same.
+  <b>LVOS</b>, levelized value of storage, is value per MWh discharged, net of the cost of charging.
+  <b>LCOS</b>, levelized cost of storage, is the annualized capital and operating cost per MWh
+  discharged. Unlike most published LCOS figures, it does not include the cost of buying the
+  energy a battery charges with, because that is already netted from LVOS. <b>LCOS base</b> is
+  for a four-hour battery discharging once a day at the ATB 2024 Moderate costs: (9.21% &times;
+  capital cost + fixed O&amp;M) / (8,760 h &times; 4/24), where 9.21% is a capital recovery factor of
+  0.0875 times a finance factor of 1.0525, and capital cost includes construction financing and
+  ATB&rsquo;s $100/kW (2022$) grid connection cost, which the ReEDS runs do not charge.
+  <b>PLCOS</b> is LCOS base over value&#8211;cost factor, as in Fig 2. Quantities per kW are the same annual value or cost
+  per kW of power capacity, in $/kW-yr.</p>
   <div class="meta"><span>{storage_tech}</span><span>scenario: {scen}</span>
     <span>{dollar_year}$</span></div>
 </header>
 
 {sec('01', 'National generation and capacity', mix_fig)}
 
-{sec('02', 'PLCOE, value factor and value&#8211;cost factor', dol_fig, fac_fig, vcf_fig)}
+{sec('02', 'PLCOS, value factor and value&#8211;cost factor', dol_fig, fac_fig, vcf_fig)}
 
 {sec('03', 'Value factor by component', comp_fig, comp_table)}
 
@@ -693,7 +705,7 @@ def build_html(output_dir, core_path):
 
 {sec('12', 'Fixed battery duration',
      '<div class="col"><p>A sensitivity on battery duration, which the model otherwise chooses: '
-     'new builds fixed at four hours, the duration of LCOE base, and at eight, each against '
+     'new builds fixed at four hours, the duration of LCOS base, and at eight, each against '
      'the run with model-chosen duration, then the zone spread of each as in Fig 11.</p></div>',
      *dur_sens_figs)}
 

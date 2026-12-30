@@ -1721,8 +1721,8 @@ def plot_storage_sensitivity(valcostfac_core_path, output_path, scenario, label,
                     ('cost_factor' + sfx, f'Cost factor, {basis}'),
                     ('value_cost_factor' + sfx, f'Value-cost factor, {basis}'),
                     ('capacity_credit', 'Capacity credit')],
-                   [('lvoe' + sfx, f'LVOE, {basis}'), ('lcoe_marg' + sfx, f'Marginal LCOE, {basis}'),
-                    ('plcoe' + sfx, f'PLCOE, {basis}'),
+                   [('lvoe' + sfx, f'LVOS, {basis}'), ('lcoe_marg' + sfx, f'Marginal LCOS, {basis}'),
+                    ('plcoe' + sfx, f'PLCOS, {basis}'),
                     ('benchmark_price' + sfx, f'Benchmark price (Pb), {basis}')]]
     fig, axes = plt.subplots(2, 4, figsize=(15.0, 7.6))
     axes[1, 0].set_ylabel(unit)
@@ -1924,11 +1924,11 @@ def plot_storage_dollars(df, output_path, tech='Battery', peak_scenario=None):
             'plcoe': d['lcoe_base_orig'] / d['lcoe_base'] * d['benchmark_price' + sfx],
             'force_mult': d['force_mult']})
     value_color = '#2A6F8E'
-    lines = [('lcoe_base', 'LCOE base', dict(color=cost_color, lw=1.8, marker='o', ms=4)),
-             ('lcoe_marg', 'LCOE (marginal)', dict(color=cost_color, lw=1.4, alpha=0.35)),
-             ('lvoe', 'LVOE', dict(color=value_color, lw=1.8, marker='s', ms=4)),
+    lines = [('lcoe_base', 'LCOS base', dict(color=cost_color, lw=1.8, marker='o', ms=4)),
+             ('lcoe_marg', 'LCOS (marginal)', dict(color=cost_color, lw=1.4, alpha=0.35)),
+             ('lvoe', 'LVOS', dict(color=value_color, lw=1.8, marker='s', ms=4)),
              ('benchmark_price', 'Benchmark price (Pb)', dict(color=value_color, lw=1.6, ls='--')),
-             ('plcoe', 'PLCOE', dict(color=build_color_map([tech])[tech], lw=2.2, marker='o', ms=4))]
+             ('plcoe', 'PLCOS', dict(color=build_color_map([tech])[tech], lw=2.2, marker='o', ms=4))]
     fig = plot_storage_grid(tabs, lines,
                             {'Per MWh': f'{dollar_year}$/MWh', 'Per kW': f'{dollar_year}$/kW-yr'},
                             {'Per MWh': storage_dollar_ymax, 'Per kW': storage_dollar_ymax_perkw},
@@ -2340,6 +2340,8 @@ def plot_vre_vcf(df, output_path, form='linear', techs=None, log_y=False, sync_a
     colors = build_color_map(techs)
     predict, equation = _fit_form(form)
     label = 'linear' if form == 'linear' else 'power (NLS)'
+    #Storage's levelized cost is labelled LCOS, as in the battery report.
+    cost_name = 'LCOS' if set(techs) <= set(vcf_separate_techs) else 'LCOE'
 
     #Wrap onto a grid rather than one long row: with the dispatchable techs included a single row
     #would be well over two feet wide.
@@ -2452,7 +2454,7 @@ def plot_vre_vcf(df, output_path, form='linear', techs=None, log_y=False, sync_a
         #nothing was fitted to the cost-factor points - but a measure of how far the ratio of the
         #two fits departs from the ratio observed.
         lines = [
-            f'LCOE base x {s:.4f}',
+            f'{cost_name} base x {s:.4f}',
             f'VF   {equation(vf_p)}  (R$^2$={r2_y(y_vf, predict(vf_p, x)):.2f})',
             f'VCF  {equation(vcf_p)}  (R$^2$={r2_y(y_vcf, predict(vcf_p, x)):.2f})',
         ]
@@ -2526,7 +2528,7 @@ def plot_vre_vcf(df, output_path, form='linear', techs=None, log_y=False, sync_a
     for i in range(0, len(techs), ncol):
         axes[i].set_ylabel('Value factor / value-cost factor')
     fig.suptitle(
-        f'Value factor vs value-cost factor, LCOE base scaled to match intercepts ({label} fits)'
+        f'Value factor vs value-cost factor, {cost_name} base scaled to match intercepts ({label} fits)'
         + (' - log scale, so the value and cost declines stack' if log_y else '')
         + (' - shared axes' if sync_axes else '')
         + basis_note,
