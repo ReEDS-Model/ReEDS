@@ -47,6 +47,16 @@ def make_r_level(case):
     return dictout
 
 
+def make_miscellaneous_sets(case):
+    """Make a variety of sets"""
+    sw = reeds.io.get_switches(case)
+    dictout = {}
+    ## rscbin
+    df = pd.Series([f'bin{i+1}' for i in range(int(sw.numbins))], name='*')
+    dictout['rscbin'] = GAMSset(df, 'set', 'Resource supply curves bins')
+    return dictout
+
+
 # def make_set_from_table(fpath:str|Path, indices:list):
 #     """
 #     Reshape a table into long format and return it formatted as a GAMS set.
@@ -77,6 +87,7 @@ def main(case):
     #%% Make sets
     dictout = {
         **make_r_level(case),
+        **make_miscellaneous_sets(case),
     }
     #%% Write them
     for key, dset in dictout.items():

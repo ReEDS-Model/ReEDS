@@ -591,16 +591,19 @@ def main(t, casedir, iteration=0):
     ### and change upgrade techs to the tech they are upgraded FROM.
     ### It would be more natural to use the tech they are upgraded TO but in most cases
     ### (e.g. for CCS and H2) we don't have empirical outage rates for the upgraded-TO tech.
-    watertech2tech = pd.concat([
-        pd.read_csv(
-            os.path.join(casedir,'inputs_case','i_coolingtech_watersource_link.csv'),
-            usecols=['*i','ii'],
-        ),
-        pd.read_csv(
-            os.path.join(casedir,'inputs_case','i_coolingtech_watersource_upgrades_link.csv'),
-            usecols=['*i','ii'],
-        ),
-    ]).apply(lambda x: x.str.lower()).set_index('*i').squeeze(1)
+    if int(sw.GSw_WaterMain):
+        watertech2tech = pd.concat([
+            pd.read_csv(
+                os.path.join(casedir,'inputs_case','i_coolingtech_watersource_link.csv'),
+                usecols=['*i','ii'],
+            ),
+            pd.read_csv(
+                os.path.join(casedir,'inputs_case','i_coolingtech_watersource_upgrades_link.csv'),
+                usecols=['*i','ii'],
+            ),
+        ]).apply(lambda x: x.str.lower()).set_index('*i').squeeze(1)
+    else:
+        watertech2tech = pd.Series()
 
     upgrade2from = (
         pd.concat([

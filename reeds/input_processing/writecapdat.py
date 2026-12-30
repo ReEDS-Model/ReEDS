@@ -1018,8 +1018,10 @@ def main(inputs_case):
     #    -- Canadian Imports --    #
     ################################
 
-    can_imports_year_mwh = pd.read_csv(os.path.join(inputs_case,'can_imports.csv'),
-                                    index_col='r').dropna()
+    can_imports_year_mwh = (
+        reeds.io.read_input(inputs_case, 'can_imports')
+        .set_index(['r','allt']).squeeze(1).unstack('allt').dropna()
+    )
     # Filter to regions in function call
     can_imports_year_mwh = can_imports_year_mwh[can_imports_year_mwh.index.isin(regions)]
     can_imports_year_mwh.columns = can_imports_year_mwh.columns.astype(int)

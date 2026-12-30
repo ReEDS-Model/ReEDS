@@ -296,8 +296,7 @@ hyd_add_pump('hydED_pumped-hydro') = yes ;
 hyd_add_pump('hydED_pumped-hydro-flex') = yes ;
 
 * Sets involved with resource supply curve definitions
-set rscbin "Resource supply curves bins" /bin1*bin%numbins%/,
-    rscfeas(i,r,rscbin) "feasibility set for technologies that have resource supply curves" ;
+set rscfeas(i,r,rscbin) "feasibility set for technologies that have resource supply curves" ;
 
 parameter yeart(t) "numeric value for year",
           year(allt) "numeric year value for allt" ;
@@ -647,17 +646,6 @@ $onlisting
 / ;
 $offempty
 
-* techs banned by state (note that this only applies to valinv later)
-$onempty
-table tech_banned(i,r) "Banned technologies by model region"
-$offlisting
-$ondelim
-$include inputs_case%ds%techs_banned.csv
-$offdelim
-$onlisting
-;
-$offempty
-
 * --- Remove banned technologies from upgrade links ---
 upgrade_link(i,ii,iii)$[ban(i) or ban(ii) or ban(iii)] = no ;
 upgrade(i)$[not sum{(ii,iii), upgrade_link(i,ii,iii) }] = no ;
@@ -775,17 +763,6 @@ tg_i('dr_shift',i)$dr_shift(i) = yes ;
 tg_i("csp",i)$[(csp1(i) or csp2(i) or csp3(i) or csp4(i))$Sw_WaterMain] = yes ;
 
 storage_interday(i)$(Sw_InterDayLinkage = 0) = no ;
-
-$onempty
-* Water requirement if all filling takes place in 1 year and minimum reservoir level is 15% of max volume
-table water_req_psh(r,rscbin) "--Mgal/MW/yr-- required water for PSH during construction to fill reservoir"
-$offlisting
-$ondelim
-$include inputs_case%ds%water_req_psh_10h_1_51.csv
-$offdelim
-$onlisting
-;
-$offempty
 
 * Recalculate PSH water requirements based on user input filling time
 scalar psh_fillyrs "number of years assumed to fill PSH reservoirs" /%GSw_PSHfillyears%/ ;
@@ -963,7 +940,6 @@ caa_coal_retire_year$[Sw_Clean_Air_Act = 0] = smax(tmodel_new, tmodel_new.val) ;
 *following set is un-assumingly important
 *it allows for the investment of bintage 'v' at time 't'
 
-*table ivtmap(i,t)
 * declared over allt to allow for external data files that extend beyond end_year
 table ivt_num(i,allt) "number associated with bin for ivt calculation"
 $offlisting
@@ -1257,16 +1233,7 @@ $offempty
 *==========================================
 
 $ifthene.Canada %GSw_Canada% == 1
-* declared over allt to allow for external data files that extend beyond end_year
 $onempty
-table can_imports(r,allt) "--MWh-- [Sw_Canada=1] Imports from Canada by year"
-$offlisting
-$ondelim
-$include inputs_case%ds%can_imports.csv
-$offdelim
-$onlisting
-;
-
 parameter can_imports_capacity(r,allt) "--MW-- [Sw_Canada=1] Peak Canadian import capacity"
 /
 $offlisting
