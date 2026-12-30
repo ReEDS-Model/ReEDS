@@ -568,12 +568,13 @@ def build_html(output_dir, core_path):
         'The model-chosen, fixed 4-hour and fixed 8-hour runs of Figs 27 to 30, per kWh of energy '
         'capacity rather than per MWh discharged or per kW. Left and middle: LVOS and marginal LCOS '
         'per kW as in Fig 2, divided by the hours in the right panel, with LCOS base for its '
-        'four-hour battery divided by 4. Right: kWh of energy capacity per kW of new builds. As in '
-        'Fig 11, the value of new builds is that of the zone&rsquo;s fleet in the shared vintage, '
-        'scaled by new over installed MW, so each zone&rsquo;s new MW are counted at the duration '
-        'of that vintage, not at the duration built that year. The vintage also holds earlier '
-        'batteries, and energy capacity can retire, so the fixed-duration runs sit below 4 and 8 '
-        'hours, most of all before 2032. There are no factors on this basis, since there is no '
+        'four-hour battery divided by 4. Right: the duration of the battery fleet in the zones '
+        'that build, weighted by new MW. As in Fig 11, the value of new builds is that of the '
+        'zone&rsquo;s fleet in the shared vintage, scaled by new over installed MW, so the energy '
+        'capacity that goes with it is at the duration of that fleet. New builds in the fixed runs '
+        'are exactly 4 and 8 hours, but the fleet also holds the shorter batteries prescribed '
+        'before the forcing starts, so it sits below 4 and 8 hours until they are a small share '
+        'of it. There are no factors on this basis, since there is no '
         'benchmark price per kWh of energy capacity.', order))
 
     # ---- 13 inter-day storage linkage ----

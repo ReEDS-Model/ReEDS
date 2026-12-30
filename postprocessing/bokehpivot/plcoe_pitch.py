@@ -1753,8 +1753,8 @@ def new_build_vintage_duration(run_dir, prefix='battery'):
     scales the value of a zone's whole vintage by its new over its installed MW, so the energy
     capacity behind that value is the zone's new MW times the duration of the vintage
     (cap_energy_ivrt over cap_ivrt), and this is the sum of that over the sum of new MW. It is not
-    the duration of the year's builds (new_build_duration): the vintage also holds earlier builds,
-    and energy capacity can retire.
+    the duration of the year's builds (new_build_duration), since the vintage also holds earlier
+    builds, including the prescribed ones, at their own durations.
     """
     out = os.path.join(run_dir, 'outputs')
     cols = ['i', 'v', 'r', 't']
@@ -1804,7 +1804,7 @@ def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefi
     for ax, (col, title, ylabel) in zip(axes, [
             ('lvoe_perkwh', 'LVOS, per kWh of energy capacity', unit),
             ('lcoe_marg_perkwh', 'Marginal LCOS, per kWh of energy capacity', unit),
-            ('duration', 'Energy capacity per kW of new builds', 'Hours')]):
+            ('duration', 'Fleet duration where new batteries are built', 'Hours')]):
         for scen, label, color, marker, ls in series:
             d = data[data['scenario'] == scen]
             ax.plot(d['year'], d[col], color=color, ls=ls, lw=1.8, marker=marker, ms=5, mec='white',
