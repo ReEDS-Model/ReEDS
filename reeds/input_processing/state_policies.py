@@ -6,6 +6,10 @@ runreeds.py merges the overrides onto defaults.yaml and records the result in
 inputs_case/state_policies.yaml. Each `get_` function reads that record and returns a
 dataframe in the format of the run input it builds, so copy_files.py can filter and write
 it like any other region-indexed input.
+
+Files the policies name are read only through read_policy_file (fixed columns) or
+read_wide_override (a st column and one column per year), which check their layout, blank cells,
+and numbers; a new input that names a file should use one of them.
 """
 
 #%% Imports
