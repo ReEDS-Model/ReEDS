@@ -85,7 +85,7 @@ inputs_case = args.inputs_case
 
 # #%% Settings for testing
 # reeds_path = reeds.io.reeds_path
-# inputs_case = os.path.join(reeds_path,'runs','v20261228_setsM1_github_MA_county_CC','inputs_case')
+# inputs_case = os.path.join(reeds_path,'runs','v20261230_setsM0_Pacific','inputs_case')
 
 #%% Set up logger
 log = reeds.log.makelog(
@@ -170,11 +170,15 @@ keepdata.append(pd.concat(conv_in).reset_index(drop=True))
 ## Optional files
 runfiles, _, _ = reeds.io.read_runfiles(inputs_case)
 runfiles = runfiles.set_index('filename')
-for fname in ['plantchar_ccsflex_cost.csv', 'plantchar_beccs.csv', 'plantchar_h2combustion.csv']:
+for fname, scen in {
+    'plantchar_ccsflex_cost.csv': 'ccsflexscen',
+    'plantchar_beccs.csv': 'plantchar_beccs',
+    'plantchar_h2combustion.csv': 'plantchar_h2combustion',
+}.items():
     if int(runfiles.loc[fname, 'file_is_required']):
         print(f'Loading {fname}')
         df = pd.read_csv(os.path.join(inputs_case,fname))
-        df = deflate_func(df, sw.ccsflexscen)
+        df = deflate_func(df, sw[scen])
         keepdata.append(df)
 
 if sw.upgradescen != 'default':
