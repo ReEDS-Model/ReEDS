@@ -191,9 +191,7 @@ def plot_storage_soc(
         return dfsoc_frac
 
     ### Get stress periods
-    set_szn = pd.read_csv(
-        os.path.join(case, 'inputs_case', f'stress{year}i{_iteration}', 'set_szn.csv')
-    ).rename(columns={'*szn':'szn'})
+    set_szn = pd.DataFrame({'szn': reeds.io.get_stress_szns(case, year, _iteration)})
     set_szn['datetime'] = set_szn.szn.map(reeds.timeseries.h2timestamp)
     set_szn['date'] = set_szn.datetime.map(lambda x: x.strftime('%Y-%m-%d'))
     set_szn['year'] = set_szn.datetime.map(lambda x: x.year)

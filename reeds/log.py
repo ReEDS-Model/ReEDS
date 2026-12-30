@@ -107,7 +107,10 @@ def get_solve_times(path=''):
                 process = line[len('--- Job ') : line.index(' Stop ')]
                 x = f'--- Job {process} Stop '
                 y = ' elapsed '
-                label = process if process != '3_solve_oneyear.gms' else stress_year
+                label = (
+                    stress_year if process in ['3_solve_oneyear.gms', '3_solve_allyears.gms']
+                    else process
+                )
                 lengths['total'][label] = pd.Timedelta(line[line.index(y) + len(y) :])
                 times['stop'][label] = pd.Timestamp(line[len(x) : line.index(y)])
                 times['start'][label] = times['stop'][label] - lengths['total'][label]
@@ -167,6 +170,9 @@ def write_last_solve_time(path=''):
     if lasttime.name.endswith('.gms'):
         scriptname = lasttime.name
         year = 0
+    elif lasttime.name.startswith('alli'):
+        scriptname = '3_solve_allyears.gms'
+        year = 0
     else:
         scriptname = '3_solve_oneyear.gms'
         year = int(lasttime.name.split('i')[0])
@@ -177,7 +183,7 @@ def write_last_solve_time(path=''):
         'remainder': 'solver/remainder',
     }
     with open(os.path.join(path, 'meta.csv'), 'a') as METAFILE:
-        if (scriptname == '3_solve_oneyear.gms') and all([i in lasttime for i in towrite]):
+        if scriptname.startswith('3_solve_') and all([i in lasttime for i in towrite]):
             for i, process in enumerate(towrite):
                 METAFILE.writelines(
                     '{},{},{},{},{}\n'.format(
@@ -231,7 +237,16 @@ def get_model_dimensions(casedir, t):
                 'peak_memory':0
                 }
 
-    file_path = sorted(glob(os.path.join(casedir,'lstfiles',f'*{t}i*.lst')))[-1]
+    file_paths = sorted(glob(os.path.join(casedir,'lstfiles',f'*{t}i*.lst')))
+    if not file_paths:
+        ## timetype=int writes one lst file per iteration as {case}_{iteration}.lst
+        case = os.path.basename(os.path.normpath(casedir))
+        file_paths = sorted(
+            [f for f in glob(os.path.join(casedir,'lstfiles',f'{case}_*.lst'))
+             if os.path.basename(f)[len(case)+1:-len('.lst')].isdigit()],
+            key=lambda f: int(os.path.basename(f)[len(case)+1:-len('.lst')]),
+        )
+    file_path = file_paths[-1]
     profile_memory = []
     profile_summary = False
     with open(file_path, 'r') as f:

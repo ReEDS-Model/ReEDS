@@ -351,7 +351,7 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
 *determine the full price of electricity load
 *i.e. the price of load with consideration to operating
 *reserve and planning reserve margin considered
-eq_loadcon(s,r,h,t)$tmodel(t)..
+eq_loadcon(s,r,h,t)$[tmodel(t)$valh(h,t)]..
 
     LOAD(s,r,h,t)
 
@@ -430,7 +430,7 @@ eq_loadsite_inv(r,t)
 * ---------------------------------------------------------------------------
 * Realized load from optimally sited load must be less than optimally sited load capacity
 eq_loadsite_cap(s,r,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $Sw_LoadSiteCF
     $(Sw_LoadSiteCF<1)
     $val_loadsite(r)]..
@@ -450,11 +450,11 @@ eq_loadsite_op(s,r,t)
     $(Sw_LoadSiteCF<1)
     $val_loadsite(r)]..
 
-    sum{h, OP_LOADSITE(s,r,h,t) * hours(h) }
+    sum{h$valh(h,t), OP_LOADSITE(s,r,h,t) * hours_t(h,t) }
 
     =g=
 
-    CAP_LOADSITE(r,t) * sum{h, hours(h) } * Sw_LoadSiteCF
+    CAP_LOADSITE(r,t) * sum{h$valh(h,t), hours_t(h,t) } * Sw_LoadSiteCF
 ;
 
 * ---------------------------------------------------------------------------
@@ -481,7 +481,7 @@ eq_loadsite_siting(loadsitereg,t)
 * in the DR CONSTRAINTS section for that representation
 
 * FLEX load in each season equals the total exogenously-specified flexible load in each season
-eq_load_flex_day(s,flex_type,r,szn,t)$[tmodel(t)$Sw_EFS_flex]..
+eq_load_flex_day(s,flex_type,r,szn,t)$[tmodel(t)$valszn(szn,t)$Sw_EFS_flex]..
 
     sum{h$h_szn(h,szn), FLEX(s,flex_type,r,h,t) * hours(h) } / numdays(szn)
 
@@ -501,7 +501,7 @@ eq_load_flex_day(s,flex_type,r,szn,t)$[tmodel(t)$Sw_EFS_flex]..
 * for the "adjacent" flex type: the amount of exogenously-specified load in timeslice "h"
 * must be served by FLEX load either in the timeslice h or a timeslice ADJACENT to h
 
-eq_load_flex1(s,flex_type,r,h,t)$[tmodel(t)$Sw_EFS_flex]..
+eq_load_flex1(s,flex_type,r,h,t)$[tmodel(t)$valh(h,t)$Sw_EFS_flex]..
 
     FLEX(s,flex_type,r,h,t) * hours(h)
 
@@ -523,7 +523,7 @@ eq_load_flex1(s,flex_type,r,h,t)$[tmodel(t)$Sw_EFS_flex]..
 * for the "adjacent" flex type: FLEX load in timeslice "h" cannot exceed the sum of
 * exogenously-specified load in timeslice h and the timeslices adjacent to h
 
-eq_load_flex2(s,flex_type,r,h,t)$[tmodel(t)$Sw_EFS_flex]..
+eq_load_flex2(s,flex_type,r,h,t)$[tmodel(t)$valh(h,t)$Sw_EFS_flex]..
 
     load_exog_flex(flex_type,r,h,t) * hours(h)
 
@@ -1122,7 +1122,7 @@ eq_growthlimit_absolute(tg,t)$[growth_limit_absolute(tg)$tmodel(t)
 * If using hybrid generators with endogenous spur lines, the available power from
 * a reV site is limited by the CF and capacity of constituent resources at that site
 eq_site_cf(x,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $Sw_SpurScen
     $xfeas(x)]..
 
@@ -1153,7 +1153,7 @@ eq_site_cf(x,h,t)
 eq_spurclip(x,h,t)
     $[Sw_SpurScen
     $xfeas(x)
-    $tmodel(t)]..
+    $tmodel(t)$valh(h,t)]..
 
 * Capacity of spur line to reV site limits the available generation at that site
     CAP_SPUR(x,t)
@@ -1196,7 +1196,7 @@ eq_spur_noclip(x,t)
 *  limits for plant of Hybrid Plant are tracked in eq_plant_energy_balance
 *  limits for hybrid techs with shared spur lines are treated in eq_capacity_limit_hybrid
 eq_capacity_limit(s,i,v,r,h,t)
-    $[tmodel(t)$valgen(i,v,r,t)
+    $[tmodel(t)$valh(h,t)$valgen(i,v,r,t)
     $(not spur_techs(i))
     $(not storage_standalone(i))$(not storage_hybrid(i)$(not csp(i)))$(not nondispatch(i))]..
     
@@ -1243,7 +1243,7 @@ eq_capacity_limit(s,i,v,r,h,t)
 * limited by the available generation at that site, which is defined in
 * eq_site_cf and eq_spurclip.
 eq_capacity_limit_hybrid(s,r,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $Sw_SpurScen]..
 
 * Sum of available generation across reV sites in BA
@@ -1263,7 +1263,7 @@ eq_capacity_limit_hybrid(s,r,h,t)
 
 * ---------------------------------------------------------------------------
 
-eq_capacity_limit_nd(s,i,v,r,h,t)$[tmodel(t)$valgen(i,v,r,t)$nondispatch(i)]..
+eq_capacity_limit_nd(s,i,v,r,h,t)$[tmodel(t)$valh(h,t)$valgen(i,v,r,t)$nondispatch(i)]..
 
 *sum of non-dispatchable capacity multiplied by its rated capacity factor,
     + sum{c$i_c(i,c), m_cf(i,c,v,r,h,t) } * CAP(i,v,r,t)
@@ -1281,7 +1281,7 @@ eq_capacity_limit_nd(s,i,v,r,h,t)$[tmodel(t)$valgen(i,v,r,t)$nondispatch(i)]..
 * ---------------------------------------------------------------------------
 * Generation in each timeslice must be greater than mingen_fixed_ivr * available capacity
 eq_mingen_fixed(s,i,v,r,h,t)
-    $[tmodel(t)$mingen_fixed_ivr(i,v,r)$valgen(i,v,r,t)
+    $[tmodel(t)$valh(h,t)$mingen_fixed_ivr(i,v,r)$valgen(i,v,r,t)
     $(yeart(t)>=Sw_StartMarkets)]..
 
     GEN(s,i,v,r,h,t)
@@ -1294,7 +1294,7 @@ eq_mingen_fixed(s,i,v,r,h,t)
 * ---------------------------------------------------------------------------
 
 eq_mingen_lb(s,r,h,szn,t)$[h_szn(h,szn)$(yeart(t)>=this_year)
-                        $tmodel(t)$Sw_Mingen]..
+                        $tmodel(t)$valh(h,t)$Sw_Mingen]..
 
 *minimum generation level in a season
     MINGEN(s,r,szn,t)
@@ -1308,7 +1308,7 @@ eq_mingen_lb(s,r,h,szn,t)$[h_szn(h,szn)$(yeart(t)>=this_year)
 * ---------------------------------------------------------------------------
 
 eq_mingen_ub(s,r,h,szn,t)$[h_szn(h,szn)$(yeart(t)>=this_year)
-                        $tmodel(t)$Sw_Mingen]..
+                        $tmodel(t)$valh(h,t)$Sw_Mingen]..
 
 *generation in each timeslice in a season
     sum{(i,v)$[valgen(i,v,r,t)$minloadfrac(r,i,h)], GEN(s,i,v,r,h,t)  }
@@ -1347,7 +1347,7 @@ eq_min_cf_chp(s,i,r,t)$[tmodel(t)$(Sw_MinCFCHP > 0)$(yeart(t)>=Sw_StartMarkets)
 * Maximum allowed daily capacity factor
 eq_max_daily_cf(s,i,r,szn,t)$[maxdailycf(i,t)
                            $sum{h$h_szn(h,szn), avail(i,r,h)}
-                           $tmodel(t)$valgen_irt(i,r,t)$Sw_MaxDailyCF]..
+                           $tmodel(t)$valszn(szn,t)$valgen_irt(i,r,t)$Sw_MaxDailyCF]..
 
     sum{v$valgen(i,v,r,t), CAP(i,v,r,t) } * sum{h$h_szn(h,szn), hours(h) * avail(i,r,h) } * maxdailycf(i,t)
 
@@ -1360,7 +1360,7 @@ eq_max_daily_cf(s,i,r,szn,t)$[maxdailycf(i,t)
 
 * Seasonal energy constraint for dispatchable hydropower
 eq_dhyd_dispatch(s,i,v,r,szn,t)
-    $[tmodel(t)$hydro_d(i)$valgen(i,v,r,t)
+    $[tmodel(t)$valszn(szn,t)$hydro_d(i)$valgen(i,v,r,t)
     ]..
 
 *seasonal hours [times] seasonal capacity factor [times] total hydro capacity [times] seasonal capacity adjustment
@@ -1427,7 +1427,7 @@ eq_interconnection_queues(tg,r,t)
 * VSC DC lines are part of a multi-terminal DC network; DC power can flow through a node
 * without converting to AC and incurring DC/AC/DC losses. Power flow along VSC lines is
 * therefore treated separately through the CONVERSION variable and eq_vsc_flow equation.
-eq_supply_demand_balance(s,r,h,t)$tmodel(t)..
+eq_supply_demand_balance(s,r,h,t)$[tmodel(t)$valh(h,t)]..
 
 * generation from all land-based sources, including storage discharge
     sum{(i,v)$[valgen(i,v,r,t)$land(r)], GEN(s,i,v,r,h,t) }
@@ -1463,7 +1463,7 @@ eq_supply_demand_balance(s,r,h,t)$tmodel(t)..
 * ---------------------------------------------------------------------------
 
 eq_vsc_flow(s,r,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $Sw_VSC]..
 
 * [plus] net VSC DC transmission with imports reduced by losses
@@ -1498,7 +1498,7 @@ eq_vsc_flow(s,r,h,t)
 * note that hour_szn_group does not include the same hour (i.e. h!=hh)
 eq_minloading(s,i,v,r,h,hh,t)$[valgen(i,v,r,t)$minloadfrac(r,i,hh)
                             $(yeart(t)>=model_builds_start_yr)
-                            $tmodel(t)$hour_szn_group(h,hh)$Sw_MinLoading]..
+                            $tmodel(t)$valh(h,t)$hour_szn_group(h,hh)$Sw_MinLoading]..
 
     GEN(s,i,v,r,h,t)
 
@@ -1512,7 +1512,7 @@ eq_minloading(s,i,v,r,h,hh,t)$[valgen(i,v,r,t)$minloadfrac(r,i,hh)
 * when the RHS is negative, or will be exactly equal to the RHS when 
 * the RHS is positive.
 eq_ramping(s,i,r,h,hh,t)
-    $[Sw_StartCost$tmodel(t)$startcost(i)$numhours_nexth(h,hh)$valgen_irt(i,r,t)]..
+    $[Sw_StartCost$tmodel(t)$valh(h,t)$startcost(i)$numhours_nexth(h,hh)$valgen_irt(i,r,t)]..
 
     RAMPUP(s,i,r,h,hh,t)
 
@@ -1531,7 +1531,7 @@ eq_ramping(s,i,r,h,hh,t)
 *in order to procure operating reserves from that resource
 *ORPRES for storage is limited by the storage capacity per the constraint "eq_storage_capacity"
 eq_ORCap_large_res_frac(s,ortype,i,v,r,h,t)
-    $[tmodel(t)$valgen(i,v,r,t)$Sw_OpRes$opres_model(ortype)$opres_h(h)
+    $[tmodel(t)$valh(h,t)$valgen(i,v,r,t)$Sw_OpRes$opres_model(ortype)$opres_h(h)
     $(reserve_frac(i,ortype)>0.5)$(not storage_standalone(i))$(not hyd_add_pump(i))]..
 
 *the reserve_frac times...
@@ -1552,7 +1552,7 @@ eq_ORCap_large_res_frac(s,ortype,i,v,r,h,t)
 *for plants with reserve_frac <= 0.5 (but nonzero), generation must occur during the timeslice
 *in which reserves are provided
 eq_ORCap_small_res_frac(s,ortype,i,v,r,h,t)
-    $[tmodel(t)$valgen(i,v,r,t)$Sw_OpRes$opres_model(ortype)$opres_h(h)
+    $[tmodel(t)$valh(h,t)$valgen(i,v,r,t)$Sw_OpRes$opres_model(ortype)$opres_h(h)
     $(reserve_frac(i,ortype)<=0.5)$reserve_frac(i,ortype)]..
 
 *generation
@@ -1568,7 +1568,7 @@ eq_ORCap_small_res_frac(s,ortype,i,v,r,h,t)
 
 *operating reserves must meet the operating reserves requirement (by ortype)
 eq_OpRes_requirement(s,ortype,r,h,t)
-    $[tmodel(t)$Sw_OpRes$opres_model(ortype)$opres_h(h)]..
+    $[tmodel(t)$valh(h,t)$Sw_OpRes$opres_model(ortype)$opres_h(h)]..
 
 *operating reserves from technologies that can produce them (i.e. those w/ramp rates)
 
@@ -2042,7 +2042,7 @@ eq_POI_cap(r,t)
 * ---------------------------------------------------------------------------
 
 * flows cannot exceed the total transmission capacity
-eq_transmission_limit(s,r,rr,h,t,trtype)$[tmodel(t)$routes(r,rr,trtype,t)]..
+eq_transmission_limit(s,r,rr,h,t,trtype)$[tmodel(t)$valh(h,t)$routes(r,rr,trtype,t)]..
 
 * Representative periods use the energy capacity
     (CAPTRAN_ENERGY(r,rr,trtype,t) * (1 + trans_cap_delta(h,t)))$h_rep(h)
@@ -2094,7 +2094,7 @@ eq_CAPTRAN_GRP(transgrp,transgrpp,t)
 * ---------------------------------------------------------------------------
 
 eq_transgrp_limit_energy(s,transgrp,transgrpp,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $Sw_TransGroupContraint
     $sum{(r,rr), routes_transgroup(transgrp,transgrpp,r,rr) }]..
 
@@ -2154,7 +2154,7 @@ eq_CAPTRAN_ITL(itlgrp,itlgrpp,t)
 * ---------------------------------------------------------------------------
 
 eq_itlgrp_limit_energy(s,itlgrp,itlgrpp,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $Sw_itlgrpConstraint
     $sum{(r,rr), routes_itlgrp(itlgrp,itlgrpp,r,rr)}]..
 
@@ -2188,7 +2188,7 @@ eq_itlgrp_limit_prm(s,itlgrp,itlgrpp,ccseason,t)
 
 * FERC regions are only allowed to import firm capacity up to their limit
 eq_firm_transfer_limit(s,transreg,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $Sw_PRM_NetImportLimit
     $h_stress(h)]..
 
@@ -2271,7 +2271,7 @@ eq_CAP_SPUR(x,t)
 
 * AC/DC conversion cannot exceed the converter capacity
 eq_CONVERSION_limit_energy(s,r,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $val_converter(r,t)
     $Sw_VSC]..
 
@@ -2379,7 +2379,7 @@ eq_converter_max(r,t)
 * ---------------------------------------------------------------------------
 * Disallow transmission flows from land to offshore zones
 eq_offshore_no_backflow(s,r,rr,trtype,h,t)
-    $[tmodel(t)
+    $[tmodel(t)$valh(h,t)
     $routes(r,rr,trtype,t)
     $land(r)
     $offshore(rr)
@@ -2635,7 +2635,7 @@ eq_REC_Generation(s,RPSCat,i,st,htype,t)$[stfeas(st)$(not tfirst(t))$tmodel(t)
 *because GEN can only generate a H2 PTC credit or a REC, not both, subtract out the generation which produces a hydrogen PTC credit
 *because GEN from pvb(i) includes grid charging, subtract out its grid charging
     + sum{(v,r,h)$[valgen(i,v,r,t)$r_st(r,st)$h_htype(h,htype)],
-          RPSTechMult(RPSCat,i,st) * rps_hours(h,st,htype)
+          RPSTechMult(RPSCat,i,st) * rps_hours_t(h,st,htype,t)
           * (GEN(s,i,v,r,h,t)
           - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)]
           - (STORAGE_IN_GRID(s,i,v,r,h,t) * storage_eff_pvb_g(i,t))$[storage_hybrid(i)$(not csp(i))$Sw_HybridPlant] )
@@ -2691,13 +2691,13 @@ eq_REC_Requirement(s,RPSCat,st,htype,t)$[RecPerc(RPSCat,st,htype,t)$(not tfirst(
 
 * Exports to Canada are assumed to be clean, and therefore consume CES credits
     - sum{(r,h)$[r_st(r,st)$h_htype(h,htype)],
-          can_exports_h(r,h,t) * rps_hours(h,st,htype) }$[(Sw_Canada=1)$sameas(RPSCat,"CES")]
+          can_exports_h(r,h,t) * rps_hours_t(h,st,htype,t) }$[(Sw_Canada=1)$sameas(RPSCat,"CES")]
 
     =g=
 
 * note here we do not pre-define the rec requirement since load_exog(r,h,t)
 * changes when sent to/from the demand side
-    RecPerc(RPSCat,st,htype,t) * sum{(r,h)$[r_st_rps(r,st)$h_htype(h,htype)], rps_hours(h,st,htype) * (
+    RecPerc(RPSCat,st,htype,t) * sum{(r,h)$[r_st_rps(r,st)$h_htype(h,htype)], rps_hours_t(h,st,htype,t) * (
 * RecStyle(st,RPSCat)=0 means end-use sales.
         ( (LOAD(s,r,h,t) - can_exports_h(r,h,t)$[Sw_Canada=1]
         - sum{v$valgen("distpv",v,r,t), GEN(s,"distpv",v,r,h,t) }) * (1.0 - distloss)
@@ -2732,7 +2732,7 @@ eq_REC_BundleLimit(s,RPSCat,st,ast,htype,t)$[stfeas(st)$stfeas(ast)$tmodel(t)
 *the min() requires the hour to be eligible for both the exporting and importing state
 *and only has an impact when htype = stress
     sum{(h,r,rr,trtype)$[r_st(r,st)$r_st(rr,ast)$routes(r,rr,trtype,t)$h_htype(h,htype)],
-          min(rps_hours(h,st,htype), rps_hours(h,ast,htype)) * FLOW(s,r,rr,h,t,trtype)
+          min(rps_hours_t(h,st,htype,t), rps_hours_t(h,ast,htype,t)) * FLOW(s,r,rr,h,t,trtype)
       }
 
     =g=
@@ -2750,7 +2750,7 @@ eq_REC_unbundledLimit(s,RPSCat,st,htype,t)$[st_unbundled_limit(RPScat,st)$tmodel
 *the limit on unbundled RECS times the REC requirement (based on end-use sales)
       REC_unbundled_limit(RPSCat,st,t) * RecPerc(RPSCat,st,htype,t) *
         sum{(r,h)$[r_st(r,st)$h_htype(h,htype)],
-            rps_hours(h,st,htype) *
+            rps_hours_t(h,st,htype,t) *
             (LOAD(s,r,h,t) - can_exports_h(r,h,t)$[Sw_Canada=1] - sum{v$valgen("distpv",v,r,t), GEN(s,"distpv",v,r,h,t) }) * (1.0 - distloss)
            }
       =g=
@@ -2778,7 +2778,7 @@ eq_REC_ooslim(s,RPSCat,st,htype,t)$[RecPerc(RPSCat,st,htype,t)$(yeart(t)>=firsty
 *the fraction of imported recs times the requirement (based on end-use sales)
     RPS_oosfrac(st) * RecPerc(RPSCat,st,htype,t) *
         sum{(r,h)$[r_st(r,st)$h_htype(h,htype)],
-            rps_hours(h,st,htype) *
+            rps_hours_t(h,st,htype,t) *
             (LOAD(s,r,h,t) - can_exports_h(r,h,t)$[Sw_Canada=1] - sum{v$valgen("distpv",v,r,t), GEN(s,"distpv",v,r,h,t) }) * (1.0 - distloss)
            }
     =g=
@@ -2808,7 +2808,7 @@ eq_REC_launder(s,RPSCat,st,htype,t)$[RecStates(RPSCat,st,t)$(not tfirst(t))$(yea
 
 *in-state REC generation
     + sum{(i,v,r,h)$[valgen(i,v,r,t)$RecTech(RPSCat,i,st,t)$r_st(r,st)$h_htype(h,htype)],
-          rps_hours(h,st,htype) * (GEN(s,i,v,r,h,t) - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)])
+          rps_hours_t(h,st,htype,t) * (GEN(s,i,v,r,h,t) - CREDIT_H2PTC(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)$Sw_H2_PTC$h2_ptc_years(t)$(yeart(t)>=h2_demand_start)])
          }
 
 *minus ACP_PURCHASES with a 10x multiplier (the multiplier discourages the model from
@@ -2906,7 +2906,7 @@ eq_national_gen(s,t)$[tmodel(t)$national_gen_frac(t)$Sw_GenMandate]..
 * ---------------------------------------------------------------------------
 
 *gas used from each bin is the sum of all gas used
-eq_gasused(s,cendiv,h,t)$[tmodel(t)$(not tfinito_all(t))$((Sw_GasCurve=0) or (Sw_GasCurve=3))]..
+eq_gasused(s,cendiv,h,t)$[tmodel(t)$valh(h,t)$(not tfinito_all(t))$((Sw_GasCurve=0) or (Sw_GasCurve=3))]..
 
     sum{gb,GASUSED(s,cendiv,gb,h,t) }
 
@@ -2929,7 +2929,7 @@ eq_gasbinlimit(s,cendiv,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=0)]..
 
     =g=
 
-    sum{h, hours(h) * GASUSED(s,cendiv,gb,h,t) }
+    sum{h$valh(h,t), hours_t(h,t) * GASUSED(s,cendiv,gb,h,t) }
 ;
 
 * ---------------------------------------------------------------------------
@@ -2940,8 +2940,8 @@ eq_gasbinlimit_nat(s,gb,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=3)]..
 
    =g=
 
-   sum{(h,cendiv),
-       hours(h) * GASUSED(s,cendiv,gb,h,t)
+   sum{(h,cendiv)$valh(h,t),
+       hours_t(h,t) * GASUSED(s,cendiv,gb,h,t)
       }
 ;
 
@@ -2953,8 +2953,8 @@ eq_gasaccounting_regional(s,cendiv,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCur
 
     =e=
 
-    sum{(i,v,r,h)$[valgen(i,v,r,t)$gas(i)$r_cendiv(r,cendiv)],
-         hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t)
+    sum{(i,v,r,h)$[valgen(i,v,r,t)$gas(i)$r_cendiv(r,cendiv)$valh(h,t)],
+         hours_t(h,t) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t)
        }
 ;
 
@@ -2966,8 +2966,8 @@ eq_gasaccounting_national(s,t)$[tmodel(t)$(not tfinito_all(t))$(Sw_GasCurve=1)].
 
     =e=
 
-    sum{(i,v,r,h)$[valgen(i,v,r,t)$gas(i)],
-         hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t)
+    sum{(i,v,r,h)$[valgen(i,v,r,t)$gas(i)$valh(h,t)],
+         hours_t(h,t) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t)
        }
 ;
 
@@ -3008,13 +3008,13 @@ eq_bioused(s,r,t)$[sum{(i,v)$(bio(i) or cofire(i)), valgen(i,v,r,t) }$tmodel(t)$
     =e=
 
 *biopower generation
-    + sum{(i,v,h)$[valgen(i,v,r,t)$bio(i)],
-        hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) }
+    + sum{(i,v,h)$[valgen(i,v,r,t)$bio(i)$valh(h,t)],
+        hours_t(h,t) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) }
 
 
 *portion of cofire generation that is from bio resources
-    + sum{(i,v,h)$[cofire(i)$valgen(i,v,r,t)],
-         bio_cofire_perc * hours(h) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) }
+    + sum{(i,v,h)$[cofire(i)$valgen(i,v,r,t)$valh(h,t)],
+         bio_cofire_perc * hours_t(h,t) * heat_rate(i,v,r,t) * GEN(s,i,v,r,h,t) }
 ;
 
 * ---------------------------------------------------------------------------
@@ -3044,7 +3044,7 @@ eq_storage_capacity(s,i,v,r,h,t)
     $(storage_standalone(i)$(not dr_shift(i))
         or dr_shift(i)$[dr_shift_charge_frac(i,r,h,t)$dr_shift_discharge_frac(i,r,h,t)]
         or storage_hybrid(i)$(not csp(i)))
-    $tmodel(t)]..
+    $tmodel(t)$valh(h,t)]..
 
 * [plus] Capacity of all storage technologies
     (CAP(i,v,r,t) * bcr(i) * avail(i,r,h)
@@ -3085,7 +3085,7 @@ eq_dr_shift_gen_capacity(s,i,v,r,h,t)
     $[Sw_DRShift
     $dr_shift(i)
     $valgen(i,v,r,t)
-    $tmodel(t)]..
+    $tmodel(t)$valh(h,t)]..
 
 * capacity of demand shifting storage technologies modified by availability fraction
     CAP(i,v,r,t)* dr_shift_discharge_frac(i,r,h,t)
@@ -3102,7 +3102,7 @@ eq_dr_shift_storage_in_capacity(s,i,v,r,h,t)
     $[Sw_DRShift
     $dr_shift(i)
     $valgen(i,v,r,t)
-    $tmodel(t)]..
+    $tmodel(t)$valh(h,t)]..
 
 * capacity of demand shifting storage technologies modified by availability fraction
     CAP(i,v,r,t)* dr_shift_charge_frac(i,r,h,t)
@@ -3122,7 +3122,7 @@ eq_dr_shift_storage_in_capacity(s,i,v,r,h,t)
 *  Does not apply for storage technologies that allow cross-season energy arbitrage.
 *  When inter-day linkage is used, the nexth will be disabled, and this equation will
 *  be used to calculate intra-day storage dispatch for further inter-day linkage use.
-eq_storage_level(s,i,v,r,h,t)$[valgen(i,v,r,t)$storage(i)$tmodel(t)]..
+eq_storage_level(s,i,v,r,h,t)$[valgen(i,v,r,t)$storage(i)$tmodel(t)$valh(h,t)]..
 
 *[plus] storage level in h+1
     sum{(hh)$[nexth(h,hh)], STORAGE_LEVEL(s,i,v,r,hh,t)}$(not storage_interday(i))
@@ -3178,7 +3178,7 @@ eq_storage_level(s,i,v,r,h,t)$[valgen(i,v,r,t)$storage(i)$tmodel(t)]..
 
 *there must be sufficient energy in storage to provide operating reserves
 eq_storage_opres(s,i,v,r,h,t)
-    $[valgen(i,v,r,t)$tmodel(t)$Sw_OpRes$opres_h(h)
+    $[valgen(i,v,r,t)$tmodel(t)$valh(h,t)$Sw_OpRes$opres_h(h)
     $(storage_standalone(i) or storage_hybrid(i)$(not csp(i)) or hyd_add_pump(i))]..
 
 *[plus] initial storage level
@@ -3206,7 +3206,7 @@ eq_storage_opres(s,i,v,r,h,t)
 *storage charging must exceed OR contributions for thermal storage
 eq_storage_thermalres(s,i,v,r,h,t)
     $[valgen(i,v,r,t)$Thermal_Storage(i)
-    $tmodel(t)$Sw_OpRes$opres_h(h)]..
+    $tmodel(t)$valh(h,t)$Sw_OpRes$opres_h(h)]..
 
     STORAGE_IN(s,i,v,r,h,t)
 
@@ -3223,7 +3223,7 @@ eq_storage_thermalres(s,i,v,r,h,t)
 *constant across the year.
 eq_storage_duration(s,i,v,r,h,t)$[valgen(i,v,r,t)$valcap(i,v,r,t)
                                $storage(i)
-                               $tmodel(t)
+                               $tmodel(t)$valh(h,t)
                                $(not storage_interday(i))]..
 
 * [plus] storage duration times storage capacity for fixed-duration techs
@@ -3246,7 +3246,7 @@ eq_storage_duration(s,i,v,r,h,t)$[valgen(i,v,r,t)$valcap(i,v,r,t)
 * This is required in addition to eq_storage_capacity for facilities where input capacity < output capacity.
 * If storinmaxfrac were applied to CAP in eq_storage_capacity, it would also limit output capacity.
 eq_storage_in_cap(s,i,v,r,h,t)$[(storage_standalone(i) or hyd_add_pump(i))$valgen(i,v,r,t)$valcap(i,v,r,t)
-                              $tmodel(t)$(storinmaxfrac(i,v,r) < 1)]..
+                              $tmodel(t)$valh(h,t)$(storinmaxfrac(i,v,r) < 1)]..
 
 *[plus] maximum storage input capacity as a fraction of output capacity and accounting for availability
     avail(i,r,h) * storinmaxfrac(i,v,r)
@@ -3263,7 +3263,7 @@ eq_storage_in_cap(s,i,v,r,h,t)$[(storage_standalone(i) or hyd_add_pump(i))$valge
 
 * the charging power in any time slice cannot exceed the minstorfrac times the
 * charging power from any other hour within the same season (via hour_szn_group(h,hh))
-eq_storage_in_minloading(s,i,v,r,h,hh,t)$[(storage_standalone(i) or hyd_add_pump(i))$tmodel(t)
+eq_storage_in_minloading(s,i,v,r,h,hh,t)$[(storage_standalone(i) or hyd_add_pump(i))$tmodel(t)$valh(h,t)
                                             $minstorfrac(i,v,r)$valgen(i,v,r,t)$hour_szn_group(h,hh)$Sw_MinLoading]..
 
     STORAGE_IN(s,i,v,r,h,t)
@@ -3309,7 +3309,7 @@ eq_storage_interday_level(s,i,v,r,allszn,t)$[valgen(i,v,r,t)$storage_interday(i)
 * Constraints for building inter-day storage linkage
 * Define the maximum relative soc on a representative period compared to its hour 0
 * It's noted that STORAGE_INTERDAY_LEVEL_MAX_DAY can be nagative since it represent a relative value
-eq_storage_interday_level_max_day(s,i,v,r,szn,h,t)$[valgen(i,v,r,t)$storage_interday(i)$tmodel(t)$h_szn(h,szn)]..
+eq_storage_interday_level_max_day(s,i,v,r,szn,h,t)$[valgen(i,v,r,t)$storage_interday(i)$tmodel(t)$valh(h,t)$h_szn(h,szn)]..
     
     STORAGE_INTERDAY_LEVEL_MAX_DAY(s,i,v,r,szn,t)
 
@@ -3323,7 +3323,7 @@ eq_storage_interday_level_max_day(s,i,v,r,szn,h,t)$[valgen(i,v,r,t)$storage_inte
 * Constraints for building inter-day storage linkage
 * Define the minimum relative soc on a representative period compared to its hour 0
 * It's noted that STORAGE_INTERDAY_LEVEL_MIN_DAY can be nagative since it represent a relative value
-eq_storage_interday_level_min_day(s,i,v,r,szn,h,t)$[valgen(i,v,r,t)$storage_interday(i)$tmodel(t)$h_szn(h,szn)]..
+eq_storage_interday_level_min_day(s,i,v,r,szn,h,t)$[valgen(i,v,r,t)$storage_interday(i)$tmodel(t)$valh(h,t)$h_szn(h,szn)]..
     
     sum{(hh)$[h_preh(h,hh)], (STORAGE_INTERDAY_DISPATCH(s,i,v,r,hh,t) * hours_daily(h))}
 
@@ -3419,7 +3419,7 @@ eq_storage_interday_max_level_end(s,i,v,r,allszn,t)$[valgen(i,v,r,t)$storage_int
 
 *Generation post curtailment =
 *   + generation from hybrid storage plant + generation from storage - storage charging from hybrid storage plant
-eq_plant_total_gen(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valgen(i,v,r,t)$Sw_HybridPlant]..
+eq_plant_total_gen(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valh(h,t)$valgen(i,v,r,t)$Sw_HybridPlant]..
 
     + GEN_PLANT(s,i,v,r,h,t)
 
@@ -3437,7 +3437,7 @@ eq_plant_total_gen(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valgen
 
 *Energy to storage from hybrid storage palnt + hybrid storage plant generation <= hybrid storage plant maximum production for a resource
 *capacity factor is adjusted to include inverter losses, clipping losses, and low voltage losses
-eq_hybrid_plant_energy_limit(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valgen(i,v,r,t)$valcap(i,v,r,t)$Sw_HybridPlant]..
+eq_hybrid_plant_energy_limit(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valh(h,t)$valgen(i,v,r,t)$valcap(i,v,r,t)$Sw_HybridPlant]..
 
 * [plus] plant output
     sum{c$i_c(i,c), m_cf(i,c,v,r,h,t) } * CAP(i,v,r,t)
@@ -3454,7 +3454,7 @@ eq_hybrid_plant_energy_limit(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel
 * ---------------------------------------------------------------------------
 
 *Energy moving through the inverter cannot exceed the inverter capacity
-eq_plant_capacity_limit(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valgen(i,v,r,t)$valcap(i,v,r,t)$Sw_HybridPlant]..
+eq_plant_capacity_limit(s,i,v,r,h,t)$[storage_hybrid(i)$(not csp(i))$tmodel(t)$valh(h,t)$valgen(i,v,r,t)$valcap(i,v,r,t)$Sw_HybridPlant]..
 
 *[plus] inverter capacity [AC] = panel capacity [DC] / ILR [DC/AC]
     + CAP(i,v,r,t) / ilr(i)
@@ -3503,7 +3503,7 @@ eq_pvb_itc_charge_reqt(s,i,v,r,t)$[pvb(i)$tmodel(t)$valgen(i,v,r,t)$pvb_itc_qual
 
 * ---------------------------------------------------------------------------
 
-eq_Canadian_Imports(s,r,szn,t)$[can_imports_szn(r,szn,t)$tmodel(t)$(Sw_Canada=1)]..
+eq_Canadian_Imports(s,r,szn,t)$[can_imports_szn(r,szn,t)$tmodel(t)$valszn(szn,t)$(Sw_Canada=1)]..
 
     can_imports_szn(r,szn,t)
 
@@ -3572,7 +3572,7 @@ eq_water_capacity_limit(wst,r,t)$[tmodel(t)$Sw_WaterMain$Sw_WaterCapacity]..
 * ---------------------------------------------------------------------------
 
 *water use must not exceed available access
-eq_water_use_limit(s,i,v,w,r,szn,t)$[i_water_cooling(i)$valgen(i,v,r,t)$tmodel(t)
+eq_water_use_limit(s,i,v,w,r,szn,t)$[i_water_cooling(i)$valgen(i,v,r,t)$tmodel(t)$valszn(szn,t)
                                   $i_w(i,w)$Sw_WaterMain$Sw_WaterCapacity$Sw_WaterUse]..
 
     WATCAP(i,v,r,t) *sum{wst$i_wst(i,wst), watsa(wst,r,szn,t) }
@@ -3675,7 +3675,7 @@ $endif.linked_h2_reg
 * ---------------------------------------------------------------------------
 
 eq_h2_transport_caplimit(s,r,rr,h,t)$[h2_routes(r,rr)$(Sw_H2=2)
-                                    $tmodel(t)$(yeart(t)>=h2_demand_start)]..
+                                    $tmodel(t)$valh(h,t)$(yeart(t)>=h2_demand_start)]..
 
 *capacity computed as cumulative investments of h2 pipelines up to the current year
     sum{tt$[(yeart(tt)<=yeart(t))$(tmodel(tt) or tfix(tt))
@@ -3839,7 +3839,7 @@ eq_h2_ptc_region_balance(s,h2ptcreg,t)$[tmodel(t)
     =e=
 
 * amount of generation needed to produce hydrogen via electrolysis in that year [MW]
-    sum{(v,r,h)$[r_h2ptcreg(r,h2ptcreg)$valcap("electrolyzer",v,r,t)$hours(h)$prod_conversion_rate("electrolyzer",v,r,t)],
+    sum{(v,r,h)$[r_h2ptcreg(r,h2ptcreg)$valcap("electrolyzer",v,r,t)$hours(h)$valh(h,t)$prod_conversion_rate("electrolyzer",v,r,t)],
         PRODUCE(s,"H2","electrolyzer",v,r,h,t) / prod_conversion_rate("electrolyzer",v,r,t) }
 ;
 
@@ -3894,7 +3894,7 @@ eq_h2_ptc_creditgen(s,i,v,r,h,t)$[valgen_h2ptc(i,v,r,t)
 * [metric tons per hour]
 eq_co2_capture(s,r,h,t)
     $[Sw_CO2_Detail
-    $tmodel(t)
+    $tmodel(t)$valh(h,t)
     $(yeart(t)>=co2_detail_startyr)]..
 
     CO2_CAPTURED(s,r,h,t)
@@ -3924,7 +3924,7 @@ $endif.linked_co2_capture
 eq_co2_transport_caplimit(s,r,rr,h,t)
     $[Sw_CO2_Detail
     $co2_routes(r,rr)
-    $tmodel(t)
+    $tmodel(t)$valh(h,t)
     $(yeart(t)>=co2_detail_startyr)]..
 
 *capacity computed as cumulative investments of co2 pipelines up to the current year
@@ -3944,7 +3944,7 @@ eq_co2_transport_caplimit(s,r,rr,h,t)
 eq_co2_spurline_caplimit(s,r,cs,h,t)
     $[Sw_CO2_Detail
     $r_cs(r,cs)
-    $tmodel(t)
+    $tmodel(t)$valh(h,t)
     $(yeart(t)>=co2_detail_startyr)]..
 
 *capacity computed as cumulative investments of co2 spurlines up to the current year
@@ -3966,7 +3966,7 @@ $endif.linked_co2_spurline_caplimit
 * [metric tons per hour]
 eq_co2_sink(s,r,h,t)
     $[Sw_CO2_Detail
-    $tmodel(t)
+    $tmodel(t)$valh(h,t)
     $(yeart(t)>=co2_detail_startyr)]..
 
 *the amount of co2 stored from r in all of its cs sites
@@ -4000,7 +4000,7 @@ $endif.linked_co2_sink
 * [metric tons per hour]
 eq_co2_injection_limit(s,cs,h,t)
     $[Sw_CO2_Detail
-    $tmodel(t)
+    $tmodel(t)$valh(h,t)
     $(yeart(t)>=co2_detail_startyr)
     $csfeas(cs)]..
 
@@ -4036,14 +4036,14 @@ eq_co2_cumul_limit(s,cs,t)
     sum{(r,h,tt)
         $[(yeart(tt)<=yeart(t))$(tmodel(tt) or tfix(tt))$(yeart(tt)>=co2_detail_startyr)
         $r_cs(r,cs)],
-        yearweight(tt) * hours(h) * CO2_STORED(s,r,cs,h,tt) }
+        yearweight(tt) * hours_t(h,tt) * CO2_STORED(s,r,cs,h,tt) }
 
 * (ReEDS-FINITO) cumulative amount extracted over time
 $ifthene.linked_co2_storage_cumul_limit Sw_FINITO_Link==1
     - sum{(r,h,tt)
         $[(yeart(tt)<=yeart(t))$(tmodel(tt) or tfix(tt))$(yeart(tt)>=co2_detail_startyr)
         $r_cs(r,cs)$(not tfinito_all(tt))],
-        yearweight(tt) * hours(h) * EXTRACT_CO2_CS(s,cs,r,h,tt) }$[tfinito(t)]
+        yearweight(tt) * hours_t(h,tt) * EXTRACT_CO2_CS(s,cs,r,h,tt) }$[tfinito(t)]
 $endif.linked_co2_storage_cumul_limit 
 ;
 * ---------------------------------------------------------------------------
@@ -4054,7 +4054,7 @@ $endif.linked_co2_storage_cumul_limit
 
 * ---------------------------------------------------------------------------
 
-eq_ccsflex_byp_ccsenergy_limit(s,i,v,r,h,t)$[tmodel(t)$valgen(i,v,r,t)$ccsflex_byp(i)$Sw_CCSFLEX_BYP]..
+eq_ccsflex_byp_ccsenergy_limit(s,i,v,r,h,t)$[tmodel(t)$valh(h,t)$valgen(i,v,r,t)$ccsflex_byp(i)$Sw_CCSFLEX_BYP]..
   CCSFLEX_POW(s,i,v,r,h,t) =l= ccsflex_powlim(i,t) * (GEN(s,i,v,r,h,t) + CCSFLEX_POW(s,i,v,r,h,t))
 ;
 
@@ -4072,7 +4072,7 @@ eq_ccsflex_sto_ccsenergy_balance(s,i,v,r,szn,t)$[valgen(i,v,r,t)$ccsflex_sto(i)$
 
 * ---------------------------------------------------------------------------
 
-eq_ccsflex_sto_storage_level(s,i,v,r,h,t)$[valgen(i,v,r,t)$ccsflex_sto(i)$tmodel(t)$Sw_CCSFLEX_STO$(Sw_CCSFLEX_STO_LEVEL=1)]..
+eq_ccsflex_sto_storage_level(s,i,v,r,h,t)$[valgen(i,v,r,t)$ccsflex_sto(i)$tmodel(t)$valh(h,t)$Sw_CCSFLEX_STO$(Sw_CCSFLEX_STO_LEVEL=1)]..
 
 *[plus] storage level in h+1
     sum{(hh)$[nexth(h,hh)], CCSFLEX_STO_STORAGE_LEVEL(s,i,v,r,hh,t) }
@@ -4093,7 +4093,7 @@ eq_ccsflex_sto_storage_level(s,i,v,r,h,t)$[valgen(i,v,r,t)$ccsflex_sto(i)$tmodel
 
 * ---------------------------------------------------------------------------
 
-eq_ccsflex_sto_storage_level_max(s,i,v,r,h,t)$[valgen(i,v,r,t)$valcap(i,v,r,t)$ccsflex(i)$tmodel(t)$Sw_CCSFLEX_STO$(Sw_CCSFLEX_STO_LEVEL=1)]..
+eq_ccsflex_sto_storage_level_max(s,i,v,r,h,t)$[valgen(i,v,r,t)$valcap(i,v,r,t)$ccsflex(i)$tmodel(t)$valh(h,t)$Sw_CCSFLEX_STO$(Sw_CCSFLEX_STO_LEVEL=1)]..
 
 * [plus] storage duration times storage capacity
     ccsflex_sto_storage_duration(i) * CCSFLEX_STO_STORAGE_CAP(i,v,r,t)

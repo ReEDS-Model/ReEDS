@@ -1,3 +1,6 @@
+* Set shrinking and upgrade incentive updates assume a single solve year
+$ifthen.seqonly not "%timetype%" == "int"
+
 *** Shrink sets based on technologies used (optional)
 if(Sw_NewValCapShrink = 1,
 
@@ -66,6 +69,8 @@ if(Sw_Upgrades = 1,
            ) ;
 ) ;
 
+$endif.seqonly
+
 
 *** Regional emissions for tax credit phaseout
 * emit_r_tc is calculated the same as the EMIT variable in the model. We do not use
@@ -106,9 +111,9 @@ emit_nat_tc(s,t)$tmodel_new(t) = sum{r, emit_r_tc(s,r,t) } ;
 $ifthen.stateco2 %GSw_StateCO2ImportLevel% == 'r'
     co2_emit_rate_r(s,r,t)$tmodel(t) = (
         emit_r_tc(s,r,t)
-        / sum{(i,v,h)$[valgen(i,v,r,t)], hours(h) * GEN.l(s,i,v,r,h,t) }
+        / sum{(i,v,h)$[valgen(i,v,r,t)], hours_t(h,t) * GEN.l(s,i,v,r,h,t) }
 * Avoid division-by-zero errors
-    )$sum{(i,v,h)$[valgen(i,v,r,t)], hours(h) * GEN.l(s,i,v,r,h,t) } ;
+    )$sum{(i,v,h)$[valgen(i,v,r,t)], hours_t(h,t) * GEN.l(s,i,v,r,h,t) } ;
 $else.stateco2
 * sum emissions and generation within the region
     co2_emit_rate_regional(s,%GSw_StateCO2ImportLevel%,t)$tmodel(t) = (
@@ -116,11 +121,11 @@ $else.stateco2
             emit_r_tc(s,rr,t) }
         / sum{(i,v,rr,h)$[valgen(i,v,rr,t)
                         $r_%GSw_StateCO2ImportLevel%(rr,%GSw_StateCO2ImportLevel%)],
-              hours(h) * GEN.l(s,i,v,rr,h,t) }
+              hours_t(h,t) * GEN.l(s,i,v,rr,h,t) }
 * Avoid division-by-zero errors
     )$sum{(i,v,rr,h)$[valgen(i,v,rr,t)
                     $r_%GSw_StateCO2ImportLevel%(rr,%GSw_StateCO2ImportLevel%)],
-          hours(h) * GEN.l(s,i,v,rr,h,t) }
+          hours_t(h,t) * GEN.l(s,i,v,rr,h,t) }
     ;
 * broadcast the regional emissions rate to each r in the region
     co2_emit_rate_r(s,r,t)$tmodel(t) =

@@ -217,6 +217,19 @@ def check_compatibility(sw):
             "\n3: dynamic update but only after all new stress periods have been added"
         )
 
+    if sw['timetype'] == 'int':
+        incompatible = ['GSw_PRM_CapCredit', 'GSw_DRShed']
+        for key in incompatible:
+            if int(sw[key]):
+                err = f'timetype=int is not compatible with {key}={sw[key]}; set {key} to 0'
+                raise NotImplementedError(err)
+        # The emissions-based trigger needs emissions from a previous solve
+        if not int(sw['GSw_TCPhaseout_forceyear']):
+            raise NotImplementedError(
+                'timetype=int is not compatible with GSw_TCPhaseout_forceyear=0; '
+                'set GSw_TCPhaseout_forceyear to a year'
+            )
+
     dr_switches = [s for s in ['GSw_DRShed', 'GSw_DRShape', 'GSw_DRShift'] if int(sw[s])]
     if dr_switches:
         if int(sw['GSw_PRM_CapCredit']) == 1:
@@ -658,6 +671,25 @@ def check_cases_format(dfcases:pd.DataFrame):
         raise ValueError(err)
 
 
+def set_int_iterations(dfcases:pd.DataFrame) -> pd.DataFrame:
+    """
+    Intertemporal runs update stress periods once per GSw_Int_MaxIter iteration,
+    so GSw_PRM_StressIterateMax is raised to GSw_Int_MaxIter if it is smaller
+    """
+    for case in dfcases:
+        if dfcases.loc['timetype', case] != 'int':
+            continue
+        int_maxiter = int(dfcases.loc['GSw_Int_MaxIter', case])
+        stress_maxiter = int(dfcases.loc['GSw_PRM_StressIterateMax', case])
+        if int_maxiter > stress_maxiter:
+            warn(
+                f'{case}: GSw_Int_MaxIter={int_maxiter} > GSw_PRM_StressIterateMax='
+                f'{stress_maxiter}, so setting GSw_PRM_StressIterateMax={int_maxiter}'
+            )
+            dfcases.loc['GSw_PRM_StressIterateMax', case] = str(int_maxiter)
+    return dfcases
+
+
 def warn_experimental(sw, force=0):
     """Warn the user when experimental feature are turned on"""
     experimental_features = {
@@ -671,11 +703,18 @@ def warn_experimental(sw, force=0):
              'If solve times are slow, consider creating a new reeds/solver/cplex.op* file with '
              'different settings.'),
         ]),
-        'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.'
+        'GSw_LoadSiteCF': '  - Read https://github.com/ReEDS-Model/ReEDS/issues/198 before proceeding.',
+        'timetype': '\n'.join([
+            ('  - Stress periods and PRM are updated between iterations (GSw_Int_MaxIter), '
+             'but capacity credit (GSw_PRM_CapCredit=1) is not supported.'),
+            ('  - State CO2 caps count imported power as zero emissions in the initial solve; '
+             'set GSw_Int_MaxIter >= 1 to update import emission rates between iterations.'),
+        ]),
     }
     off_if = {
         'GSw_UnitInvTechs': 'none',
         'GSw_LoadSiteCF': '0',
+        'timetype': 'seq',
     }
     assert set(off_if.keys()) == set(experimental_features.keys())
     for key, off_val in off_if.items():

@@ -138,11 +138,18 @@ def main(t, casedir, iteration=0):
     hmap_allyrs['szn'] = h_dt_szn['season'].copy()
 
     hmap_myr_stress = pd.read_csv(
-        os.path.join(inputs_case, f'stress{t}i{iteration}', 'hmap_myr.csv'),
+        os.path.join(reeds.io.get_stress_path(casedir, t, iteration, sw.timetype), 'hmap_myr.csv'),
         low_memory=False,
         index_col='*timestamp',
         parse_dates=True,
     ).rename_axis('timestamp')
+    ## Intertemporal stress folders hold every year's stress periods, so keep year t's
+    if sw.timetype == 'int':
+        stressperiods_t = reeds.io.get_stress_period_szn(casedir, t, iteration, sw.timetype)
+        hmap_myr_stress = hmap_myr_stress.loc[
+            hmap_myr_stress.actual_period.str.lstrip('s').isin(
+                stressperiods_t.actual_period.str.lstrip('s'))
+        ].copy()
 
     h_dt_szn = h_dt_szn.set_index(['year', 'hour'])
     # Add explicit timestamp index

@@ -172,11 +172,11 @@ $OFFEMPTY
 ;
 
 * Record the stress periods for each model year
-h_t(allh,t)$[tmodel(t)] = no ;
-h_t(h,t)$[tmodel(t)] = yes ;
+valh(allh,t)$[tmodel(t)] = no ;
+valh(h,t)$[tmodel(t)] = yes ;
 
-szn_t(allszn,t)$[tmodel(t)] = no ;
-szn_t(szn,t)$[tmodel(t)] = yes ;
+valszn(allszn,t)$[tmodel(t)] = no ;
+valszn(szn,t)$[tmodel(t)] = yes ;
 
 h_stress_t(allh,t)$[h_stress(allh)$tmodel(t)] = no ;
 h_stress_t(h,t)$[h_stress(h)$tmodel(t)] = yes ;
@@ -186,6 +186,36 @@ szn_stress_t(szn,t)$[szn_stress(szn)$tmodel(t)] = yes ;
 
 h_szn_t(allh,allszn,t)$[h_szn(allh,allszn)$tmodel(t)] = no ;
 h_szn_t(h,szn,t)$[h_szn(h,szn)$tmodel(t)] = yes ;
+
+* Intertemporal solves read the stress periods of all years together,
+* so restrict each model year to its own stress periods
+$ifthen.stressyear "%timetype%" == "int"
+$onempty
+set szn_stress_t_in(allszn,allt) "stress periods by model year"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%stress%stress_year%%ds%szn_stress_t.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
+
+szn_stress_t(allszn,t)$tmodel(t) = no ;
+szn_stress_t(szn,t)$[tmodel(t)$szn_stress(szn)$szn_stress_t_in(szn,t)] = yes ;
+
+valszn(allszn,t)$tmodel(t) = no ;
+valszn(szn,t)$[tmodel(t)$(szn_rep(szn) or szn_stress_t(szn,t))] = yes ;
+
+h_stress_t(allh,t)$tmodel(t) = no ;
+h_stress_t(h,t)$[tmodel(t)$sum{szn$[szn_stress_t(szn,t)$h_szn(h,szn)], 1 }] = yes ;
+
+valh(allh,t)$tmodel(t) = no ;
+valh(h,t)$[tmodel(t)$(h_rep(h) or h_stress_t(h,t))] = yes ;
+
+h_szn_t(allh,allszn,t)$tmodel(t) = no ;
+h_szn_t(h,szn,t)$[tmodel(t)$h_szn(h,szn)$valszn(szn,t)] = yes ;
+$endif.stressyear
 
 $offOrder
 set starting_hour(allh) "starting hour without tz adjustments"
@@ -222,6 +252,16 @@ $onlisting
 hours_t(allh,t)$tmodel(t) = 0 ;
 hours_t(h,t)$tmodel(t) = hours(h) ;
 
+* Stress hours are weighted over all stress periods in the folder, which intertemporal solves
+* share across years, so rescale them to give each year's own stress periods the full weight
+$ifthen.stresshours "%timetype%" == "int"
+hours_t(h,t)$[tmodel(t)$h_stress(h)] = 0 ;
+hours_t(h,t)$[tmodel(t)$h_stress_t(h,t)] =
+    hours(h)
+    * sum{hh$h_stress(hh), hours(hh) }
+    / sum{hh$h_stress_t(hh,t), hours(hh) } ;
+$endif.stresshours
+
 rps_hours(allh,st,htype) = 0 ;
 * For representative periods, rps_hours is the same as hours
 rps_hours(h,st,"rep")$h_rep(h) = hours(h) ;
@@ -231,9 +271,28 @@ rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=1)] = %GSw_HourlyChunk
 rps_hours(h,st,"stress")$[h_stress(h)$(Sw_StateRPS_Stress=2)
                           $sum{allszn$h_szn(h,allszn), st_szn_stresspeak(st,allszn) }] = %GSw_HourlyChunkLengthStress% ;
 
-* Store stress-period rps_hours by model year since stress periods change across years (used in report.gms)
+* Store rps_hours by model year since stress periods change across years
 rps_hours_t(allh,st,htype,t)$tmodel(t) = 0 ;
-rps_hours_t(h,st,"stress",t)$tmodel(t) = rps_hours(h,st,"stress") ;
+rps_hours_t(h,st,htype,t)$tmodel(t) = rps_hours(h,st,htype) ;
+
+* Intertemporal solves weight each year's stress hours with that year's state peak days
+$ifthen.stresspeak "%timetype%" == "int"
+$onempty
+set st_szn_stresspeak_t(st,allszn,allt) "state own peak-load stress periods by model year"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%stress%stress_year%%ds%ces_peakday_st_t.csv
+$offdelim
+$onlisting
+/ ;
+$offempty
+
+rps_hours_t(h,st,"stress",t)$[tmodel(t)$(not h_stress_t(h,t))] = 0 ;
+rps_hours_t(h,st,"stress",t)$[tmodel(t)$(Sw_StateRPS_Stress=2)] = 0 ;
+rps_hours_t(h,st,"stress",t)$[tmodel(t)$h_stress_t(h,t)$(Sw_StateRPS_Stress=2)
+                              $sum{allszn$h_szn(h,allszn), st_szn_stresspeak_t(st,allszn,t) }] = %GSw_HourlyChunkLengthStress% ;
+$endif.stresspeak
 
 parameter numdays(allszn) "--number of days-- number of days for each season" ;
 numdays(allszn) = 0 ;
@@ -787,6 +846,19 @@ $onlisting
 load_exog(r,allh,t) = 0 ;
 load_exog(r,h,t) = load_allyear(r,h,t) ;
 
+* Intertemporal solves share one stress folder, so its prm.csv is indexed by year
+$ifthen.prmyear "%timetype%" == "int"
+parameter prm_int(r,t) "--fraction-- planning reserve margin by model year for the intertemporal solve"
+/
+$offlisting
+$ondelim
+$include inputs_case%ds%stress%stress_year%%ds%prm.csv
+$offdelim
+$onlisting
+/ ;
+prm(r,t)$tmodel(t) = prm_int(r,t) ;
+$else.prmyear
+
 $onempty
 parameter prm_year(r) "--fraction-- planning reserve margin for the current solve year"
 / 
@@ -798,6 +870,7 @@ $onlisting
 / ;
 $offempty
 prm(r,t)$tmodel(t) = prm_year(r) ;
+$endif.prmyear
 
 * Stress-period load is scaled up by PRM
 load_exog(r,h,t)$h_stress(h) = load_exog(r,h,t) * (1 + prm(r,t)) ;
@@ -942,6 +1015,7 @@ frac_h_ccseason_weights(h,ccseason)$frac_h_ccseason_weights(h,ccseason) = round(
 gasadder_cd(s,cendiv,t,h)$gasadder_cd(s,cendiv,t,h) = round(gasadder_cd(s,cendiv,t,h),3) ;
 h_weight_csapr(h)$h_weight_csapr(h) = round(h_weight_csapr(h),3) ;
 hours(h)$hours(h) = round(hours(h),3) ;
+hours_t(h,t)$[tmodel(t)$hours_t(h,t)] = round(hours_t(h,t),3) ;
 load_exog(r,h,t)$load_exog(r,h,t) = round(load_exog(r,h,t),3) ;
 load_exog_static(r,h,t)$load_exog_static(r,h,t) = round(load_exog_static(r,h,t),3) ;
 minloadfrac(r,i,h)$minloadfrac(r,i,h) = round(minloadfrac(r,i,h),3) ;

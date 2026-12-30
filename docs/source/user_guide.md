@@ -103,7 +103,15 @@ Here is partial list of remotely hosted files used by ReEDS:
 - Representative and stress **periods** (indexed as `szn` within ReEDS) are labeled similarly to timestamps but without the `h{hour of day}` component...
   - *Except stress periods and stress timeslices have an 's' prefix.* So if the time period above showed up as a stress period, it would be labeled as `h=sy2012d003h004` and `szn=sy2012d003` for representative days (or `h=sy2012w001h052` and `szn=sy2012w001` for representative weks). Stress periods are modeled using different loads and transmission capacities than representative periods, so they need to be indexed separately.
 
+## Intertemporal solve
 
+By default (`timetype=seq`), ReEDS solves each model year in order. With `timetype=int`, all model years are solved together in a single optimization.
+
+- `GSw_Int_MaxIter` sets the maximum number of extra iterations after the initial solve. The default of 0 solves the model once. Iterations stop early when no model year adds stress periods or changes its PRM, since the next solve would be identical.
+- Each model year uses its own stress periods, starting from the seed. Resource adequacy (PRAS) runs for each model year after every solve. Between iterations, new stress periods and PRM updates for all years are combined into `inputs_case/stressalli{iteration}` for the next solve.
+- If `GSw_Int_MaxIter` is larger than `GSw_PRM_StressIterateMax`, `GSw_PRM_StressIterateMax` is raised to match.
+- `timetype=int` does not support `GSw_PRM_CapCredit=1`, `GSw_DRShed=1`, or `GSw_TCPhaseout_forceyear=0`.
+- State CO2 caps value imported power at the previous model year's emission rate from the previous iteration. The initial solve counts imports as zero emissions, so set `GSw_Int_MaxIter` to at least 1 when state CO2 caps matter. After each solve, the caps are rechecked with the updated import emission rates (rounded to whole metric tons). If any state exceeds its cap by more than `GSw_StateCapIntTol` percent (default 1), iterations continue even when no stress periods are added. A state with a zero cap uses its most recent nonzero cap among modeled years for this tolerance.
 
 ## Electricity Demand Profiles
 
