@@ -6,7 +6,7 @@ function check_generator_capacities(pras_sys::PRAS.SystemModel, path::R2P.ReEDSd
     vg_resource_types = R2P.get_valid_resources(path)
     tech_list = R2P.get_technology_types(path)
     vg_types = unique(vg_resource_types.i)
-    storage_types = unique(DataFrames.dropmissing(tech_list, :STORAGE_STANDALONE)[:, "Column1"])
+    storage_types = unique(DataFrames.dropmissing(tech_list, :STORAGE_STANDALONE)[:, "i"])
     reg_count = 0
     for (reg_idx, reg_name) in enumerate(pras_sys.regions.names)
         reg_cap = filter(x -> x.r == reg_name, capacity_data)
@@ -46,7 +46,7 @@ end
 function check_storage_capacities(pras_sys::PRAS.SystemModel, path::R2P.ReEDSdatapaths)
     capacity_data = R2P.get_ICAP_data(path)
     tech_list = R2P.get_technology_types(path)
-    storage_types = unique(DataFrames.dropmissing(tech_list, :STORAGE_STANDALONE)[:, "Column1"])
+    storage_types = unique(DataFrames.dropmissing(tech_list, :STORAGE_STANDALONE)[:, "i"])
   
     reg_count = 0
     for (reg_idx, reg_name) in enumerate(pras_sys.regions.names)
@@ -236,7 +236,7 @@ end
 function check_hydro_energy_limits(pras_sys::PRAS.SystemModel,path::R2P.ReEDSdatapaths)
     tech_list = R2P.get_technology_types(path)
     hyd_disp_types =
-        lowercase.(DataFrames.dropmissing(tech_list, :HYDRO_D)[:, "Column1"])
+        lowercase.(DataFrames.dropmissing(tech_list, :HYDRO_D)[:, "i"])
     
     reg_count = 0
     for (reg_idx, reg_name) in enumerate(pras_sys.regions.names)
@@ -268,9 +268,9 @@ end
 function check_generator_outage_probabilities(pras_sys::PRAS.SystemModel, path::R2P.ReEDSdatapaths, weather_year::Int, timesteps::Int)
     capacity_data = R2P.get_ICAP_data(path)
     tech_list = R2P.get_technology_types(path)
-    storage_types = unique(DataFrames.dropmissing(tech_list, :STORAGE_STANDALONE)[:, "Column1"])
-    hyd_disp_types = lowercase.(DataFrames.dropmissing(tech_list, :HYDRO_D)[:, "Column1"])
-    hyd_non_disp_types = lowercase.(DataFrames.dropmissing(tech_list, :HYDRO_ND)[:, "Column1"])
+    storage_types = unique(DataFrames.dropmissing(tech_list, :STORAGE_STANDALONE)[:, "i"])
+    hyd_disp_types = lowercase.(DataFrames.dropmissing(tech_list, :HYDRO_D)[:, "i"])
+    hyd_non_disp_types = lowercase.(DataFrames.dropmissing(tech_list, :HYDRO_ND)[:, "i"])
     for_hourly = R2P.get_hourly_forced_outage_data(path)
 
     reg_count = 0
@@ -313,7 +313,7 @@ function check_storage_outage_probabilities(pras_sys::PRAS.SystemModel, path::R2
     # but passes because λ assigned is 0.0
     capacity_data = R2P.get_ICAP_data(path)
     tech_list = R2P.get_technology_types(path)
-    storage_types = unique(DataFrames.dropmissing(tech_list, :STORAGE_STANDALONE)[:, "Column1"])
+    storage_types = unique(DataFrames.dropmissing(tech_list, :STORAGE_STANDALONE)[:, "i"])
 
     for_hourly = R2P.get_hourly_forced_outage_data(path)
     

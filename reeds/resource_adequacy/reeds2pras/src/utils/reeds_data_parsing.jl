@@ -173,14 +173,14 @@ function split_generator_types(ReEDS_data::ReEDSdatapaths)
     @debug "vg_types is $(vg_types)"
 
     hyd_disp_types =
-        lowercase.(DataFrames.dropmissing(tech_subset_table, :HYDRO_D)[:, "Column1"])
+        lowercase.(DataFrames.dropmissing(tech_subset_table, :HYDRO_D)[:, "i"])
     hyd_non_disp_types =
-        lowercase.(DataFrames.dropmissing(tech_subset_table, :HYDRO_ND)[:, "Column1"])
+        lowercase.(DataFrames.dropmissing(tech_subset_table, :HYDRO_ND)[:, "i"])
 
     @debug "hd_types is $(union(hyd_disp_types,hyd_non_disp_types))"
 
     storage_types =
-        unique(DataFrames.dropmissing(tech_subset_table, :STORAGE_STANDALONE)[:, "Column1"])
+        unique(DataFrames.dropmissing(tech_subset_table, :STORAGE_STANDALONE)[:, "i"])
 
     @debug "storage type is $(storage_types)"
 
@@ -737,7 +737,7 @@ function process_storages(
 
     ## Read {case}/inputs_case/tech-subset-table.csv
     tech_subset_table = get_technology_types(ReEDS_data)
-    battery_types = DataFrames.dropmissing(tech_subset_table, :BATTERY)[:, "Column1"]
+    battery_types = DataFrames.dropmissing(tech_subset_table, :BATTERY)[:, "i"]
 
     storages_array = Storage[]
     for (idx, row) in enumerate(eachrow(storage_builds))
