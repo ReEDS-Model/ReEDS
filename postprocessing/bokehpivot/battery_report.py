@@ -564,18 +564,20 @@ def build_html(output_dir, core_path):
 
     dur_sens_figs.append(figure(
         output_dir, 'plcoe_pitch_storage_perkwh.png', 33,
-        'LVOS and marginal LCOS per kWh of energy capacity, by battery duration.',
-        'The model-chosen, fixed 4-hour and fixed 8-hour runs of Figs 27 to 30, per kWh of energy '
-        'capacity rather than per MWh discharged or per kW. Left and middle: LVOS and marginal LCOS '
-        'per kW as in Fig 2, divided by the hours in the right panel, with LCOS base for its '
-        'four-hour battery divided by 4. Right: the duration of the battery fleet in the zones '
-        'that build, weighted by new MW. As in Fig 11, the value of new builds is that of the '
-        'zone&rsquo;s fleet in the shared vintage, scaled by new over installed MW, so the energy '
-        'capacity that goes with it is at the duration of that fleet. New builds in the fixed runs '
-        'are exactly 4 and 8 hours, but the fleet also holds the shorter batteries prescribed '
-        'before the forcing starts, so it sits below 4 and 8 hours until they are a small share '
-        'of it. There are no factors on this basis, since there is no '
-        'benchmark price per kWh of energy capacity.', order))
+        'LVOS and marginal LCOS by battery duration, on three denominators.',
+        'The model-chosen, fixed 4-hour and fixed 8-hour runs of Figs 27 to 30 by model year: per '
+        'MWh discharged (top), per kW (middle) and per kWh of energy capacity (bottom). Per MWh and '
+        'per kW are as in Fig 2, with its axis cap per MWh; lines above it run off the top. The '
+        'right column is what turns per kW into the other two. Per MWh is per kW divided by '
+        'the hours of discharge at full power per year (top right), and per kWh is per kW divided by '
+        'the fleet duration (bottom right). LCOS base is the four-hour battery in every panel, per '
+        'kWh its per-kW value divided by 4. As in Fig 11, the value of new builds is that of the '
+        'zone&rsquo;s fleet in the shared vintage, scaled by new over installed MW, so both '
+        'right-hand panels describe the fleet in the zones that build, weighted by new MW. New '
+        'builds in the fixed runs are exactly 4 and 8 hours, but the fleet also holds the shorter '
+        'batteries prescribed before the forcing starts, so it sits below 4 and 8 hours until they '
+        'are a small share of it. There are no factors here, since there is no benchmark price per '
+        'kWh of energy capacity.', order))
 
     # ---- 13 inter-day storage linkage ----
     interday_figs = []
@@ -722,7 +724,7 @@ def build_html(output_dir, core_path):
      '<div class="col"><p>A sensitivity on battery duration, which the model otherwise chooses: '
      'new builds fixed at four hours, the duration of LCOS base, and at eight, each against '
      'the run with model-chosen duration, then the zone spread of each as in Fig 11, then all '
-     'three runs per kWh of energy capacity.</p></div>',
+     'three runs together per MWh, per kW and per kWh of energy capacity.</p></div>',
      *dur_sens_figs)}
 
 {sec('13', 'Inter-day storage linkage',

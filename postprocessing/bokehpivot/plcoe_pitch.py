@@ -1768,13 +1768,16 @@ def new_build_vintage_duration(run_dir, prefix='battery'):
 
 
 def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefix='battery'):
-    """LVOE and marginal LCOE of storage per kWh of energy capacity per year, for the core storage
-    run and each fixed-duration run, by model year, with the duration that turns per kW into per kWh.
+    """LVOE and marginal LCOE of storage by model year for the core storage run and each
+    fixed-duration run, on three denominators, one per row: MWh discharged, kW, and kWh of energy
+    capacity. The right column has what turns per kW into the other two: hours of discharge a year
+    and fleet duration.
 
-    Per kWh is the per-kW quantity of plot_storage_dollars over new_build_vintage_duration, which is
-    national new-build value over the energy capacity it belongs to. LCOE base is the four-hour
-    battery's per-kW value over 4. There are no factors, as there is no benchmark price per kWh of
-    energy capacity.
+    Per MWh and per kW are as in plot_storage_dollars, with its per-MWh axis cap. Per kWh is per kW
+    over new_build_vintage_duration, which is national new-build value over the energy capacity it
+    belongs to. LCOE base is the four-hour battery throughout: per kW at a capacity factor of 4/24,
+    and that over 4 per kWh. There are no factors, as there is no benchmark price per kWh of energy
+    capacity.
     """
     full = pd.read_csv(os.path.join(os.path.dirname(os.path.abspath(valcostfac_core_path)),
                                     'valcostfac.csv'))
@@ -1791,36 +1794,46 @@ def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefi
         if d.empty or scen not in paths.index:
             continue
         dur = d['year'].map(new_build_vintage_duration(paths[scen], prefix))
-        rows.append(pd.DataFrame({
-            'scenario': scen, 'variant': label, 'year': d['year'], 'duration': dur,
-            'lvoe_perkw': d['lvoe_perkw'], 'lvoe_perkwh': d['lvoe_perkw'] / dur,
-            'lcoe_marg_perkwh': d['lvoe_perkw'] / d['force_mult'] / dur,
-            'lcoe_base_perkwh': d['lcoe_base_orig'] * 4 / 24 * 8760 / 1000 / 4}))
+        base_perkw = d['lcoe_base_orig'] * 4 / 24 * 8760 / 1000
+        t = pd.DataFrame({
+            'scenario': scen, 'variant': label, 'year': d['year'], 'force_mult': d['force_mult'],
+            'lvoe': d['lvoe'], 'lvoe_perkw': d['lvoe_perkw'], 'lvoe_perkwh': d['lvoe_perkw'] / dur,
+            'lcoe_base': d['lcoe_base_orig'], 'lcoe_base_perkw': base_perkw,
+            'lcoe_base_perkwh': base_perkw / 4,
+            'discharge_hours': d['lvoe_perkw'] / d['lvoe'] * 1000, 'duration': dur})
+        for sfx in ['', '_perkw', '_perkwh']:
+            t['lcoe_marg' + sfx] = t['lvoe' + sfx] / t['force_mult']
+        rows.append(t)
     if len(rows) < 2:
         return None, pd.DataFrame()
     data = pd.concat(rows, ignore_index=True).sort_values(['scenario', 'year'])
-    unit = f'{dollar_year}$/kWh-yr'
-    fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.8))
-    for ax, (col, title, ylabel) in zip(axes, [
-            ('lvoe_perkwh', 'LVOS, per kWh of energy capacity', unit),
-            ('lcoe_marg_perkwh', 'Marginal LCOS, per kWh of energy capacity', unit),
-            ('duration', 'Fleet duration where new batteries are built', 'Hours')]):
+    fig, axes = plt.subplots(3, 3, figsize=(15.0, 12.0))
+    def lines(ax, col, title, ylabel, ymax=None, base_col=None):
         for scen, label, color, marker, ls in series:
             d = data[data['scenario'] == scen]
             ax.plot(d['year'], d[col], color=color, ls=ls, lw=1.8, marker=marker, ms=5, mec='white',
                     mew=0.5, label=label)
-        if col != 'duration':
+        if base_col:
             d = data[data['scenario'] == base]
-            ax.plot(d['year'], d['lcoe_base_perkwh'], color=cost_color, lw=1.6, label='LCOS base (four-hour battery)')
-            ax.set_ylim(0, data[['lvoe_perkwh', 'lcoe_marg_perkwh', 'lcoe_base_perkwh']].max().max() * 1.05)
-        else:
-            ax.set_ylim(bottom=0)
+            ax.plot(d['year'], d[base_col], color=cost_color, lw=1.6, label='LCOS base (four-hour battery)')
+        ax.set_ylim(0, ymax)
         ax.set_title(title, fontsize=10, loc='left')
         ax.set_xlabel('Model year')
         ax.set_ylabel(ylabel)
         ax.grid(alpha=0.25, lw=0.6)
-    fig.legend(*axes[0].get_legend_handles_labels(), loc='lower center', ncol=4, fontsize=9, frameon=False)
-    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    for row, (sfx, basis, unit, cap) in zip(axes, [
+            ('', 'per MWh discharged', '$/MWh', storage_dollar_ymax),
+            ('_perkw', 'per kW', '$/kW-yr', None),
+            ('_perkwh', 'per kWh of energy capacity', '$/kWh-yr', None)]):
+        #One axis range for the two dollar panels of a row.
+        ymax = cap or data[[c + sfx for c in ['lvoe', 'lcoe_marg', 'lcoe_base']]].max().max() * 1.05
+        for ax, col, name in zip(row, ['lvoe', 'lcoe_marg'], ['LVOS', 'Marginal LCOS']):
+            lines(ax, col + sfx, f'{name}, {basis}', f'{dollar_year}{unit}', ymax, 'lcoe_base' + sfx)
+    lines(axes[0, 2], 'discharge_hours', 'Fleet discharge per year where new batteries are built', 'Hours at full power')
+    lines(axes[2, 2], 'duration', 'Fleet duration where new batteries are built', 'Hours')
+    axes[1, 2].axis('off')
+    axes[1, 2].legend(*axes[0, 0].get_legend_handles_labels(), loc='center', fontsize=10, frameon=False)
+    fig.tight_layout()
     fig.savefig(output_path, dpi=200)
     return fig, data
 
