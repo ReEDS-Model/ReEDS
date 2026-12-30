@@ -127,7 +127,7 @@ def reeds_cc(t, tnext, casedir):
     gdx = gdxpds.to_dataframes(os.path.join(reeds_data, f'reeds_data_{t}.gdx'))
     techs = gdx['i_subsets'].pivot(columns='i_subtech',index='i',values='Value')
     techs.columns = techs.columns.str.lower()
-    r = gdx['rfeas']
+    r = hierarchy['r']
 
     cap_stor = cap.loc[
         cap['i'].isin(gdx['storage_standalone'].i)
@@ -138,7 +138,7 @@ def reeds_cc(t, tnext, casedir):
     #Adding a check if there is no storage - populate with 0 MW and 0 MWh in each r
     if cap_stor.empty:
         stor_techs = gdx['storage_standalone'].i.tolist()
-        r_values = r['r'].tolist()
+        r_values = r.tolist()
         for tech_name in stor_techs:
             for r_val in r_values:
                 cap_stor.loc[len(cap_stor)] = [tech_name,'', r_val,  0, 0, 0]
