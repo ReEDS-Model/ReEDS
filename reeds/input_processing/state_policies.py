@@ -501,8 +501,9 @@ def check_settings(policies, source):
     Checks, in order: every setting in SETTINGS is present and has one of its allowed values (a
     listed value of the same type, so 1 doesn't match true; or a number for a numeric setting);
     each parameter that takes a fill method has a valid one; rps_fraction and ces_fraction
-    each name a default_file; acp_prices has a numeric default; and rectable has the shape
-    get_rectable needs (see check_rectable). Settings that have no effect together are warned
+    each name a default_file; acp_prices has a numeric default; acp_disallowed and recstyle
+    each have a valid default (see read_acp_flags and read_recstyles); and rectable has the
+    shape get_rectable needs (see check_rectable). Settings that have no effect together are warned
     about, not rejected.
 
     Args:
@@ -513,7 +514,8 @@ def check_settings(policies, source):
         KeyError: A setting, rps_fraction, ces_fraction, rectable, or one of its keys is missing.
         TypeError: An entry in rectable has the wrong type.
         ValueError: A setting, fill method, default_file, or acp_prices' default has a value it
-            cannot take, or a rectable buyer uses a trade kind other than unbundled or bundled.
+            cannot take; acp_disallowed's or recstyle's default is missing or invalid; or a
+            rectable buyer uses a trade kind other than unbundled or bundled.
             For a switch set to an unquoted off/on/yes/no, which YAML reads as a bool, the
             message says so.
 
@@ -576,6 +578,14 @@ def check_settings(policies, source):
         raise ValueError(
             f'{source}: rps_ces:acp_prices:default must be a number (the price for states '
             f'not listed); got {value!r}')
+    # get_acp_disallowed and get_recstyle fill each state's unlisted keys from these defaults
+    for param, read in [('acp_disallowed', read_acp_flags), ('recstyle', read_recstyles)]:
+        name = f'rps_ces:{param}:default'
+        value = policies['rps_ces'].get(param, {}).get('default')
+        if value is None:
+            raise ValueError(
+                f'{source}: {name} is missing (the value for states and keys not listed)')
+        read(value, f'{source}: {name}')
     if 'rectable' not in policies['rps_ces']:
         raise KeyError(f'{source}: rps_ces:rectable is missing')
     check_rectable(policies['rps_ces']['rectable'], source)
