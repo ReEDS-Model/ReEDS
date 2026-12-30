@@ -1747,6 +1747,84 @@ def plot_storage_sensitivity(valcostfac_core_path, output_path, scenario, label,
     fig.savefig(output_path, dpi=200)
     return fig, data
 
+
+def new_build_vintage_duration(run_dir, prefix='battery'):
+    """Duration in hours, per year, of the energy capacity valnew credits new builds with. valnew
+    scales the value of a zone's whole vintage by its new over its installed MW, so the energy
+    capacity behind that value is the zone's new MW times the duration of the vintage
+    (cap_energy_ivrt over cap_ivrt), and this is the sum of that over the sum of new MW. It is not
+    the duration of the year's builds (new_build_duration): the vintage also holds earlier builds,
+    and energy capacity can retire.
+    """
+    out = os.path.join(run_dir, 'outputs')
+    cols = ['i', 'v', 'r', 't']
+    new, mw, mwh = [pd.read_csv(os.path.join(out, f'{f}.csv'), names=cols + [n], header=0)
+                    for f, n in [('cap_new_ivrt', 'new'), ('cap_ivrt', 'mw'), ('cap_energy_ivrt', 'mwh')]]
+    m = new[new['i'].str.lower().str.startswith(prefix)].merge(mw, on=cols).merge(mwh, on=cols)
+    m = m[(m['new'] > 0) & (m['mw'] > 0)]
+    m['new_mwh'] = m['new'] * m['mwh'] / m['mw']
+    g = m.groupby('t')[['new', 'new_mwh']].sum()
+    return g['new_mwh'] / g['new']
+
+
+def plot_storage_perkwh(valcostfac_core_path, output_path, tech='Battery', prefix='battery'):
+    """LVOE and marginal LCOE of storage per kWh of energy capacity per year, for the core storage
+    run and each fixed-duration run, by model year, with the duration that turns per kW into per kWh.
+
+    Per kWh is the per-kW quantity of plot_storage_dollars over new_build_vintage_duration, which is
+    national new-build value over the energy capacity it belongs to. LCOE base is the four-hour
+    battery's per-kW value over 4. There are no factors, as there is no benchmark price per kWh of
+    energy capacity.
+    """
+    full = pd.read_csv(os.path.join(os.path.dirname(os.path.abspath(valcostfac_core_path)),
+                                    'valcostfac.csv'))
+    core = pd.read_csv(valcostfac_core_path)
+    from reeds_vs_rev import scenarios_path
+    paths = pd.read_csv(scenarios_path).set_index('name')['path']
+    base = core.loc[core['tech'] == tech, 'scenario'].iloc[0]
+    series = [(base, 'Model-chosen duration', '#2A6F8E', 'o', '-')]
+    series += [(s, f'Fixed {h}-hour duration', color, marker, ls) for (s, h), color, marker, ls in
+               zip(storage_duration_scenarios.items(), ['#D98A00', '#C0392B'], ['^', 's'], ['-.', '--'])]
+    rows = []
+    for scen, label, *_ in series:
+        d = full[(full['tech'] == tech) & (full['scenario'] == scen) & (full['year'] >= first_year(scen))]
+        if d.empty or scen not in paths.index:
+            continue
+        dur = d['year'].map(new_build_vintage_duration(paths[scen], prefix))
+        rows.append(pd.DataFrame({
+            'scenario': scen, 'variant': label, 'year': d['year'], 'duration': dur,
+            'lvoe_perkw': d['lvoe_perkw'], 'lvoe_perkwh': d['lvoe_perkw'] / dur,
+            'lcoe_marg_perkwh': d['lvoe_perkw'] / d['force_mult'] / dur,
+            'lcoe_base_perkwh': d['lcoe_base_orig'] * 4 / 24 * 8760 / 1000 / 4}))
+    if len(rows) < 2:
+        return None, pd.DataFrame()
+    data = pd.concat(rows, ignore_index=True).sort_values(['scenario', 'year'])
+    unit = f'{dollar_year}$/kWh-yr'
+    fig, axes = plt.subplots(1, 3, figsize=(15.0, 4.8))
+    for ax, (col, title, ylabel) in zip(axes, [
+            ('lvoe_perkwh', 'LVOS, per kWh of energy capacity', unit),
+            ('lcoe_marg_perkwh', 'Marginal LCOS, per kWh of energy capacity', unit),
+            ('duration', 'Energy capacity per kW of new builds', 'Hours')]):
+        for scen, label, color, marker, ls in series:
+            d = data[data['scenario'] == scen]
+            ax.plot(d['year'], d[col], color=color, ls=ls, lw=1.8, marker=marker, ms=5, mec='white',
+                    mew=0.5, label=label)
+        if col != 'duration':
+            d = data[data['scenario'] == base]
+            ax.plot(d['year'], d['lcoe_base_perkwh'], color=cost_color, lw=1.6, label='LCOS base (four-hour battery)')
+            ax.set_ylim(0, data[['lvoe_perkwh', 'lcoe_marg_perkwh', 'lcoe_base_perkwh']].max().max() * 1.05)
+        else:
+            ax.set_ylim(bottom=0)
+        ax.set_title(title, fontsize=10, loc='left')
+        ax.set_xlabel('Model year')
+        ax.set_ylabel(ylabel)
+        ax.grid(alpha=0.25, lw=0.6)
+    fig.legend(*axes[0].get_legend_handles_labels(), loc='lower center', ncol=4, fontsize=9, frameon=False)
+    fig.tight_layout(rect=(0, 0.07, 1, 1))
+    fig.savefig(output_path, dpi=200)
+    return fig, data
+
+
 def plot_storage_perkw(df, output_path, tech='Battery'):
     """Storage value factor, cost factor and value-cost factor per MWh and per kW, against market
     share.
@@ -2990,6 +3068,12 @@ def make_figs(valcostfac_core_path, output_dir=None):
                         plt.close(fig_sp)
                         sp_tab.to_csv(os.path.join(output_dir, f'plcoe_pitch_storage_vf_spread_{h}h.csv'),
                                       index=False)
+                fig_kwh, kwh_tab = plot_storage_perkwh(
+                    valcostfac_core_path, os.path.join(output_dir, 'plcoe_pitch_storage_perkwh.png'),
+                    tech=tech, prefix=prefix)
+                if fig_kwh is not None:
+                    plt.close(fig_kwh)
+                    kwh_tab.to_csv(os.path.join(output_dir, 'plcoe_pitch_storage_perkwh.csv'), index=False)
                 fig_comp, comp_tab = plot_vf_components(
                     df_vcf, os.path.join(output_dir, 'plcoe_pitch_storage_vf_components.png'),
                     tech=tech)

@@ -562,12 +562,26 @@ def build_html(output_dir, core_path):
             'per-kW value&#8211;cost factor takes LCOS base per kW at the four-hour capacity '
             'factor of Fig 2 in this run too.', order))
 
+    dur_sens_figs.append(figure(
+        output_dir, 'plcoe_pitch_storage_perkwh.png', 33,
+        'LVOS and marginal LCOS per kWh of energy capacity, by battery duration.',
+        'The model-chosen, fixed 4-hour and fixed 8-hour runs of Figs 27 to 30, per kWh of energy '
+        'capacity rather than per MWh discharged or per kW. Left and middle: LVOS and marginal LCOS '
+        'per kW as in Fig 2, divided by the hours in the right panel, with LCOS base for its '
+        'four-hour battery divided by 4. Right: kWh of energy capacity per kW of new builds. As in '
+        'Fig 11, the value of new builds is that of the zone&rsquo;s fleet in the shared vintage, '
+        'scaled by new over installed MW, so each zone&rsquo;s new MW are counted at the duration '
+        'of that vintage, not at the duration built that year. The vintage also holds earlier '
+        'batteries, and energy capacity can retire, so the fixed-duration runs sit below 4 and 8 '
+        'hours, most of all before 2032. There are no factors on this basis, since there is no '
+        'benchmark price per kWh of energy capacity.', order))
+
     # ---- 13 inter-day storage linkage ----
     interday_figs = []
     for i, (name, dur, base) in enumerate([
             ('interday', 'model-chosen duration', 'the core storage run'),
             ('interday4h', 'a fixed 4-hour duration', 'the fixed 4-hour run of section 12')]):
-        n = 33 + 2 * i
+        n = 34 + 2 * i
         interday_figs += [
             figure(output_dir, f'plcoe_pitch_storage_{name}_permwh.png', n,
                    f'Storage with {dur}, without and with inter-day linkage, per MWh.',
@@ -588,7 +602,7 @@ def build_html(output_dir, core_path):
 
     # ---- 14 five-day periods ----
     wek_figs = [
-        figure(output_dir, 'plcoe_pitch_storage_wek8_permwh.png', 37,
+        figure(output_dir, 'plcoe_pitch_storage_wek8_permwh.png', 38,
                'Storage with one-day and five-day periods, per MWh.',
                'The core storage run run twice: as it is, with 33 representative days and stress '
                'periods one day long, and with five-day periods (<span class="eq">'
@@ -606,9 +620,9 @@ def build_html(output_dir, core_path):
                'each period and returns to where it started at the period&rsquo;s end; neither has '
                'inter-day linkage. Nothing else differs between the two runs. Per MWh, against '
                'market share, with the quantities and layout of Fig 27.', order),
-        figure(output_dir, 'plcoe_pitch_storage_wek8_perkw.png', 38,
+        figure(output_dir, 'plcoe_pitch_storage_wek8_perkw.png', 39,
                'Storage with one-day and five-day periods, per kW.',
-               'Fig 37 per kW, against installed storage capacity as a share of peak load, with '
+               'Fig 38 per kW, against installed storage capacity as a share of peak load, with '
                'the quantities and layout of Fig 28.', order)]
 
     companion = (f'<a href="{valcostfac_report_url}" target="_blank" rel="noopener">'
@@ -653,7 +667,7 @@ def build_html(output_dir, core_path):
   0.0875 times a finance factor of 1.0525, and capital cost includes construction financing and
   ATB&rsquo;s $100/kW (2022$) grid connection cost, which the ReEDS runs do not charge.
   <b>PLCOS</b> is LCOS base over value&#8211;cost factor, as in Fig 2. Quantities per kW are the same annual value or cost
-  per kW of power capacity, in $/kW-yr.</p>
+  per kW of power capacity, in $/kW-yr; Fig 33 also gives them per kWh of energy capacity.</p>
   <div class="meta"><span>{storage_tech}</span><span>scenario: {scen}</span>
     <span>{dollar_year}$</span></div>
 </header>
@@ -706,7 +720,8 @@ def build_html(output_dir, core_path):
 {sec('12', 'Fixed battery duration',
      '<div class="col"><p>A sensitivity on battery duration, which the model otherwise chooses: '
      'new builds fixed at four hours, the duration of LCOS base, and at eight, each against '
-     'the run with model-chosen duration, then the zone spread of each as in Fig 11.</p></div>',
+     'the run with model-chosen duration, then the zone spread of each as in Fig 11, then all '
+     'three runs per kWh of energy capacity.</p></div>',
      *dur_sens_figs)}
 
 {sec('13', 'Inter-day storage linkage',
