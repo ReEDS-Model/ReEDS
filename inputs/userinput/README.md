@@ -2,6 +2,8 @@
 
 - `futurefiles.csv`:
 
+- `ivt_battery_vintages.csv`: ivt_default with battery_li split into one vintage through 2026 and a new one every two years after that (2027-2028, 2029-2030, ...), matching the even solve years of yearset 2024..2050..2
+
 - `ivt_default.csv`:
 
 - `ivt_small.csv`:

@@ -246,6 +246,7 @@ interconnection_queues.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 itc_energy_comm_bonus.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 itc_frac_monetized.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; handled in calc_financial_inputs.py,
 itc_fractions.csv,.csv,0,None,t,"i,country,itc_tax_equity_penalty",0,0,constant,None,None,done,constant
+ivt_battery_vintages.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done (special case: ivt is extended in calc_financial_inputs.py since ivt is needed there),constant
 ivt_default.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done (special case: ivt is extended in calc_financial_inputs.py since ivt is needed there),constant
 ivt_small.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done (special case: ivt is extended in calc_financial_inputs.py since ivt is needed there),constant
 ivt_step.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
