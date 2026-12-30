@@ -294,7 +294,7 @@ python runreeds.py -b v20260101_dev -c test     # non-interactive, all cases in 
 python runreeds.py -b v20260101_dev -c test -s Pacific   # single case
 python runreeds.py -b v20260101_dev -c test -s Pacific -t   # dry run: check inputs/switches only
 python runreeds.py -h                           # full flag list
-# -f (--skip_checks) skips conda-env and switch-Choices validation; use only when told to.
+# -f (--force) skips pre-run checks: more are skipped with -ff (switch Choices) and -fff (conda env); use only when told to.
 
 # Download remote input files up front (optional)
 python reeds/remote.py
