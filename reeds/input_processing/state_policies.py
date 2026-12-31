@@ -1333,33 +1333,127 @@ def get_acp_prices(policy_dir, inputs_case):
     return (df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]).reset_index()
 
 
-def check_fractions(values, name): #TODO: add docstring
-    bad = {k: v for k, v in values.items() if not 0 <= float(v) <= 1}
+def check_fractions(fractions, name):
+    """Check that every value is a fraction from 0 to 1, naming all that aren't.
+
+    Only the range is checked. Callers check first that the values are numbers, since float()
+    accepts text like '0.5' and True and gives Python's own error for other values. The keys
+    of fractions are used only in the message, so callers choose them to say where each value is
+    (e.g., 'CA 2030' or 'CA CES').
+
+    Args:
+        fractions (dict): {key: value} for the values to check.
+        name (str): The parameter or file the values came from, for the message.
+
+    Raises:
+        ValueError: A value is outside 0 to 1 or is NaN.
+
+    Examples:
+        >>> check_fractions({'CA 2030': 0.5, 'NY 2030': 1}, 'unbundled_limit_rps')
+        >>> check_fractions({'CA': 1.5, 'NY': -0.1, 'TX': 0.2}, 'oosfrac')
+        Traceback (most recent call last):
+        ...
+        ValueError: oosfrac must be between 0 and 1: {'CA': 1.5, 'NY': -0.1}
+    """
+    bad = {k: v for k, v in fractions.items() if not 0 <= float(v) <= 1}
     if bad:
         raise ValueError(f'{name} must be between 0 and 1: {bad}')
 
 
-def read_rpscats(policy_dir): #TODO: add docstring
+def read_rpscats(policy_dir):
+    """Return the RPS/CES categories, in the order of the RPSCat set GAMS reads.
+
+    The categories are read from inputs/sets/RPSCat.csv, next to policy_dir, so builders that
+    write a row per category use the same names as GAMS. A run's inputs_case keeps this set in
+    inputs.h5 rather than as a CSV, so the repo's copy is read; it is copied unchanged.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+
+    Returns:
+        list: The category names.
+
+    Examples:
+        >>> read_rpscats('inputs/state_policies')
+        ['RPS_All', 'RPS_Bundled', 'CES', 'CES_Bundled', 'RPS_Wind', 'RPS_Solar']
+    """
     rpscat_path = Path(policy_dir).parent.joinpath('sets', 'RPSCat.csv')
     return pd.read_csv(rpscat_path, header=None)[0].tolist()
 
 
-def get_oosfrac(policy_dir, inputs_case): #TODO
-    """Return the fraction of RPS/CES credits that can come from out of state, by state"""
+def get_oosfrac(policy_dir, inputs_case):
+    """Return the fraction of each state's RPS/CES credits that can come from out of state.
+
+    GAMS limits credits from other states to this fraction of the requirement only where it
+    is above 0, so a state that is listed as 0 or not listed has no out-of-state limit. Which
+    states it can buy from at all is set by rectable, so a state listed as 0 gets a warning
+    pointing there. Buyers can also be voluntary and non-US regions (e.g., NS), as in rectable.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+
+    Returns:
+        pd.DataFrame: Columns *st and value, one row per listed state or region; empty when
+        GSw_StateRPS is 0.
+
+    Raises:
+        ValueError: A state or region is unknown, or a fraction is not a number or is outside
+            0 to 1.
+    """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
+    # Buyers in rectable can be non-US regions and voluntary as well as states
+    states = read_model_states(policy_dir) + list(rps_ces['rectable']['non_us']) + ['voluntary']
+    check_states(rps_ces['oosfrac'], states, 'oosfrac')
+    wrong = {st: value for st, value in rps_ces['oosfrac'].items() if not is_number(value)}
+    if wrong:
+        raise ValueError(f'oosfrac fractions must be numbers; got {wrong}')
     check_fractions(rps_ces['oosfrac'], 'oosfrac')
+    zeros = [st for st, value in rps_ces['oosfrac'].items() if value == 0]
+    if zeros and rps_ces['GSw_StateRPS']:
+        warnings.warn(
+            f'oosfrac is 0 for {zeros}, which sets no out-of-state limit; their rectable entries '
+            'determine whether they can buy credits from other states')
     df = pd.DataFrame(
         [(st, float(v)) for st, v in rps_ces['oosfrac'].items()], columns=['*st', 'value'])
     return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
 def get_hydrofrac_policy(policy_dir, inputs_case):
-    """Return the fraction of hydro credits that count toward each state's RPS and CES, by state"""
+    """Return the fraction of each state's hydro credits that can count toward its RPS and CES.
+
+    Each listed state gives both RPS_All and CES, each a fraction from 0 to 1, with CES at least
+    RPS_All, since hydro that counts toward the RPS also counts toward the CES. A state can give
+    one fraction for both. A state that isn't listed gets 0 for both, so its hydro earns no
+    credits. Each check names every state that fails it.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml.
+
+    Returns:
+        pd.DataFrame: Columns st, RPS_All, and CES, one row per model state; empty when
+        GSw_StateRPS is 0.
+
+    Raises:
+        ValueError: A state is unknown; its entry is not a fraction or a map; its map doesn't
+            list exactly RPS_All and CES; a fraction is not a number or is outside 0 to 1; or
+            CES is below RPS_All.
+    """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     hydrofrac = rps_ces['hydrofrac_policy']
     model_states = read_model_states(policy_dir)
     check_states(hydrofrac, model_states, 'hydrofrac_policy')
     rpscats = ['RPS_All', 'CES']
+    # One fraction applies to both, as one flag does in acp_disallowed
+    hydrofrac = {
+        st: dict.fromkeys(rpscats, fracs) if is_number(fracs) else fracs
+        for st, fracs in hydrofrac.items()
+    }
+    wrong = {st: fracs for st, fracs in hydrofrac.items() if not isinstance(fracs, dict)}
+    if wrong:
+        raise ValueError(
+            f'hydrofrac_policy entries must be a fraction or a {{RPS_All, CES}} map; got {wrong}')
     # Both rpscats are required, since a missing category would silently count no hydro
     wrong = {
         st: sorted(fracs, key=str) for st, fracs in hydrofrac.items()
@@ -1367,9 +1461,11 @@ def get_hydrofrac_policy(policy_dir, inputs_case):
     }
     if wrong:
         raise ValueError(f'hydrofrac_policy entries must list exactly {rpscats}; got {wrong}')
-    check_fractions(
-        {f'{st} {c}': fracs[c] for st, fracs in hydrofrac.items() for c in rpscats},
-        'hydrofrac_policy')
+    fracs = {f'{st} {c}': fracs[c] for st, fracs in hydrofrac.items() for c in rpscats}
+    wrong = {key: value for key, value in fracs.items() if not is_number(value)}
+    if wrong:
+        raise ValueError(f'hydrofrac_policy fractions must be numbers; got {wrong}')
+    check_fractions(fracs, 'hydrofrac_policy')
     # Hydro that counts toward the RPS also counts toward the CES
     low = {st: fracs for st, fracs in hydrofrac.items() if fracs['CES'] < fracs['RPS_All']}
     if low:
@@ -1431,12 +1527,33 @@ def read_fraction_points(entry, files, column, st, name):
     return points
 
 
-def fill_fractions(years, values, points, method): #TODO
-    """Fill values from points (see fill_years); values before the first point are kept"""
-    filled = fill_years(points, years, method).to_numpy()
-    if method == 'linear_interpolation':
-        filled = filled.round(6)
-    return np.where(np.isnan(filled), values, filled)
+def fill_fractions(years, current, points, method):
+    """Return one state's fractions with points laid over its existing values.
+
+    Years from the first point on take values from fill_years, which are held or interpolated
+    between points and held constant after the last. Years before the first point keep their
+    existing values. Values from the points are rounded to 6 decimals.
+
+    Args:
+        years (np.ndarray): The table's years for the state.
+        current (np.ndarray): The state's existing fractions for one column, one per year.
+        points (dict): The state's fractions by year, e.g., {2027: 0.3, 2030: 0.5}.
+        method (str): 'linear_interpolation' or 'step_fill' (see fill_years).
+
+    Returns:
+        np.ndarray: One fraction per year.
+
+    Examples:
+        >>> years = np.arange(2025, 2032)
+        >>> current = np.full(7, 0.1)
+        >>> points = {2027: 0.3, 2030: 0.5}
+        >>> fill_fractions(years, current, points, 'step_fill').tolist()
+        [0.1, 0.1, 0.3, 0.3, 0.3, 0.5, 0.5]
+        >>> fill_fractions(years, current, points, 'linear_interpolation').tolist()
+        [0.1, 0.1, 0.3, 0.366667, 0.433333, 0.5, 0.5]
+    """
+    filled = fill_years(points, years, method).to_numpy().round(6)
+    return np.where(np.isnan(filled), current, filled)
 
 
 def read_policy_file(filename, inputs_case, param, key, columns, keys, states=None):
@@ -1567,7 +1684,7 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
 
         Args:
             filename (str): A named file, relative to the run's state_policy_files folder.
-            key (str): Where the file is named, for messages (e.g. 'default_file' or 'NY:rps_all').
+            key (str): Where the file is named, for messages (e.g., 'default_file' or 'NY:rps_all').
         """
         if filename not in files:
             files[filename] = read_fraction_file(
@@ -1639,32 +1756,55 @@ def get_rps_fraction(policy_dir, inputs_case):
 
 
 def get_ces_fraction(policy_dir, inputs_case):
-    """Return the CES fractions by year and state, or no rows if GSw_StateRPS is 0.
+    """Return the CES fractions by year and state.
 
-    An override that sets a value below the state's rps_all raises a warning, since the model
-    raises each CES requirement to at least RPS_All. Raises the errors of
-    get_fraction_overrides.
+    The table starts from the run's default_file; the YAML's state entries, then override_file,
+    replace the series of the states they list (see get_fraction_overrides). GAMS raises each
+    CES requirement to at least the state's rps_all, so a value below it has no effect and gets
+    a warning naming the states and years. Values set by an override (a state entry or
+    override_file) and values from the run's default_file are warned about separately. Note: the
+    repo's current ces_fraction.csv has a few values below rps_all, so its warning shows up in all
+    runs using the default input file.
+
+    Args:
+        policy_dir (str | Path): The inputs/state_policies folder.
+        inputs_case (str | Path): The run's inputs_case folder, with state_policies.yaml and
+            the files the policies name.
+
+    Returns:
+        pd.DataFrame: Columns *t, st, and Value, one row per state and year; empty when
+        GSw_StateRPS is 0.
+
+    Raises:
+        ValueError: The errors of get_fraction_overrides, for ces_fraction and for
+            rps_fraction (whose rps_all the values are compared with).
     """
     df = get_fraction_overrides(policy_dir, inputs_case, 'ces_fraction', ['Value'])
     if not read_run_policies(inputs_case)['rps_ces']['GSw_StateRPS']:
         return df.iloc[0:0]
-    # GAMS raises each CES requirement to at least RPS_All, so a lower override has no effect
-    existing = pd.read_csv(Path(policy_dir, 'ces_fraction.csv'))
+    # Compare with the run's default_file, to tell overridden values from the file's own
+    default_file = read_run_policies(inputs_case)['rps_ces']['ces_fraction'][DEFAULT_FILE]
+    existing = read_fraction_file(
+        default_file, inputs_case, 'ces_fraction', DEFAULT_FILE,
+        pd.read_csv(Path(policy_dir, 'ces_fraction.csv')), read_model_states(policy_dir))
     rps = get_rps_fraction(policy_dir, inputs_case).rename(columns={'t': '*t'})
     merged = (
         df.merge(existing, on=['*t', 'st'], how='left', suffixes=('', '_existing'))
         .merge(rps[['*t', 'st', 'rps_all']], on=['*t', 'st'], how='left')
     )
-    below = merged.loc[
-        (merged['Value'] != merged['Value_existing'])
-        & (merged['Value'] < merged['rps_all'] - 1e-9)
-    ]
-    if not below.empty:
-        years = below.groupby('st')['*t'].agg(['min', 'max'])
-        warnings.warn(
-            'ces_fraction overrides are below RPS_All, so the model uses RPS_All instead: '
-            + ', '.join(f'{st} ({r["min"]}-{r["max"]})' for st, r in years.iterrows())
-        )
+    # GAMS raises each CES requirement to at least RPS_All, so a lower value has no effect
+    low = merged['Value'] < merged['rps_all'] - 1e-9
+    changed = merged['Value'] != merged['Value_existing']
+    for rows, source in [
+        (low & changed, 'overrides are'),
+        (low & ~changed, f'default_file {default_file} has values'),
+    ]:
+        if rows.any():
+            years = merged.loc[rows].groupby('st')['*t'].agg(['min', 'max'])
+            warnings.warn(
+                f'ces_fraction {source} below RPS_All, so the model uses RPS_All instead: '
+                + ', '.join(f'{st} ({r["min"]}-{r["max"]})' for st, r in years.iterrows())
+            )
     return df
 
 
@@ -1675,9 +1815,9 @@ def read_recstyles(styles, name):
     follow RPS_All, and bundled categories have no requirement of their own.
 
     Args:
-        styles (str | dict): One style for both keys (e.g. 'busbar'), or a map of the keys to
-            set (e.g. {'RPS_All': 'busbar'}). Styles are end_use, busbar, or generation.
-        name (str): Where the entry came from, for error messages (e.g. 'recstyle:RI').
+        styles (str | dict): One style for both keys (e.g., 'busbar'), or a map of the keys to
+            set (e.g., {'RPS_All': 'busbar'}). Styles are end_use, busbar, or generation.
+        name (str): Where the entry came from, for error messages (e.g., 'recstyle:RI').
 
     Returns:
         dict: {key: style} for the keys given; one style becomes a map with both keys.
