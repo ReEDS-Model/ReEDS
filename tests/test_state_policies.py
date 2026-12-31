@@ -1,3 +1,4 @@
+import ast
 import re
 import shutil
 import warnings
@@ -26,6 +27,7 @@ def policy_dir(tmp_path):
                 'default_file': 'rps_fraction.csv', 'fill_missing_values': 'linear_interpolation'},
             'ces_fraction': {
                 'default_file': 'ces_fraction.csv', 'fill_missing_values': 'linear_interpolation'},
+            'recstyle': {'default': 'end_use'},
             'rectable': {'non_us': ['MEX'], 'groups': {}, 'trade': {'CA': {'unbundled': ['CA']}}},
         },
         'tech_bans': {
@@ -348,6 +350,23 @@ DEFAULT_INPUT_COLUMNS = {
 }
 
 
+def test_named_files_are_read_only_by_the_checking_readers():
+    # A file the policies name must get the readers' layout, blank-cell and number checks
+    readers = {'read_policy_file', 'read_wide_override'}
+    tree = ast.parse(Path(state_policies.__file__).read_text(encoding='utf-8'))
+    other = []
+    for function in ast.walk(tree):
+        if not isinstance(function, ast.FunctionDef) or function.name in readers:
+            continue
+        for node in ast.walk(function):
+            if (
+                isinstance(node, ast.Call) and ast.unparse(node.func) == 'pd.read_csv'
+                and 'RUN_FILES_DIR' in ast.unparse(node)
+            ):
+                other.append(function.name)
+    assert not other, f'read a named file without read_policy_file or read_wide_override: {other}'
+
+
 def test_default_input_columns_cover_policy_inputs():
     expected = set(state_policies.POLICY_INPUTS) - {'rectable', 'techs_banned'}
     assert set(DEFAULT_INPUT_COLUMNS) == expected
@@ -374,6 +393,7 @@ def test_repo_defaults_write_every_input(tmp_path, param, columns):
     ('acp_disallowed', {'NY': {'CES': 'yes'}}),
     ('acp_disallowed', {'NY': ['CES']}),
     ('recstyle', {'RI': {'RPS_All': 'retail'}}),
+    ('recstyle', {'RI': 'retail'}),
     ('recstyle', {'RI': {'not_a_category': 'busbar'}}),
     ('recstyle', {'default': 'retail'}),
     ('recstyle', {'default': {'not_a_category': 'busbar'}}),
@@ -410,12 +430,16 @@ def test_invalid_rps_ces_inputs_raise(tmp_path, param, value):
     ({'CA': {'RPS_All': 0.1}, 'WA': {'RPS_All': 0.1, 'CES': 1, 'RPS_Wind': 1}},
      r"entries must list exactly \['RPS_All', 'CES'\]; got "
      r"\{'CA': \['RPS_All'\], 'WA': \['CES', 'RPS_All', 'RPS_Wind'\]\}"),
-    # A key YAML reads as a bool (e.g. unquoted yes) can't be sorted with the others
+    # A key YAML reads as a bool (e.g., unquoted yes) can't be sorted with the others
     ({'CA': {True: 0.1, 'CES': 1}}, r"entries must list exactly .*; got \{'CA': \['CES', True\]\}"),
     ({'CA': {'RPS_All': 0.1, 'CES': 1.2}, 'WA': {'RPS_All': -1, 'CES': 1}},
      r"must be between 0 and 1: \{'CA CES': 1.2, 'WA RPS_All': -1\}"),
     ({'CA': {'RPS_All': 0.5, 'CES': 0.4}, 'WA': {'RPS_All': 1, 'CES': 0.2}},
      r"CES must be at least RPS_All for \{'CA': .*, 'WA': .*\}"),
+    ({'CA': 'high', 'WA': True, 'OR': [0.5]},
+     r"entries must be a fraction or a \{RPS_All, CES\} map; got \{.*\}"),
+    ({'CA': {'RPS_All': 0.1, 'CES': 'high'}, 'WA': {'RPS_All': True, 'CES': 1}},
+     r"fractions must be numbers; got \{'CA CES': 'high', 'WA RPS_All': True\}"),
 ])
 def test_hydrofrac_policy_errors_list_every_state(tmp_path, change, match):
     policies = state_policies.get_policies(REPO_POLICY_DIR)
@@ -424,6 +448,74 @@ def test_hydrofrac_policy_errors_list_every_state(tmp_path, change, match):
         yaml.safe_dump(policies, f)
     with pytest.raises(ValueError, match=f'^hydrofrac_policy:? {match}'):
         state_policies.INPUT_BUILDERS['hydrofrac_policy'](REPO_POLICY_DIR, tmp_path)
+
+
+def test_hydrofrac_policy_one_fraction_for_both(tmp_path):
+    outputs = []
+    for entry in [0.5, {'RPS_All': 0.5, 'CES': 0.5}]:
+        policies = state_policies.get_policies(REPO_POLICY_DIR)
+        policies['rps_ces']['hydrofrac_policy']['CA'] = entry
+        with open(tmp_path.joinpath(state_policies.RUN_FILE), 'w') as f:
+            yaml.safe_dump(policies, f)
+        outputs.append(state_policies.INPUT_BUILDERS['hydrofrac_policy'](REPO_POLICY_DIR, tmp_path))
+    pd.testing.assert_frame_equal(*outputs)
+    assert outputs[0].set_index('st').loc['CA'].tolist() == [0.5, 0.5]
+
+
+def check_oosfrac_raises(tmp_path, change, match):
+    """Build oosfrac from the repo defaults updated with change, expecting an error"""
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['rps_ces']['oosfrac'].update(change)
+    with open(tmp_path.joinpath(state_policies.RUN_FILE), 'w') as f:
+        yaml.safe_dump(policies, f)
+    with pytest.raises(ValueError, match=match):
+        state_policies.INPUT_BUILDERS['oosfrac'](REPO_POLICY_DIR, tmp_path)
+
+
+@pytest.mark.parametrize('change, match', [
+    ({'XX': 0.5, 'YY': 0.5}, r"^oosfrac has unknown states: \['XX', 'YY'\]$"),
+    # Unquoted ON is read as true
+    ({True: 0.5}, r"^oosfrac has unknown states: \[True\] \(quote 'ON'"),
+])
+def test_oosfrac_unknown_states_raise(tmp_path, change, match):
+    check_oosfrac_raises(tmp_path, change, match)
+
+
+@pytest.mark.parametrize('change, match', [
+    ({'CA': 'high', 'MA': True, 'NJ': None, 'NY': [0.5]},
+     r"^oosfrac fractions must be numbers; got "
+     r"\{'CA': 'high', 'MA': True, 'NJ': None, 'NY': \[0.5\]\}$"),
+    # Text that looks like a number is still not a number
+    ({'CA': '0.5'}, r"^oosfrac fractions must be numbers; got \{'CA': '0.5'\}$"),
+])
+def test_oosfrac_values_must_be_numbers(tmp_path, change, match):
+    check_oosfrac_raises(tmp_path, change, match)
+
+
+@pytest.mark.parametrize('param', ['unbundled_limit_rps', 'unbundled_limit_ces'])
+@pytest.mark.parametrize('change, match', [
+    ({'MX': {2030: 0.2}, 'XX': {2030: 0.2}}, r" has unknown states: \['MX', 'XX'\]$"),
+    # Unquoted ON is read as true
+    ({True: {2030: 0.2}}, r" has unknown states: \[True\] \(quote 'ON'"),
+])
+def test_unbundled_limit_unknown_states_raise(tmp_path, param, change, match):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['rps_ces'][param].update(change)
+    with open(tmp_path.joinpath(state_policies.RUN_FILE), 'w') as f:
+        yaml.safe_dump(policies, f)
+    # Copy named files as write_run_policies does
+    for name in state_policies.get_policy_files(policies):
+        tmp_path.joinpath(state_policies.RUN_FILES_DIR).mkdir(exist_ok=True)
+        shutil.copy(
+            REPO_POLICY_DIR.joinpath(name), tmp_path.joinpath(state_policies.RUN_FILES_DIR, name))
+    with pytest.raises(ValueError, match=f'^{param}{match}'):
+        state_policies.INPUT_BUILDERS[param](REPO_POLICY_DIR, tmp_path)
+
+
+def test_oosfrac_zero_warns(tmp_path):
+    state_policies.write_run_policies(REPO_POLICY_DIR, 'default', tmp_path)
+    with pytest.warns(UserWarning, match=r"^oosfrac is 0 for \['NV', 'NY'\], which sets no "):
+        state_policies.INPUT_BUILDERS['oosfrac'](REPO_POLICY_DIR, tmp_path)
 
 
 def get_rectable(inputs_case, GSw_ZoneSet='z90', scenario='default', policies=None):
@@ -717,7 +809,8 @@ def test_default_file_is_required(fraction_dirs):
     ({'*t': [2030], 'st': ['VA'], 'ces': [0.5]},
      r"must have the columns \['\*t', 'st', 'Value'\]"),
     ({'*t': [2030, 2030], 'st': ['VA', 'VA'], 'Value': [0.5, 0.6]}, 'more than once'),
-    ({'*t': [2030], 'st': ['VA'], 'Value': [1.5]}, r'^ces_fraction:default_file:Value must be between'),
+    ({'*t': [2030], 'st': ['VA'], 'Value': [1.5]},
+     r'^ces_fraction:default_file: goals.csv column Value must be between'),
     ({'*t': [2030], 'st': ['XX'], 'Value': [0.5]}, 'unknown states'),
     ({'*t': [2030, None], 'st': ['VA', 'VA'], 'Value': [0.5, 0.6]}, blank_cells({'*t': [3]})),
     ({'*t': [2030], 'st': ['VA'], 'Value': [None]}, blank_cells({'Value': [2]})),
@@ -801,6 +894,7 @@ RPS_ROW = {'t': [2030], 'st': ['NY'], 'rps_all': [0.6], 'rps_solar': [0.0], 'rps
 
 @pytest.mark.parametrize('rows, match', [
     ({'t': [2030], 'st': ['NY'], 'rps_all': [0.6]}, 'must have the columns'),
+    ({**RPS_ROW, 'rps_solar': [1.5]}, r"column rps_solar must be between 0 and 1: \{'NY 2030': 1.5\}"),
     ({**RPS_ROW, 'rps_all': [None]}, blank_cells({'rps_all': [2]})),
     ({**RPS_ROW, 't': [None]}, blank_cells({'t': [2]})),
     ({**RPS_ROW, 'st': [None]}, blank_cells({'st': [2]})),
@@ -879,7 +973,33 @@ def test_null_acp_price_removes_state(policy_dir):
     assert 'MA' not in state_policies.get_policies(policy_dir, 'a')['rps_ces']['acp_prices']
 
 
+@pytest.mark.parametrize('param, good', [('acp_disallowed', False), ('recstyle', 'end_use')])
+def test_flag_and_style_defaults_are_required(policy_dir, param, good):
+    write_override(policy_dir, 'a', {'rps_ces': {param: {'default': None}}})
+    with pytest.raises(ValueError, match=rf'^defaults.yaml \+ a.yaml: rps_ces:{param}:default is'
+                                         r' missing'):
+        state_policies.get_policies(policy_dir, 'a')
+    # A later file can set it again
+    write_override(policy_dir, 'b', {'rps_ces': {param: {'default': good}}})
+    assert state_policies.get_policies(policy_dir, 'a.b')['rps_ces'][param]['default'] == good
+
+
+@pytest.mark.parametrize('param, value, match', [
+    ('acp_disallowed', 'yes', 'must be true, false, or a'),
+    ('acp_disallowed', 1, 'must be true, false, or a'),
+    ('acp_disallowed', {'CES_Bundled': True}, r"lists \['CES_Bundled'\]"),
+    ('recstyle', 'retail', 'must be one of'),
+    ('recstyle', {'RPS_Wind': 'busbar'}, 'RPS_Wind'),
+])
+def test_invalid_flag_and_style_defaults_raise_at_launch(policy_dir, param, value, match):
+    write_override(policy_dir, 'a', {'rps_ces': {param: {'default': value}}})
+    with pytest.raises(ValueError, match=rf'^defaults.yaml \+ a.yaml: rps_ces:{param}:default.*'
+                                         rf'{match}'):
+        state_policies.get_policies(policy_dir, 'a')
+
+
 @pytest.mark.parametrize('styles, match', [
+    ('retail', r"^recstyle:RI = 'retail' but must be one of"),
     ({'CES': 'retail'}, r"^recstyle:RI has unknown styles \{'CES': 'retail'\}; each must be"),
     ({'RPS_All': 'retail', 'CES': 'bus'}, r"unknown styles \{'RPS_All': 'retail', 'CES': 'bus'\}"),
     ({'RPS_All': ['busbar']}, r"^recstyle:RI has unknown styles \{'RPS_All': \['busbar'\]\}"),
@@ -937,9 +1057,28 @@ def test_quoted_county_fips_still_loads(policy_dir):
 
 
 def test_fractions_without_overrides_do_not_warn(fraction_dirs):
-    with warnings.catch_warnings():
-        warnings.simplefilter('error')
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
         get_fractions(*fraction_dirs)
+    # The repo's ces_fraction.csv has a few values below RPS_All, which get their own warning
+    assert [str(w.message) for w in caught] == [
+        'ces_fraction default_file ces_fraction.csv has values below RPS_All, so the model uses '
+        'RPS_All instead: CA (2024-2029), IL (2028-2030)']
+
+
+def test_low_ces_in_default_file_is_not_called_an_override(fraction_dirs):
+    policy_dir, inputs_case = fraction_dirs
+    ces = pd.read_csv(policy_dir.joinpath('ces_fraction.csv'))
+    ces.loc[(ces['st'] == 'NY') & (ces['*t'] == 2030), 'Value'] = 0.35
+    ces.to_csv(policy_dir.joinpath('my_ces.csv'), index=False)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        get_fractions(
+            policy_dir, inputs_case, {'rps_ces': {'ces_fraction': {'default_file': 'my_ces.csv'}}})
+    messages = [str(w.message) for w in caught]
+    assert not [m for m in messages if 'overrides' in m]
+    assert any(m.startswith('ces_fraction default_file my_ces.csv has values') and 'NY (2030-2030)'
+               in m for m in messages)
 
 
 def test_null_restores_existing_fractions(fraction_dirs):
@@ -962,11 +1101,21 @@ def test_bad_fraction_file_names_raise_at_launch(fraction_dirs, name, error):
         state_policies.get_policies(policy_dir, 'a')
 
 
+def test_default_policy_files():
+    # fill_missing_values is a setting, not a file name
+    assert state_policies.get_policy_files(state_policies.get_policies(REPO_POLICY_DIR)) == {
+        'ces_fraction.csv': ['rps_ces:ces_fraction:default_file'],
+        'rps_fraction.csv': ['rps_ces:rps_fraction:default_file'],
+    }
+
+
 @pytest.mark.parametrize('names, error, match', [
     (['trajectories/a.csv', 'trajectories/b.csv'], FileNotFoundError,
-     r"not in .*: \['trajectories/a.csv', 'trajectories/b.csv'\]"),
+     r"not in .*: \{'trajectories/a.csv': \['rps_ces:ces_fraction:VA'\], "
+     r"'trajectories/b.csv': \['rps_ces:ces_fraction:NY'\]\}"),
     (['../a.csv', '../b.csv'], ValueError,
-     r"inside inputs/state_policies: \['../a.csv', '../b.csv'\]"),
+     r"inside inputs/state_policies: \{'../a.csv': \['rps_ces:ces_fraction:VA'\], "
+     r"'../b.csv': \['rps_ces:ces_fraction:NY'\]\}"),
 ])
 def test_bad_file_names_are_all_listed(fraction_dirs, names, error, match):
     policy_dir, _ = fraction_dirs
@@ -1161,13 +1310,13 @@ def test_wide_override_file_wins_for_its_states(fraction_dirs):
 def test_negative_acp_prices_raise(fraction_dirs, override, match):
     policy_dir, inputs_case = fraction_dirs
     pd.DataFrame({'st': ['MA'], '2010': [-70]}).to_csv(policy_dir.joinpath('acp.csv'), index=False)
-    match = r'^rps_ces:acp_prices has negative prices: \{.*' + re.escape(match)
+    match = r'^acp_prices has negative prices: \{.*' + re.escape(match)
     with pytest.raises(ValueError, match=match):
         get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices', override)
 
 
 @pytest.mark.parametrize('override, match', [
-    ({'NX': 50}, 'rps_ces:acp_prices has unknown states'),
+    ({'NX': 50}, '^acp_prices has unknown states'),
     ({'override_file': 'acp.csv'}, 'acp_prices:override_file: acp.csv has unknown states'),
 ])
 def test_acp_prices_unknown_states_raise(fraction_dirs, override, match):
@@ -1190,7 +1339,7 @@ def test_unquoted_on_gets_hint(fraction_dirs):
 
 def test_acp_prices_map_starting_late_raises(fraction_dirs):
     policy_dir, inputs_case = fraction_dirs
-    match = (r'^rps_ces:acp_prices maps must start in \d+ or earlier; these start later: '
+    match = (r'^acp_prices maps must start in \d+ or earlier; these start later: '
              r"\{'MA': 2050\}")
     with pytest.raises(ValueError, match=match):
         get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices', {'MA': {2050: 50}})
