@@ -31,9 +31,13 @@ def assign_gids_to_unitdata(sw, unitdata, offland_gdf, land_gdf):
                   'wind-ofs': ['wind-ofs'],
                   'geohydro': ['geohydro_allkm', 'geothermal'],
                   'egs':['egs']}
-    
+    required_if = {'geohydro': 'GSw_Geothermal', 'wind-ofs': 'GSw_OfsWind'}
     df_rev_list = []
     for tech in ['upv','wind-ons','wind-ofs','geohydro']:
+        key = required_if.get(tech)
+        if not int(sw.get(key, 1)):
+            print(f'Skipping {tech} because {key}={sw[key]}')
+            continue
         print(f'Assigning {tech} classes')
         tech_sub = tech_match[tech]
 
@@ -209,7 +213,7 @@ if __name__ == '__main__':
     
     # for testing
     # reeds_path = reeds.io.reeds_path
-    # inputs_case = os.path.join(reeds_path,'runs','v20261016_mcM2_MARICTNYNJPAOH_Offshore','inputs_case')
+    # inputs_case = os.path.join(reeds_path,'runs','v20261231_setsM0_Simple','inputs_case')
 
     #%% Set up logger
     log = reeds.log.makelog(
