@@ -368,49 +368,49 @@ def get_shoulder_periods(sw, criterion, dfenergy_agg, high_stress_periods):
         if row.region not in dfheadspace_MWh:
             continue
 
-        day = reeds.timeseries.h2timestamp(row.period)
+        timestamp = reeds.timeseries.h2timestamp(row.period)
 
-        start_headspace_MWh = dfheadspace_MWh.loc[day.strftime(fmt), row.region].iloc[0]
-        end_headspace_MWh = dfheadspace_MWh.loc[day.strftime(fmt), row.region].iloc[-1]
+        start_headspace_MWh = dfheadspace_MWh.loc[timestamp.strftime(fmt), row.region].iloc[0]
+        end_headspace_MWh = dfheadspace_MWh.loc[timestamp.strftime(fmt), row.region].iloc[-1]
 
-        start_headspace_frac = dfheadspace_frac.loc[day.strftime(fmt), row.region].iloc[0]
-        end_headspace_frac = dfheadspace_frac.loc[day.strftime(fmt), row.region].iloc[-1]
+        start_headspace_frac = dfheadspace_frac.loc[timestamp.strftime(fmt), row.region].iloc[0]
+        end_headspace_frac = dfheadspace_frac.loc[timestamp.strftime(fmt), row.region].iloc[-1]
 
-        day_eue = high_stress_periods.loc[i, 'value']
-        day_index = np.where(
-            timeindex == dfenergy_agg.loc[day.strftime(fmt)].iloc[0].name
+        period_eue = high_stress_periods.loc[i, 'value']
+        period_index = np.where(
+            timeindex == dfenergy_agg.loc[timestamp.strftime(fmt)].iloc[0].name
         )[0][0]
 
-        ## Loop around with % len(timeindex) if on the first or last day
-        day_before = timeindex[(day_index - periodhours) % len(timeindex)]
-        day_after = timeindex[(day_index + periodhours) % len(timeindex)]
+        ## Loop around with % len(timeindex) if on the first or last period
+        period_before = timeindex[(period_index - periodhours) % len(timeindex)]
+        period_after = timeindex[(period_index + periodhours) % len(timeindex)]
 
         if (
-            ((cutofftype == 'eue') and (end_headspace_MWh / day_eue >= float(cutoff)))
+            ((cutofftype == 'eue') and (end_headspace_MWh / period_eue >= float(cutoff)))
             or ((cutofftype[:3] == 'cap') and (end_headspace_frac  >= float(cutoff)))
             or (cutofftype[:3] == 'abs')
         ):
             _shoulder_periods[f'after_{row.period}'] = pd.Series({
                 'region':row.region,
-                'period':day_after.strftime('y%Yd%j'),
+                'period':reeds.timeseries.timestamp2h(period_after, sw.GSw_HourlyType).split('h')[0],
             })
             print(
-                f"Added {day_after.strftime(fmt)} as shoulder stress period "
-                f"after {day.strftime(fmt)}"
+                f"Added {period_after.strftime(fmt)} as shoulder stress period "
+                f"after {timestamp.strftime(fmt)}"
             )
 
         if (
-            ((cutofftype == 'eue') and (start_headspace_MWh / day_eue >= float(cutoff)))
+            ((cutofftype == 'eue') and (start_headspace_MWh / period_eue >= float(cutoff)))
             or ((cutofftype[:3] == 'cap') and (start_headspace_frac  >= float(cutoff)))
             or (cutofftype[:3] == 'abs')
         ):
             _shoulder_periods[f'before_{row.period}'] = pd.Series({
                 'region':row.region,
-                'period':day_before.strftime('y%Yd%j'),
+                'period':reeds.timeseries.timestamp2h(period_before, sw.GSw_HourlyType).split('h')[0],
             })
             print(
-                f"Added {day_before.strftime(fmt)} as shoulder stress period "
-                f"before {day.strftime(fmt)}"
+                f"Added {period_before.strftime(fmt)} as shoulder stress period "
+                f"before {timestamp.strftime(fmt)}"
             )
     if len(_shoulder_periods):
         shoulder_periods = (
