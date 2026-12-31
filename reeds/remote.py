@@ -75,8 +75,7 @@ def get_remote_filemap():
 
 def get_md5sum(filepath):
     with open(filepath, 'rb') as f:
-        md5 = hashlib.md5(f.read()).hexdigest()
-    return md5
+        return hashlib.file_digest(f, 'md5').hexdigest()
 
 
 def _cached_md5sum(filepath, cache: dict[str, CacheEntry]) -> str:
@@ -198,7 +197,14 @@ def identify_required_remote_files(sw) -> list:
 
     if int(sw.GSw_DRShed):
         required_files.append(f"dr_shed_hourly_{sw.dr_shedscen}.h5")
-    
+    if int(sw.GSw_DRShape):
+        required_files.append(f"dr_shape_increase_profile_{sw.dr_shapescen}.h5")
+        required_files.append(f"dr_shape_decrease_profile_{sw.dr_shapescen}.h5")
+    if int(sw.GSw_DRShift):
+        required_files.append(f"dr_shift_increase_profile_{sw.dr_shiftscen}.h5")
+        required_files.append(f"dr_shift_decrease_profile_{sw.dr_shiftscen}.h5")
+        required_files.append(f"dr_shift_energy_profile_{sw.dr_shiftscen}.h5")
+
     return required_files
 
 

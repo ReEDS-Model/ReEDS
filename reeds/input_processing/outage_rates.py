@@ -5,8 +5,8 @@ import os
 import sys
 import datetime
 import argparse
-import h5py
 from pathlib import Path
+import cmocean
 sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
 reeds_path = reeds.io.reeds_path
@@ -19,6 +19,7 @@ tz_in = 'UTC'
 tz_out = 'Etc/GMT+6'
 temp_min = -50
 temp_max = 60
+cmap = cmocean.cm.tempo
 ## Only use during_quarters for techs without a monthly scheduled outage rate
 during_quarters = ['spring', 'fall']
 ## Cap the extrapolation of forced outage rates at high/low temperatures to 0.4 because
@@ -134,12 +135,11 @@ def fill_empty_techs(df_prefill, inputs_case, fillvalues_tech=None, during_quart
     ### Parse inputs
     quarters = (
         reeds.io.read_input(inputs_case, 'quarter')
-        .squeeze(1).map(lambda x: x[:4]).tolist()
+        .squeeze(1).tolist()
     )
     if isinstance(during_quarters, str):
         assert during_quarters == 'all'
     elif isinstance(during_quarters, list):
-        during_quarters = [q[:4] for q in during_quarters]
         assert all([i in quarters for i in during_quarters])
     else:
         raise ValueError(
@@ -185,7 +185,7 @@ def fill_empty_techs(df_prefill, inputs_case, fillvalues_tech=None, during_quart
             month2quarter = pd.read_csv(
                 os.path.join(inputs_case, 'month2quarter.csv'),
                 index_col='month',
-            ).squeeze(1).map(lambda x: x[:4])
+            ).squeeze(1)
             total_hours = len(dfout_filled)
             outage_hours = (
                 dfout_filled.index.month.map(month2quarter)
@@ -286,40 +286,6 @@ def calc_outage_forced(
     }
 
 
-def write_outages(df, h5path):
-    names = df.columns.names
-    namelengths = {
-        name: df.columns.get_level_values(name).map(len).max()
-        for name in names
-    }
-    column_level_type = f'S{max([len(i) for i in names])}'
-    with h5py.File(h5path, 'w') as f:
-        f.create_dataset('index', data=df.index, dtype='S29')
-        ## Save both the individual column levels and the single-level delimited version
-        for name in names:
-            f.create_dataset(
-                f'columns_{name}',
-                data=df.columns.get_level_values(name),
-                dtype=f'S{namelengths[name]}')
-        f.create_dataset(
-            'columns',
-            data=(
-                df.columns.map(lambda x: '|'.join(x)).rename('|'.join(names))
-                if isinstance(df.columns, pd.MultiIndex)
-                else df.columns
-            ),
-            dtype=f'S{sum(namelengths.values()) + 1}')
-        f.create_dataset(
-            'data', data=df, dtype=np.float32,
-            compression='gzip', compression_opts=4,
-        )
-        
-        f.create_dataset(
-            'column_levels',
-            data=np.array(names, dtype=column_level_type),
-            dtype=column_level_type)
-
-
 def plot_outage_forced(
     case,
     fits_forcedoutage,
@@ -383,7 +349,7 @@ def plot_outage_forced(
 
         plt.close()
         f, ax = reeds.plots.map_years_months(
-            dfzones=dfzones, dfdata=dfdata, aggfunc=aggfunc,
+            dfzones=dfzones, dfdata=dfdata, cmap=cmap, aggfunc=aggfunc,
             title=f"Monthly {aggfunc}\nforced outage rate,\n{nicelabels.get(pm,pm)} [%]",
         )
         plt.savefig(os.path.join(figpath, f'FOR_monthly-{aggfunc}-{pm}.png'))
@@ -414,7 +380,7 @@ def calc_outage_scheduled(reeds_path, inputs_case, during_quarters=during_quarte
     ).squeeze(1).unstack('prime_mover')
 
     timeindex = pd.Series(
-        index=reeds.timeseries.get_timeindex(sw.resource_adequacy_years_list)
+        index=reeds.timeseries.get_timeindex(sw.weather_years_all)
     )
     outage_scheduled_pm = pd.DataFrame(
         {
@@ -444,7 +410,7 @@ def main(reeds_path, inputs_case, debug=0, interactive=False):
     print('Get forced outage rates')
     dfforced = calc_outage_forced(reeds_path, inputs_case)
     print('Write forced outage rates')
-    write_outages(
+    reeds.io.write_outages(
         df=dfforced['outage_forced_hourly'],
         h5path=os.path.join(inputs_case, 'outage_forced_hourly.h5'),
     )
@@ -462,7 +428,7 @@ def main(reeds_path, inputs_case, debug=0, interactive=False):
     print('Get scheduled outage rates')
     outage_scheduled_hourly = calc_outage_scheduled(reeds_path, inputs_case)
     print('Write scheduled outage rates')
-    write_outages(
+    reeds.io.write_outages(
         df=outage_scheduled_hourly,
         h5path=os.path.join(inputs_case, 'outage_scheduled_hourly.h5'),
     )

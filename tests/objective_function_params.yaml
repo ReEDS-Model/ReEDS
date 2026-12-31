@@ -41,6 +41,7 @@
 # parameters are:
   # cost_growth(i,st,t)
   # growth_penalty(gbin)
+  # queue_penalty
   # cost_opres(i,ortype,t)
   # dac_gas_cons_rate("dac_gas",v,t)
   # cost_hurdle(r,rr,t)
@@ -56,12 +57,11 @@ cost_cap:
   - hydro
   - psh
   - dr_shed
+  - dr_shift
+  - dr_shape
 cost_cap_fin_mult:
   indexsets:
   - valinv
-cap_penalty:
-  indexsets:
-  - cap_limit
 cost_upgrade:
   indexsets:
   - valcap

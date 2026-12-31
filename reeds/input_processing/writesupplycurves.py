@@ -30,8 +30,6 @@ reeds_path = reeds.io.reeds_path
 numbins_other = 5
 ### Rounding precision
 decimals = 7
-### spur_cutoff [$/MW]: Cutoff for spur line costs; clip cost for sites with larger costs
-spur_cutoff = 1e7
 
 # %% ===========================================================================
 ### --- FUNCTIONS ---
@@ -84,21 +82,55 @@ def get_exog_outputs(inputs_case, tech, dfsc):
 
 
 def agg_supplycurve(
-    scpath,
-    inputs_case,
-    numbins_tech,
-    bin_method='equal_cap_cut',
-    bin_col='supply_curve_cost_per_mw',
-    spur_cutoff=1e7,
-    deflate=None,
-):
+    scpath: str,
+    inputs_case: str,
+    numbins_tech: int,
+    bin_method: str = 'equal_cap_cut',
+    bin_col: str = 'supply_curve_cost_per_mw',
+    psh_cutoff: int = 4e6,
+    deflate: float | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
     """
+    Supply curve assembly script:
+    - Assembles supply curve (add interconnection costs)
+    - Converts and recalculates costs in 2004$
+    - (PSH only) Clips costs at specified cutoff cost per MW (in 2004$/MW)
+    - Assign and aggregate supply curve bins 
+
+    Parameters
+    ----------
+        scpath
+            Path to supply curve file
+        inputs_case
+            Path to inputs case
+        numbins_tech
+            Number of supply curve bins for a given technology
+        bin_method
+            Binning method used for supply curve bin assignment
+        bin_col
+            Column for which the bin_method is applied for supply curve bin assignment
+        psh_cutoff
+            Upper limit cost per MW (in 2004$/MW) retained for PSH supply curves
+        deflate
+            Multiplier used to deflate supply curve costs from one dollaryear to another
+
+    Returns
+    -------
+        pd.DataFrame
+            Non-aggregated, binned supply curve capacity and cosst
+        pd.DataFrame
+            Aggregated, binned supply curve capacity and cosst
+    
     """
+    psh = bool('psh' in os.path.basename(scpath))
+    if psh:
+        print('Assembling PSH supply curve')
     ### Get inputs
     dfin = reeds.io.assemble_supplycurve(
         scfile=scpath,
         case=os.path.dirname(os.path.normpath(inputs_case)),
-    ).reset_index().drop(columns=['FIPS','cf'], errors='ignore')
+        skip_if_complete=True,
+    ).reset_index().drop(columns=['FIPS'], errors='ignore')
     ## Convert dollar year and recalculate total cost
     transcost_cols = [c for c in dfin if 'cost' in c]
     dfin.loc[:, transcost_cols] *= deflate['interconnection']
@@ -107,10 +139,16 @@ def agg_supplycurve(
     dfin['supply_curve_cost_per_mw'] = dfin[
         ['capital_adder_per_mw', 'cost_total_trans_usd_per_mw']
     ].sum(axis=1)
+    
+    if psh:
+        ### Remove costs above psh_cutoff [in 2004$/MW]
+        dfin = dfin.loc[dfin['supply_curve_cost_per_mw']<=psh_cutoff].copy()
+    
     ### Define the aggregation settings
     ## Cost and distance are weighted averages, with capacity as the weighting factor
     aggs = {'capacity': 'sum', 'sc_point_gid': list}
-    index_cols = ['region', 'class', 'bin']
+    index_cols = ['region', 'bin'] if psh else ['region', 'class', 'bin']
+    groupby_cols = ['region'] if psh else ['region', 'class']
     aggs = {
         col: aggs.get(col, wm(dfin)) for col in dfin
         if col not in index_cols
@@ -122,18 +160,98 @@ def agg_supplycurve(
     else: 
         dfin = (
             dfin
-            .groupby(['region','class'], sort=False, group_keys=True)
+            .groupby(groupby_cols, sort=False, group_keys=True)
             .apply(reeds.inputs.get_bin, numbins_tech, bin_method, bin_col)
-            .reset_index(level=['region','class'])
+            .reset_index(level=groupby_cols)
             .sort_values('sc_point_gid')
         )
     ### Aggregate it
     dfout = dfin.groupby(index_cols).agg(aggs)
-    ### Clip negative costs and costs above cutoff
-    dfout.supply_curve_cost_per_mw = dfout.supply_curve_cost_per_mw.clip(lower=0, upper=spur_cutoff)
 
     return dfin, dfout
 
+# State-level DR data processing function
+def process_dr_state_level(dr_type, disagg_data, state2r, deflate):
+    """
+    Process state-level DR data and disaggregate to region-level.
+    """
+    # Calculate state-to-region aggregation/disaggregation factors
+    state_region_factors = (
+        disagg_data.groupby(['state', 'r'], as_index=False)
+        ['state_frac']
+        .sum()
+        .pivot(index='state', columns='r', values='state_frac')
+        .rename_axis(None, axis=1)
+        .fillna(0)
+    )
+    
+    # Read state-level capacity and cost data
+    cap_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cap.csv'))
+    cost_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_cost.csv'))
+    
+    # Disaggregate capacity from state to region level
+    cap_reg = cap_state.copy()
+    state_region_factors = state_region_factors.loc[state_region_factors.index.intersection(cap_reg.columns), :]
+    cap_reg = cap_reg[state_region_factors.index].dot(state_region_factors)
+    cap_reg.insert(0, 'tech', cap_state['tech'])
+    if dr_type == 'dr_shift' or dr_type == 'dr_shape':
+        # cap_reg.insert(0, 'rscbin', cap_state['rscbin'])
+        cap_reg.insert(0, 'class', cap_state['rscbin'])
+    # Disaggregate cost from state to region level
+    cost_reg = pd.DataFrame()
+    for col in [x for x in cost_state.columns if x not in ['tech', 'rscbin']]:
+        for r in state2r[col]:
+            cost_reg[r] = cost_state[col]
+    cost_reg.insert(0, 'tech', cost_state['tech'])
+    if dr_type == 'dr_shift' or dr_type == 'dr_shape':
+        # cost_reg.insert(0, 'rscbin', cost_state['rscbin'])      
+        cost_reg.insert(0, 'class', cost_state['rscbin'])        
+
+    cap = cap_reg.copy()
+    cost = cost_reg.copy()
+    # Define rsc class using tech for dr_shed
+    if dr_type == 'dr_shed':
+        cap['class'] = cap['tech']
+        cost['class'] = cost['tech']
+
+    cap = (pd.melt(cap, id_vars=['tech', 'class'])
+        .set_index(['tech', 'class', 'variable'])
+        .sort_index())
+    cap = cap.reset_index()
+    cost = pd.melt(cost, id_vars=['tech', 'class'])
+
+    # Convert dollar year
+    cost[cost.select_dtypes(include=['number']).columns] *= deflate[dr_type]
+
+    # Assign rsc cat
+    cap['var'] = 'cap'
+    cost['var'] = 'cost'
+
+    # Combined cost and capacity
+    dr_dat = pd.concat([cap, cost])
+    dr_dat['bin'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', 'bin'))
+    dr_dat['class'] = dr_dat['class'].map(lambda x: x.replace(f'{dr_type}_', ''))
+
+    dr_dat.rename(columns={'variable': 'r', 'bin': 'variable'}, inplace=True)
+    dr_dat = dr_dat[['tech', 'r', 'value','var','variable']].fillna(0)
+
+    # Update supply curve capacity multiplier from state-level to region-level
+    dr_capacity_scalar_state = pd.read_csv(os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv'))
+    # Could be empty if regions included in run do not have DR data
+    if not dr_capacity_scalar_state.empty:
+        dr_capacity_scalar_reg = {}
+        for st in dr_capacity_scalar_state['r'].unique():
+            scalar_df = {}
+            for r in state2r[st]:
+                scalar_ba = dr_capacity_scalar_state[dr_capacity_scalar_state['r'] == st].copy()
+                scalar_ba['r'] = r
+                scalar_df[r] = scalar_ba
+            dr_capacity_scalar_reg[st] = pd.concat(scalar_df)
+        dr_capacity_scalar_reg = pd.concat(dr_capacity_scalar_reg.values(), ignore_index=True)
+    else:
+        dr_capacity_scalar_reg = pd.DataFrame(columns=dr_capacity_scalar_state.columns)
+    
+    return dr_dat,dr_capacity_scalar_reg
 
 # %% ============================================================================
 ### --- MAIN FUNCTION ---
@@ -160,6 +278,7 @@ def main(
         "csp": int(sw.numbins_csp),
         "geohydro": int(sw.numbins_geohydro_allkm),
         "egs": int(sw.numbins_egs_allkm),
+        "psh": int(sw.numbins_psh),
     }
 
     val_r_all = pd.read_csv(
@@ -223,10 +342,9 @@ def main(
 
     for s in wind_types:
         windin[s], wind[s] = agg_supplycurve(
-            scpath=os.path.join(inputs_case,f'supplycurve_wind-{s}.csv'),
+            scpath=Path(inputs_case, f'supplycurve_init_wind-{s}.csv'),
             inputs_case=inputs_case,
             numbins_tech=numbins[f'wind-{s}'],
-            spur_cutoff=spur_cutoff,
             deflate=deflate,
         )
         
@@ -310,25 +428,29 @@ def main(
     alloutcap_list.append(windcap)
 
     if write:
-        ## Exogenous wind capacity and build year
-        for s in wind_types:
-            exog_wind_rsc, exog_onlineyear = get_exog_outputs(
-                inputs_case, tech=f'wind-{s}', dfsc=wind[s]
-            )
-            exog_wind_rsc.round(3).to_csv(
-                os.path.join(inputs_case, f"exog_wind_{s}_rsc.csv")
-            )
-            exog_onlineyear_list.append(exog_onlineyear)
+        ## Exogenous wind capacity and build year. GAMS loads both capacity files
+        ## regardless of GSw_OfsWind, so write an empty offshore file when offshore wind is off.
+        for s in ["ons", "ofs"]:
+            fpath = Path(inputs_case, f'exog_wind_{s}_rsc.csv')
+            if s in wind:
+                exog_wind_rsc, exog_onlineyear = get_exog_outputs(
+                    inputs_case, tech=f'wind-{s}', dfsc=wind[s]
+                )
+                exog_wind_rsc.round(3).to_csv(fpath)
+                exog_onlineyear_list.append(exog_onlineyear)
+                windin[s].round(3).to_csv(Path(inputs_case, f'supplycurve_wind-{s}.csv'))
+            else:
+                exog_wind_rsc = pd.DataFrame(columns=["*tech", "region", "rscbin", "year", "MW"])
+                exog_wind_rsc.to_csv(fpath, index=False)
 
     # %%###############
     #    -- PV --    #
     ##################
 
     upvin, upv = agg_supplycurve(
-        scpath=os.path.join(inputs_case, 'supplycurve_upv.csv'),
+        scpath=Path(inputs_case, 'supplycurve_init_upv.csv'),
         inputs_case=inputs_case,
         numbins_tech=numbins['upv'],
-        spur_cutoff=spur_cutoff,
         deflate=deflate,
     )
 
@@ -362,6 +484,7 @@ def main(
         )
         exog_upv_rsc.round(3).to_csv(os.path.join(inputs_case, "exog_upv_rsc.csv"))
         exog_onlineyear_list.append(exog_onlineyear)
+        upvin.round(3).to_csv(Path(inputs_case, 'supplycurve_upv.csv'))
 
     ### Normalize formatting
     upv = upv.reset_index()
@@ -408,10 +531,9 @@ def main(
 
     if int(sw["GSw_CSP"]):
         _, csp = agg_supplycurve(
-            scpath=os.path.join(inputs_case, 'supplycurve_csp.csv'),
+            scpath=Path(inputs_case, 'supplycurve_init_csp.csv'),
             inputs_case=inputs_case,
             numbins_tech=numbins['csp'],
-            spur_cutoff=spur_cutoff,
             deflate=deflate,
         )
 
@@ -488,11 +610,10 @@ def main(
             geoin[s], geo[s] = agg_supplycurve(
                 scpath=os.path.join(
                     inputs_case,
-                    f'supplycurve_{s}.csv'
+                    f'supplycurve_init_{s}.csv'
                 ),
                 numbins_tech=numbins[s],
                 inputs_case=inputs_case,
-                spur_cutoff=spur_cutoff,
                 deflate=deflate
             )
             spurout_list.append(
@@ -502,6 +623,8 @@ def main(
                 .assign(rscbin="bin" + geo[s].reset_index()["bin"].astype(str))
                 .rename(columns={"region": "r"})
             )
+            if write:
+                geoin[s].round(3).to_csv(Path(inputs_case, f'supplycurve_{s}.csv'))
 
         geoall = (
             pd.concat(geo, axis=0)
@@ -763,31 +886,46 @@ def main(
     #    -- Pumped Storage Hydropower --    #
     #########################################
 
+    '''
+    Similar to wind and PV, we want to read in site-level (lat/long) supply curve data, 
+    map these sites to their nearest-distance reV GIDs, then use the reV sites' interconnection
+    cost data to construct site-level PSH supply curves.
+    '''
     if int(sw["GSw_Storage"]):
-        # Input processing currently assumes that cost data in CSV file is in 2004$
-        psh_cap = pd.read_csv(os.path.join(inputs_case, "psh_supply_curves_capacity.csv"))
-        psh_cost = pd.read_csv(os.path.join(inputs_case, "psh_supply_curves_cost.csv"))
-        psh_durs = pd.read_csv(
-            os.path.join(inputs_case, "psh_supply_curves_duration.csv"), header=0
+        _, psh = agg_supplycurve(
+            scpath = os.path.join(inputs_case, 'supplycurve_init_psh.csv'),
+            inputs_case=inputs_case,
+            numbins_tech=numbins['psh'],
+            bin_method='equal_cap_cut',
+            bin_col='supply_curve_cost_per_mw',
+            psh_cutoff=4e6,
+            deflate=deflate,
         )
-
-        psh_cap = pd.melt(psh_cap, id_vars=["r"])
-        psh_cost = pd.melt(psh_cost, id_vars=["r"])
-
-        # Convert dollar year
-        psh_cost[psh_cost.select_dtypes(include=["number"]).columns] *= deflate["PSHcostn"]
-
-        psh_cap["var"] = "cap"
-        psh_cost["var"] = "cost"
-
-        psh_out = pd.concat([psh_cap, psh_cost]).fillna(0)
-        psh_out["tech"] = "pumped-hydro"
-        psh_out["variable"] = psh_out.variable.map(lambda x: x.replace("pshclass", "bin"))
-        psh_out = psh_out[hyddat.columns].copy()
+        # Normalize formatting
+        psh = psh.reset_index()
+        psh['bin'] = 'bin' + psh['bin'].astype(str)
+        # Isolate only supply curve capacity and cost
+        dict_capcost_col = {'cap':'capacity','cost':'supply_curve_cost_per_mw'}
+        psh_out = pd.concat(
+            {
+                c: psh.pivot(
+                    columns='bin', values=dict_capcost_col[c], index=['region']
+                ).fillna(0)
+                .assign(tech='pumped-hydro',var=c)
+                .reset_index() 
+                for c in dict_capcost_col
+            }
+        )
+        # Pivot with bins in long format and append to output dataframe
+        psh_out = pd.melt(psh_out, id_vars=['region','tech','var'])
+        psh_out.rename(columns={'region':'r','bin':'variable'}, inplace=True)
         allout_list.append(psh_out)
 
         if write:
             # Select storage duration correponding to the supply curve
+            psh_durs = pd.read_csv(
+                os.path.join(inputs_case, "psh_supply_curves_duration.csv"), header=0
+            )
             psh_dur_out = psh_durs[psh_durs["pshsupplycurve"] == pshsupplycurve]["duration"]
             psh_dur_out.to_csv(
                 os.path.join(inputs_case, "psh_sc_duration.csv"), index=False, header=False
@@ -829,88 +967,46 @@ def main(
     #######################################################
     #    -- Demand Response  --    #
     #######################################################
-    # Use capacity and cost to add DR Shed to rsc_combined
-    disagg_data = pd.read_csv(os.path.join(inputs_case,'disagg_state_lpf.csv'))
-    state2r = disagg_data.groupby('state')['r'].unique().apply(list).to_dict()
-    if int(sw["GSw_DRShed"]) and write:
-        # DR Shed input data at state-level, need to assign to model resolution
-        # State cost are uniformaly distributed across model regions within the state 
-        # State capacity is distributed based on load 
-
-        # Calculate state-to-region aggregation/disaggregation factors
-        state_region_factors = (
-            disagg_data.groupby(['state', 'r'], as_index=False)
-            ['state_frac']
-            .sum()
-            .pivot(index='state', columns='r', values='state_frac')
-            .rename_axis(None, axis=1)
-            .fillna(0)
-        )
-        dr_shed_cap_state = pd.read_csv(os.path.join(inputs_case,'dr_shed_cap.csv'))
-        dr_shed_cap_reg = dr_shed_cap_state.copy()
-        state_region_factors = state_region_factors.loc[state_region_factors.index.intersection(dr_shed_cap_reg.columns), :]
     
-        # Multiply the hourly state load profiles by the state-to-region factors
-        dr_shed_cap_reg = (
-            dr_shed_cap_reg[state_region_factors.index]
-            .dot(state_region_factors)
-        )
-        dr_shed_cap_reg.insert(0, 'tech', dr_shed_cap_state['tech'])
+    ##### DR Shed, Shape, and Shift #####
+    # Write region-level supply curve capacity and cost data for DR Shed, Shape, and Shift
+    # Write region-level supply curve capacity scalars
+    if int(sw.GSw_DRShed) == 1 or int(sw.GSw_DRShape) == 1 or int(sw.GSw_DRShift) == 1:
+ 
+        # State-level DR data - use capacity and cost to add DR to rsc_combined
+        disagg_data = pd.read_csv(os.path.join(inputs_case, 'disagg_state_lpf.csv'))
+        state2r = disagg_data.groupby('state')['r'].unique().apply(list).to_dict()
 
-        dr_shed_cost_state = pd.read_csv(os.path.join(inputs_case,'dr_shed_cost.csv'))
-        dr_shed_cost_reg = dr_shed_cost_state.copy()
-        for col in dr_shed_cost_state.columns[1:]:
-            # Copy state columns to each model region
-            for r in state2r[col]:
-                dr_shed_cost_reg[r] = dr_shed_cost_state[col]
-            dr_shed_cost_reg.drop(columns=col, inplace=True)
-
-        # Define rsc class using tech
-        dr_shed_cap =  dr_shed_cap_reg.copy()
-        dr_shed_cap['class'] = dr_shed_cap['tech']
-        dr_shed_cost = dr_shed_cost_reg.copy()
-        dr_shed_cost['class'] = dr_shed_cost['tech']
-
-        dr_shed_cap = (pd.melt(dr_shed_cap, id_vars=['tech','class'])
-                    .set_index(['tech','class','variable'])
-                    .sort_index())
-        dr_shed_cap = dr_shed_cap.reset_index()
-        dr_shed_cost = pd.melt(dr_shed_cost, id_vars=['tech','class'])
-
-        # Convert dollar year
-        dr_shed_cost[dr_shed_cost.select_dtypes(include=['number']).columns] *= deflate['dr_shed']
-
-        # Assign rsc cat
-        dr_shed_cap['var'] = 'cap'
-        dr_shed_cost['var'] = 'cost'
-
-        # Combined cost and capacity
-        dr_shed_dat = pd.concat([dr_shed_cap, dr_shed_cost])
-        dr_shed_dat['bin'] = dr_shed_dat['class'].map(lambda x: x.replace('dr_shed_','bin'))
-        dr_shed_dat['class'] = dr_shed_dat['class'].map(lambda x: x.replace('dr_shed_',''))
-
-        dr_shed_dat.rename(columns={'variable':'r','bin':'variable'}, inplace=True)
-        dr_shed_dat = dr_shed_dat[['tech','r','value','var','variable']].fillna(0)
-        allout_list.append(dr_shed_dat)
-
-    if write:
-        # Update supply curve capacity multiplier from state-level to region-level
-        dr_shed_capacity_scalar_state = pd.read_csv(os.path.join(inputs_case,'dr_shed_capacity_scalar.csv'))
-        # Could be empty if regions included in run do not have DR data
-        if dr_shed_capacity_scalar_state.empty:
-            pass
+    # Only process DR types whose switch is turned on;
+    # write empty capacity scalar files for DR types that are turned off
+    dr_switches = {
+        'dr_shed': int(sw.GSw_DRShed),
+        'dr_shape': int(sw.GSw_DRShape),
+        'dr_shift': int(sw.GSw_DRShift),
+    }
+    for dr_type, dr_on in dr_switches.items():
+        fpath_scalar = os.path.join(inputs_case, f'{dr_type}_capacity_scalar.csv')
+        if dr_on == 1:
+            dr_dat, dr_capacity_scalar_reg = process_dr_state_level(dr_type, disagg_data, state2r, deflate)
+            allout_list.append(dr_dat)
         else:
-            dr_shed_capacity_scalar_reg ={}
-            for st in dr_shed_capacity_scalar_state['r'].unique():
-                scalar_df = {}
-                for r in state2r[st]:
-                    scalar_ba= dr_shed_capacity_scalar_state[dr_shed_capacity_scalar_state['r'] == st].copy()
-                    scalar_ba['r'] = r
-                    scalar_df[r] = scalar_ba
-                dr_shed_capacity_scalar_reg[st] = pd.concat(scalar_df)
-            dr_shed_capacity_scalar_reg = pd.concat(dr_shed_capacity_scalar_reg.values(), ignore_index=True)
-            dr_shed_capacity_scalar_reg.to_csv(os.path.join(inputs_case,'dr_shed_capacity_scalar.csv'), index=False)
-            
+            dr_capacity_scalar_reg = pd.DataFrame(
+                columns=pd.read_csv(fpath_scalar, nrows=0).columns)
+        if write:
+            # Write to inputs.h5 for GAMS to load from .gdx
+            if 'Value' in dr_capacity_scalar_reg.columns:
+                # Reorder columns: indices first (i, r, allt), then value
+                df_h5 = dr_capacity_scalar_reg[['i', 'r', 'allt', 'Value']].copy()
+                reeds.io.write_to_inputs_h5(
+                    df_h5,
+                    dr_type + '_capacity_scalar',
+                    inputs_case,
+                    gamstype='parameter',
+                    units='unitless',
+                    comment='capacity multipliers over time'
+                )
+
+
     # %%----------------------------------------------------------------------------------
     ##################################
     #    -- Combine everything --    #
@@ -986,7 +1082,7 @@ def main(
         alloutm.to_csv(
             os.path.join(inputs_case, "rsc_combined.csv"), index=False, header=True
         )
-    
+
     #%%----------------------------------------------------------------------------------
     #######################
     #    -- Biomass --    #

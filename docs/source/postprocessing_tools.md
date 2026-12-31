@@ -62,6 +62,7 @@ This script creates a powerpoint file comparing the results of the cases provide
 The list of cases to compare can be provided in one of two ways: as a space-delimited list of filepaths, or as a single filepath to a .csv file in the format of postprocessing/example.csv.
 The first case in the list is treated as the base case, and other cases are all compared to that same case.
 `compare_cases.py` accepts command line arguments to modify the figures:
+
 - `--casenames` or `-n`: comma-delimited list of shorter case names to use in plots
 - `--titleshorten` or `-s`: characters to cut from start of case name (only used if no casenames)
 - `--startyear` or `-t`: First year to show
@@ -102,6 +103,24 @@ python postprocessing/compare_cases.py /Users/username/github/ReEDS/postprocessi
 The PRAS model is typically run multiple times during each ReEDS case (as long as `GSw_PRM_CapCredit = 0`) to ensure resource adequacy.
 This script reruns PRAS on a finished ReEDS case (provided by the single required command-line argument) and allows the settings to be changed.
 For example, to use a different number of samples than are specified by the default `pras_samples` switch, use the `-s/--samples` command-line argument.
+
+### Parse a run for R2X: `postprocessing/run_r2x.py`
+
+This script converts a completed ReEDS run into an R2X system using `r2x-reeds`.
+Run it against a copy of the run directory because the parser can update input files in place.
+For example, with `uv` and Python 3.11:
+
+```bash
+uv run --python 3.11 --script postprocessing/run_r2x.py \
+  --reeds-run-path runs/example_case \
+  --scenario example_case \
+  --solve-year 2030 \
+  --weather-year 2012 \
+  --system-json example_system.json
+```
+
+The command writes `example_system.json` and an `example_system_time_series/` directory.
+Keep both together to reload the system.
 
 ### Run a dispatch model: `postprocessing/run_pcm.py`
 

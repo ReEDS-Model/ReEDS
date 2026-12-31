@@ -25,7 +25,7 @@ Please contact GAMS for more information.
 
 ### Is there a trial version of the GAMS license so that I can test ReEDS?
 
-We have created a reduced size version of the ReEDS model that has less than 5,000 rows and columns, and therefore should be compatible with the GAMS community license ([https://www.gams.com/try_gams/](https://www.gams.com/try_gams/) -- Please contact GAMS if you need additional information regarding the community license). You can run this reduced model version by using the cases_small.csv input file. This reduced model uses a smaller technology subset, smaller geographic extent, and simplifies several model constraints.
+We have created a reduced size version of the ReEDS model that has less than 5,000 rows and columns, and therefore should be compatible with the GAMS community license ([https://www.gams.com/sales/licensing/](https://www.gams.com/sales/licensing/) -- Please contact GAMS if you need additional information regarding the community license). You can run this reduced model version using the ND_small case in cases_test.csv (`python runreeds.py -c test -s ND_small`). This reduced model uses a smaller technology subset, smaller geographic extent, and simplifies several model constraints.
 
 ### What if the GAMS community license isn't enough to run my ReEDS case?
 
@@ -125,16 +125,24 @@ ReEDS is a big model with limitations and caveats. Higher-level limitations are 
 
 #### Capabilities that don't currently work
 
-- Climate impacts on hydropower (`GSw_ClimateHydro`), electricity demand (`Gsw_ClimateDemand`), and water cooling (`GSw_ClimateWater`)
-- `endyear` beyond 2050 (processed in forecast.py)
+- Climate impacts on hydropower (`GSw_ClimateHydro`) and water cooling (`GSw_ClimateWater`)
 - Demand flexibility via the `GSw_EFS_Flex` switch
-- County-level runs for regions with Canadian imports/exports and stress-period PRM formulation (`GSw_PRM_CapCredit == 0)
+- County-level runs for regions with Canadian imports/exports and stress-period PRM formulation (`GSw_PRM_CapCredit == 0`)
 
 #### Assumptions
 
 - Hydrogen production tax credit
   - One of the requirements of the hydrogen production tax credit is that the generation capacity must be no more than 3 years older than the electrolyzer to satisfy the "incrementality" or "additionality" condition.
   - To avoid comparing vintages of the generator and the electrolyzer and increasing computational intensity, we make a simplifying assumption that all new clean generators (2024 and onwards) satisfy the incrementality condition.
+
+- Combined heat and power (CHP)
+  - ReEDS does not represent the value of the heat that CHP units produce. To keep CHP capacity from retiring or sitting idle as a result, by default we do not allow it to retire endogenously (`GSw_RetireYearCHP`) and we enforce a minimum annual capacity factor (`GSw_MinCFCHP`).
+  - The same minimum capacity factor is used for all CHP technologies and regions, although actual CHP operations vary widely from plant to plant.
+  - The CHP-specific treatment only applies to units that came online before the model start year. Newer CHP units are treated the same as non-CHP units.
+  - CHP units pay the same fuel prices as other units of the same technology. Fuel costs are therefore overestimated for units that burn low-cost waste fuels or byproducts.
+  - Reported emissions include industrial and commercial CHP units, so they are not directly comparable to estimates that only cover the electric power sector.
+  - CHP and direct-use load and capacity are included in the resource adequacy calculations, although in practice utilities and system operators may not plan for them.
+  - When using a national emissions cap (`GSw_AnnualCap`), set `GSw_RetireYearCHP` to allow CHP capacity to retire (e.g. 2035). ReEDS raises an error if it is set later than 2050; use the `-f` flag to override the error if desired.
 
 #### Input data and processing
 

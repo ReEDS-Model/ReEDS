@@ -2,6 +2,7 @@
 import os
 import re
 import sys
+import json
 import yaml
 import hashlib
 import shapely
@@ -98,6 +99,15 @@ def parse_yearset(yearset:str) -> list:
     return out
 
 
+def parse_discrete_techs(GSw_UnitInvTechs:str) -> list:
+    """Parse the GSw_UnitInvTechs into a list of lower-case tech names"""
+    discrete_techs = (
+        [] if GSw_UnitInvTechs.lower() in ['none', '0', '']
+        else [i.lower() for i in GSw_UnitInvTechs.split('/')]
+    )
+    return discrete_techs
+
+
 def add_intermediate_switches(dfcases:pd.DataFrame) -> pd.DataFrame:
     """Determine some switch settings from other switches"""
     ignore_columns = ['Choices', 'Description', 'Default Value']
@@ -124,14 +134,27 @@ def add_intermediate_switches(dfcases:pd.DataFrame) -> pd.DataFrame:
             int(sw['numbins_upv']),
             15,
         ))
-    dfcases_out = pd.concat([dfcases, pd.DataFrame(new_switches)])
+        ## Some switches turn the model into MILP instead of LP
+        if sw['GSw_UnitInvTechs'].lower() in ['none', '0', '']:
+            new_switches[case]['GSw_UnitInv'] = '0'
+            new_switches[case]['GSw_ModelType'] = 'lp'
+        else:
+            new_switches[case]['GSw_UnitInv'] = '1'
+            new_switches[case]['GSw_ModelType'] = 'mip'
+        ## add intermediate ReEDS-FINITO switches
+        new_switches = reeds.finito.update_FINITO_switches(case, sw, new_switches)
+
+    # combine old and new switches, dropping the old 'FINITO_dir' to avoid
+    # duplication with the filled path from update_FINITO_switches
+    dfcases_out = pd.concat([dfcases.drop('FINITO_dir'), pd.DataFrame(new_switches)])
+    
     return dfcases_out
 
 
 def parse_cases(
     cases_filename:str='cases_test.csv',
     single:str='',
-    skip_checks:bool=False,
+    force:int=0,
 ) -> pd.DataFrame:
     """
     Read a ReEDS cases file, look up empty switch values from "Default Value" or cases.csv,
@@ -140,7 +163,7 @@ def parse_cases(
     Args:
         cases_filename (str): 'cases_{something}.csv' or 'cases.csv'
         single (str): If not '', specifies a single column to keep from cases_filename
-        skip_checks (bool): Skip case validation (not recommended)
+        force (bool): Skip case validation (not recommended)
 
     Returns:
         pd.DataFrame
@@ -198,7 +221,7 @@ def parse_cases(
 
         # Check to make sure the switch setting is valid
         for i, val in dfcases[case].items():
-            if skip_checks:
+            if force:
                 continue
             # check that the switch isn't duplicated
             if isinstance(choices[i], pd.Series) and len(choices[i]) > 1:
@@ -272,12 +295,12 @@ def parse_cases(
                         "This may result in inconsistent representative days across MCS runs.\n\n"
                         "To ensure consistency, we strongly recommend setting "
                         "`GSw_HourlyClusterAlgorithm = user` in your switch configuration.\n"
-                        "Do you want to proceed with the current setup?"
                     )
-                    user_input = input("Type 'yes' to proceed, or 'no' to exit: ").strip().lower()
-                    if user_input not in ['yes', 'y']:
-                        print("\nPlease update the `GSw_HourlyClusterAlgorithm` switch and restart.")
-                        quit()
+                    if not force:
+                        user_input = input("Do you want to proceed with the current setup? y/[n]")
+                        if user_input.strip().lower() not in ['yes', 'y']:
+                            print("\nPlease update the `GSw_HourlyClusterAlgorithm` switch and restart.")
+                            quit()
                     warned_about_cluster_alg = True
                     print()
 
@@ -285,7 +308,7 @@ def parse_cases(
                 sw = dfcases[c].fillna(dfcases['Default Value'])
                 mcs_dist_path = os.path.join(
                     reeds.io.reeds_path, 'inputs', 'userinput',
-                    'mcs_distributions_{}.yaml'.format(sw.MCS_dist)
+                    f'mcs_distributions_{sw.MCS_dist}.yaml'
                 )
                 if int(dfcases[c].MCS_runs) > 0:
                     mcs_sampler.general_mcs_dist_validation(reeds.io.reeds_path, mcs_dist_path, sw)
@@ -368,6 +391,10 @@ def solvestring_sequential(
             'GSw_StateCO2ImportLevel',
             'GSw_StartMarkets',
             'GSw_ValStr',
+            'GSw_ModelType',
+            'GSw_FINITO_Link',
+            'FINITO_first_year',
+            'FINITO_dollaryear',
             'solver',
             'debug',
             'startyear',
@@ -441,7 +468,7 @@ def get_bin(
         bin_ser = bin_ser.rank(method='dense')
         df[bin_out_col] = bin_ser.values
         # we need the same index ordering for apply to work
-        df = df.reindex(index=orig_index)
+        df = df.reindex(index=orig_index).drop(columns='cum_cap')
     df[bin_out_col] = df[bin_out_col].astype(int)
     return df
 
@@ -841,12 +868,10 @@ def validate_zoneset(GSw_ZoneSet):
             'z90',
             'z132',
             'z134',
-            # 'z153',
-            # 'z1259',
-            # 'z2972',
             'z3109',
             'UTcounty',
             'PJMcounty',
+            'WIcounty',
         ]
         for GSw_ZoneSet in GSw_ZoneSets:
             print(GSw_ZoneSet)
@@ -915,3 +940,292 @@ def validate_zoneset(GSw_ZoneSet):
         hierarchypath = Path(zonepath, 'hierarchy.csv')
         err = f'The following columns are missing from {hierarchypath}: ' + ' '.join(missing)
         raise KeyError(err)
+
+
+def get_queue_capacity(
+    county2zone:pd.Series|None=None,
+    case:str|Path|None=None,
+) -> pd.DataFrame:
+    """
+    Get the IA Executed and All Active interconnection queue capacity [MW] by (tg, r)
+    from interconnection_queues.csv in {case}/inputs_case, or in
+    inputs/capacity_exogenous if case is None.
+    If county2zone (indexed by 'p'+FIPS) is provided,
+    counties are aggregated to zones and counties outside the map are dropped.
+    The file stores the All Active capacity in mw_requested and the IA Executed part of
+    it in mw_ia_executed; a (tg, r) pair that is not in the file has zero queue capacity.
+    """
+    if case is None:
+        fpath = Path(
+            reeds.io.reeds_path, 'inputs', 'capacity_exogenous', 'interconnection_queues.csv')
+    else:
+        fpath = Path(case, 'inputs_case', 'interconnection_queues.csv')
+    dfqueue = pd.read_csv(fpath)
+    ### Validate the input
+    datacols = ['mw_requested', 'mw_ia_executed']
+    missing = [c for c in ['r', 'tg'] + datacols if c not in dfqueue]
+    if len(missing):
+        raise ValueError(f'interconnection_queues.csv is missing columns: {missing}')
+    if dfqueue[datacols].isnull().any(axis=None) or (dfqueue[datacols] < 0).any(axis=None):
+        raise ValueError(
+            f'{datacols} in interconnection_queues.csv must be >= 0 and not missing')
+    if (dfqueue.mw_ia_executed > dfqueue.mw_requested).any():
+        raise ValueError('mw_ia_executed in interconnection_queues.csv must be <= mw_requested')
+    if dfqueue.duplicated(['r', 'tg']).any():
+        raise ValueError('interconnection_queues.csv has duplicate (r, tg) rows')
+    ### IA Executed and All Active capacity by county and technology group
+    queue_capacity = (
+        dfqueue.set_index(['tg', 'r']).sort_index()
+        .rename(columns={'mw_ia_executed': 'ia_executed', 'mw_requested': 'all_active'})
+        [['ia_executed', 'all_active']]
+    )
+    ### Map counties to zones
+    if county2zone is not None:
+        queue_capacity = queue_capacity.reset_index()
+        queue_capacity['r'] = queue_capacity['r'].map(county2zone)
+        queue_capacity = queue_capacity.dropna(subset='r').groupby(['tg', 'r']).sum()
+    return queue_capacity
+
+
+def get_queue_limit(
+    queue_capacity:pd.DataFrame,
+    sw:pd.Series|dict,
+    scalars:pd.Series|dict,
+) -> pd.Series:
+    """
+    Build the annual interconnection queue limit [MW] (queue_limit(tg,r,allt)) from the
+    output of get_queue_capacity() for the GSw_QueueConstraintYears calendar years
+    starting in interconnection_start, in which the limit equals the IA
+    Executed capacity; it rises linearly to the All Active capacity over GSw_QueuePhaseinYears
+    (0 applies the All Active capacity from the first year) and holds it afterward.
+    The constraint is only enforced in modeled years that fall in the window.
+    """
+    nyears = int(sw['GSw_QueueConstraintYears'])
+    first_anchor = int(scalars['interconnection_start'])
+    phasein = int(sw['GSw_QueuePhaseinYears'])
+    if nyears < 0:
+        raise ValueError(f'GSw_QueueConstraintYears must be >= 0 but is {nyears}')
+    if phasein < 0:
+        raise ValueError(f'GSw_QueuePhaseinYears must be >= 0 but is {phasein}')
+    years = pd.Index(range(first_anchor, first_anchor + nyears), name='allt')
+    fraction = (
+        np.clip((years.values - first_anchor) / phasein, 0, 1) if phasein
+        else np.ones(len(years))
+    )
+    queue_limit = pd.DataFrame(
+        {
+            t: (
+                queue_capacity.ia_executed
+                + (queue_capacity.all_active - queue_capacity.ia_executed) * f
+            )
+            for t, f in zip(years, fraction)
+        },
+        index=queue_capacity.index,
+        columns=years,
+    )
+    queue_limit = queue_limit.stack().rename('MW')
+    return queue_limit
+
+
+def get_emit_cap(case:str|Path|None=None, **kwargs) -> pd.Series:
+    """
+    Load and process CO2/CO2e emissions cap trajectory [metric tons/year].
+
+    Returns:
+        pd.Series (parameter)
+            index = [s, eall, allt]
+            values = metric tons per year
+    """
+    ### Get shared scenario settings
+    sw_shared = reeds.io.get_switches(case, **kwargs)
+    county2zone = reeds.io.get_county2zone(case=case, **kwargs)
+    allyears = reeds.inputs.parse_yearset(sw_shared.yearset)
+    years = [y for y in allyears if y <= int(sw_shared.endyear)]
+    ### Get shared data from repo
+    co2path = Path(reeds.io.reeds_path, 'inputs', 'emission_constraints', 'co2_cap.csv')
+    co2_caps = pd.read_csv(co2path, index_col='t')
+    ## 2022 CO2 emission share by county calculated from 2022 eGrid emission data
+    fpath = Path(reeds.io.reeds_path,'inputs','emission_constraints','county_co2_share_egrid_2022.csv')
+    em_share = pd.read_csv(fpath, index_col=0).squeeze(1)
+    em_share.index = em_share.index.str.strip('p')
+    # Merge county emission share with modeled counties and calculate emission share of GSw_Region
+    region_em_share = em_share.reindex(county2zone.index).sum()
+
+    ### Get stochastic scenario settings
+    sw_scen = reeds.stochastic.get_switches(case)
+    emit_caps = {}
+    for scen, sw in sw_scen.items():
+        # Calculate CO2 cap based on GSw_Region chosen (national or sub-national regions)
+        # Read in national co2 cap
+        co2_cap = (
+            co2_caps
+            .loc[sw['GSw_AnnualCapScen']]
+            .rename_axis('allt').rename('Value')
+        )
+        co2_cap.index = co2_cap.index.astype(int)
+        ## Forecasting is handled in forecast.py
+        co2_cap = co2_cap.reindex(years).dropna()
+
+        # Apply the emission share to national cap to get the emission cap trajectory of GSw_Region
+        co2_cap *= region_em_share
+
+        ## Parse switches controlling emissions limits
+        df = co2_cap.reset_index()
+        if int(sw.GSw_AnnualCap) == 1:
+            df['eall'] = 'CO2'
+        elif int(sw.GSw_AnnualCap) > 1:
+            df['eall'] = 'CO2e'
+        else:
+            df = pd.DataFrame(columns=['eall','allt','Value'])
+
+        emit_caps[scen] = df.set_index(['eall','allt'])
+
+    emit_cap = pd.concat(emit_caps, names=('s')).squeeze(1)
+    return emit_cap
+
+
+def get_capped_pollutants(case:str|Path) -> pd.Series:
+    """
+    Get list of capped pollutants by scenario and emissions type
+
+    Returns:
+        pd.Series (set)
+            index = [s, e]
+    """
+    sw_scen = reeds.stochastic.get_switches(case)
+    gwp = reeds.io.read_input(case, 'gwp').set_index('e').squeeze(1)
+    emit_cappeds = {}
+    for scen, sw in sw_scen.items():
+        match int(sw.GSw_AnnualCap):
+            case 0:
+                df = pd.Series()
+            case 1:
+                df = pd.Series(index=['CO2'])
+            case 2:
+                if int(sw.GSw_GWPH2):
+                    df = pd.Series(index=gwp.index)
+                else:
+                    df = pd.Series(index=[i for i in gwp.index if i.upper() != 'H2'])
+        emit_cappeds[scen] = df
+
+    emit_capped = pd.concat(emit_cappeds, names=('s','e')).reset_index()[['s','e']]
+    return emit_capped
+
+
+def get_ngprice_cendiv(case:str|Path) -> pd.DataFrame:
+    """Get census division natural gas prices [$/MMBtu]."""
+    sw_scen = reeds.stochastic.get_switches(case)
+    val_cendiv = (
+        reeds.io.read_input(case, 'cendiv')
+        .squeeze(1)
+        .tolist()
+    )
+
+    dollaryear = reeds.io.read_input(case, 'dollaryear_fuel')
+    deflator = reeds.io.read_input(case, 'deflator')
+    dollaryear = dollaryear.merge(
+        deflator,
+        left_on="Dollar.Year",
+        right_on="*Dollar.Year",
+        how="left"
+    )
+    deflation_factors = dollaryear.set_index("Scenario")['Deflator']
+
+    ngprice_cendivs = {}
+    for scen, sw in sw_scen.items():
+        fpath = Path(
+            reeds.io.reeds_path,
+            'inputs',
+            'fuelprices',
+            f"ng_{sw['ngscen']}.csv"
+        )
+        df = pd.read_csv(fpath)
+        df = (
+            df.melt(id_vars=['year'])
+            .rename(columns={'variable': 'cendiv'})
+        )
+        df = df.loc[df['cendiv'].isin(val_cendiv)]
+        df = df.pivot_table(
+            index='cendiv',
+            columns='year',
+            values='value'
+        )
+        # Adjust prices to 2004$
+        df = df * deflation_factors[sw['ngscen']]
+
+        ngprice_cendivs[scen] = df
+
+    ngprice_cendiv = pd.concat(ngprice_cendivs, names=('s')).squeeze(1)
+    return ngprice_cendiv
+
+
+def get_ngdemand_cendiv_parameter(
+    case:str|Path,
+    param:Literal['alpha', 'ng_demand', 'ng_tot_demand']
+) -> pd.DataFrame:
+    """
+    Retrieve data for the specified natural gas demand parameter
+    at census division resolution. Valid natural gas demand parameters
+    match the following file format "inputs/fuelprices/{param}_{ngscen}.csv",
+    so valid "param" values are:
+        - alpha (alpha values used in demand curve calculations)
+        - ng_demand (natural gas demand for the electricity sector [Quads])
+        - ng_tot_demand (natural gas demand across all sectors [Quads])
+    """
+    sw_scen = reeds.stochastic.get_switches(case)
+    val_cendiv = (
+        reeds.io.read_input(case, 'cendiv')
+        .squeeze(1)
+        .tolist()
+    )
+
+    df_dict = {}
+    for scen, sw in sw_scen.items():
+        fpath = Path(
+            reeds.io.reeds_path,
+            'inputs',
+            'fuelprices',
+            f"{param}_{sw['ngscen']}.csv"
+        )
+        df = pd.read_csv(fpath, index_col=0)
+        df = df[df.columns[df.columns.isin(val_cendiv)]]
+        if param in ['ng_demand', 'ng_tot_demand']:
+            df = df.transpose()
+        df_dict[scen] = df
+
+    dfout = pd.concat(df_dict, names=('s')).squeeze(1)
+    return dfout
+
+
+def get_unitsizes(case:str|Path|None=None, **kwargs) -> pd.Series:
+    """
+    Read a mapping from tech names to characteristic unit sizes [MW].
+
+    Parameters
+    ----------
+    case: Filepath to a ReEDS case or None. If None, the defaults from cases.csv are used.
+    **kwargs: key/value pairs from cases.csv that override the values in the provided case.
+        The only relevant switch here is 'pras_unitsize_source'.
+
+    Returns
+    -------
+    pd.Series
+        index = lower-case tech names (str)
+        values = unit capacity in MW (numeric)
+    """
+    sw = reeds.io.get_switches(case, **kwargs)
+    fdir = Path(reeds.io.reeds_path, 'inputs', 'plant_characteristics')
+    if sw['pras_unitsize_source'] == 'atb':
+        fpath = Path(fdir, 'unitsize_atb.csv')
+        unitsize = pd.read_csv(fpath, index_col='tech').MW
+    elif sw['pras_unitsize_source'] == 'r2x':
+        fpath = Path(fdir, 'pcm_defaults.json')
+        with open(fpath) as f:
+            pcm_defaults = json.load(f)
+        unitsize = pd.Series(
+            index=pcm_defaults.keys(),
+            data=[pcm_defaults[tech]['avg_capacity_MW'] for tech in pcm_defaults.keys()],
+            name='MW',
+        ).rename_axis('tech').dropna().astype(int)
+    unitsize.index = unitsize.index.str.lower()
+    return unitsize

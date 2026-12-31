@@ -29,7 +29,7 @@ wscale_h2 = 10
 ## the position of the annotations
 crs = 'ESRI:102008'
 ### General purpose
-cmap = cmocean.cm.rain
+cmap = cmocean.cm.tempo
 ### For VRE siting & transmission maps
 transalpha = 0.25
 transcolor = 'k'
@@ -126,6 +126,28 @@ try:
 except Exception:
     print(traceback.format_exc())
 
+### Penalty costs and interconnection queue (limits and violations)
+validation_plots = [
+    ('validate_penalty_cost.png', reedsplots.plot_penalty_cost),
+]
+if int(sw.GSw_QueueConstraintYears):
+    validation_plots += [
+        ('validate_queue.png', reedsplots.map_queue),
+        ('validate_queue_violation.png', reedsplots.map_queue_violation),
+    ]
+for savename, func in validation_plots:
+    try:
+        f, ax, df = func(case=case)
+        if f is None:
+            continue
+        if write:
+            plt.savefig(os.path.join(savepath, savename))
+        if interactive:
+            plt.show()
+        plt.close()
+        print(savename)
+    except Exception:
+        print(traceback.format_exc())
 
 #%% Transmission line map with disaggregated transmission types
 ### Plot both total capacity (subtract_baseyear=None) and new (subtract_baseyear=2020)
@@ -235,7 +257,7 @@ except Exception:
     print(traceback.format_exc())
 
 try:
-    level = 'nercr'
+    level = 'transreg'
     plt.close()
     f, ax, df = reedsplots.plot_max_imports(case=case, level=level)
     savename = f"plot_max_imports-{level}"
@@ -255,7 +277,7 @@ try:
     plt.close()
     f,ax = reedsplots.plot_trans_vsc(
         case=case, year=year, wscale=wscale_straight*1e3,
-        alpha=1.0, miles=300,
+        alpha=1.0, miles=300, cmap=cmap,
     )
     savename = f'map_translines_vsc-{year}.png'
     if write and (f is not None):
@@ -276,7 +298,10 @@ ncols = 4
 for vmax in ['each', 'shared']:
     try:
         f,ax = reedsplots.map_capacity_techs(
-            case, year=year, ncols=ncols, vmax=vmax,
+            case, year=year, ncols=ncols, vmax=vmax, cmap=cmap,
+            label_regions = (
+                True if len(reeds.inputs.parse_regions(case))<=100 else False
+                ),
         )
         savename = f'map_capacity-{year}-{vmax}.png'
         if write:
@@ -505,7 +530,11 @@ try:
     if int(sw.GSw_H2):
         plt.close()
         f,ax = reedsplots.map_h2_capacity(
-            case=case, year=year, cmap=cmap, wscale_h2=wscale_h2)
+            case=case, year=year, cmap=cmap, wscale_h2=wscale_h2,
+            label_regions = (
+                True if len(reeds.inputs.parse_regions(case))<=100 else False
+                ),
+        )
         savename = f'map_h2_capacity-{sw.endyear}.png'
         if write:
             plt.savefig(os.path.join(savepath, savename))
@@ -634,7 +663,7 @@ except Exception:
 try:
     for y in [y for y in years if y >= 2025]:
         plt.close()
-        f, ax, neue, _iteration = reedsplots.map_neue(case=case, year=y)
+        f, ax, neue, _iteration = reedsplots.map_neue(case=case, year=y, cmap=cmap)
         savename = f"map_PRAS_neue-{y}i{_iteration}.png"
         if write:
             plt.savefig(os.path.join(savepath, savename))
@@ -773,16 +802,7 @@ if not int(sw.GSw_PRM_CapCredit):
 
     try:
         level = 'transreg'
-        metrics = [
-            'cap',
-            'rep_mean',
-            'stress_mean',
-            'stress_top5_load',
-            'stress_top5_netload',
-            'stress_bottom5_vregen',
-            'stress_max_load',
-            'stress_max_price',
-        ]
+        metrics = reedsplots.DEFAULT_STRESS_MIX_METRICS
         for units in ['percent', 'GW']:
             plt.close()
             f, ax, dictout = reedsplots.plot_cap_rep_stress_mix(
@@ -827,6 +847,7 @@ if not int(sw.GSw_PRM_CapCredit):
         'stress_top10_netload',
         'stress_top10_load',
         'stress_bottom10_vregen',
+        'stress_weight_price',
     ]:
         savename = f"plot_stress_cf-{level}-{metric}.png"
         try:
@@ -844,11 +865,17 @@ if not int(sw.GSw_PRM_CapCredit):
             print(f'{savename} failed:')
             print(traceback.format_exc())
 
+    try:
+        reeds.reedsplots.plot_stressors(case=case, t=year, seed=True, onlyseed=True)
+    except Exception:
+        print('plot_stressors failed:')
+        print(traceback.format_exc())
+
 
 #%% PRM if iterating
 if int(sw.GSw_PRM_StressIterateMax) and int(sw.GSw_PRM_UpdateMethod):
     try:
-        f, ax, prm_final = reedsplots.map_prm(case)
+        f, ax, prm_final = reedsplots.map_prm(case, cmap=cmap)
         savename = 'map_prm.png'
         if write:
             plt.savefig(os.path.join(savepath, savename))
@@ -916,6 +943,7 @@ if float(sw.get('GSw_LoadSiteCF', 0)):
             years=[year],
             vscale=1e-3,
             vmin=0,
+            cmap=cmap,
             title='Sited demand [GW]',
         )
         savename = f'map_loadsite-{year}.png'
@@ -956,3 +984,24 @@ try:
 except Exception:
     print('map_hybrids failed:')
     print(traceback.format_exc())
+
+
+#%% DR Shift resource plots
+try: 
+    if int(sw.GSw_DRShift) == 1:
+        dr_plots = reedsplots.dr_shift_resource_compare(
+            case = case,
+            year = year,
+            savepath = savepath,
+        )
+
+        for plot_title, fig in dr_plots.items():
+            savename = f"dr_shift-{plot_title.replace(':','').replace(' ','_')}-{year}.png"
+            if write:
+                fig.savefig(os.path.join(savepath, savename))
+            if interactive:
+                plt.show()
+            print(savename)
+            
+except Exception:
+    print('dr_shift_resource plots failed')

@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.11"
 # dependencies = [
-#   "r2x-reeds>=0.3.5",
+#   "r2x-reeds>=0.10.1,<1.0.0",
 # ]
 # ///
 
@@ -40,7 +40,7 @@ def main() -> None:
         scenario=args.scenario,
     )
 
-    store = DataStore.from_plugin_config(config, path=run_path)
+    store = DataStore(path=run_path)
     ctx = PluginContext(config=config, store=store)
     parser = ReEDSParser.from_context(ctx)
     result_ctx = parser.run()

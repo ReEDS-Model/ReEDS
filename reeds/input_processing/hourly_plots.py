@@ -9,11 +9,11 @@ import numpy as np
 import h5py
 import matplotlib as mpl
 import matplotlib.pyplot as plt
-from matplotlib import patheffects as pe
 import cmocean
 from pathlib import Path
 sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
+from reeds import reedsplots
 from reeds import plots
 plots.plotparams()
 
@@ -127,10 +127,7 @@ def plot_ldc(
         forceperiods_write, sw, reeds_path, figpath):
     """
     """
-    if isinstance(sw.GSw_HourlyWeatherYears, str):
-        GSw_HourlyWeatherYears = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
-    else:
-        GSw_HourlyWeatherYears = sw.GSw_HourlyWeatherYears
+    keep_years = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
     ### Get clustered load, repeating representative periods based on how many
     ### periods they represent
     numperiods = period_szn.value_counts().rename('numperiods').to_frame()
@@ -144,7 +141,7 @@ def plot_ldc(
     hourly_in = (
         profiles
         .stack('h_of_period')
-        .loc[GSw_HourlyWeatherYears]
+        .loc[keep_years]
     ).copy()
     hourly_out = hourly_in.unstack('h_of_period').loc[periods].stack('h_of_period')
 
@@ -230,7 +227,7 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
     ### Settings
     cmaps = {
         'cf_actual':plt.cm.turbo, 'cf_rep':plt.cm.turbo, 'cf_diff':plt.cm.RdBu_r,
-        'GW_actual':cmocean.cm.rain, 'GW_rep':cmocean.cm.rain,
+        'GW_actual':cmocean.cm.tempo, 'GW_rep':cmocean.cm.tempo,
         'GW_diff':plt.cm.RdBu_r, 'GW_frac':plt.cm.RdBu_r, 'pct_diff':plt.cm.RdBu_r, 
     }
     vm = {
@@ -251,10 +248,7 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
     colors = {'cf_actual':'k', 'cf_rep':'C1'}
     lss = {'cf_actual':':', 'cf_rep':'-'}
     zorders = {'cf_actual':10, 'cf_rep':9}
-    if isinstance(sw.GSw_HourlyWeatherYears, str):
-        GSw_HourlyWeatherYears = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
-    else:
-        GSw_HourlyWeatherYears = sw.GSw_HourlyWeatherYears
+    actual_years = [int(y) for y in sw.GSw_HourlyMatchYears.split('_')]
 
     hierarchy = reeds.io.get_hierarchy(os.path.abspath(os.path.join(inputs_case,'..')))
     dfmap = reeds.io.get_dfmap(os.path.abspath(os.path.join(inputs_case,'..')))
@@ -265,7 +259,7 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
 
     ### Get the CF data over all years, take the mean over weather years
     recf = reeds.io.read_file(os.path.join(inputs_case, 'recf.h5'))
-    recf = recf.loc[recf.index.year.isin(GSw_HourlyWeatherYears)].mean()
+    recf = recf.loc[recf.index.year.isin(actual_years)].mean()
 
     ### Get the hourly data
     hours = pd.read_csv(
@@ -274,10 +268,13 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
     dfcf = pd.read_csv(os.path.join(inputs_case, periodtype, 'cf_vre.csv')).rename(columns={'*i':'i'})
 
     for tech in techs:
-        ### Get supply curve
-        dfsc = pd.read_csv(
-            os.path.join(inputs_case, f'supplycurve_{tech}.csv')
-        ).rename(columns={'region':'r'})
+        ### Get supply curve; skip techs that are switched off or have no sites in the region
+        scpath = Path(inputs_case, f'supplycurve_{tech}.csv')
+        if not scpath.is_file():
+            continue
+        dfsc = pd.read_csv(scpath).rename(columns={'region':'r'})
+        if dfsc.empty:
+            continue
         dfsc['i'] = tech + '_' + dfsc['class'].astype(str)
         ### Add geographic and CF information
         sitemap = reeds.io.get_sitemap(offshore=(True if tech == 'wind-ofs' else False))
@@ -316,8 +313,8 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
                 )
             dfdiffs[col]['cf_diff'] = dfdiffs[col].cf_rep - dfdiffs[col].cf_actual
 
-        ## Convert from point to polygons (raster is 11.52 km but include a little extra)
-        cfmap.geometry = cfmap.buffer(11530/2, cap_style='square')
+        ## Convert from points to polygons
+        cfmap = reeds.spatial.site2poly_buffer(cfmap)
 
         ### Plot the difference map
         nrows, ncols, coords = plots.get_coordinates([
@@ -351,17 +348,16 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
             dfdiffs[level].plot(
                 ax=ax[coords[level]], column='cf_diff', cmap=cmaps['cf_diff'],
                 vmin=vm[tech]['cf_diff'][0], vmax=vm[tech]['cf_diff'][1], 
-                lw=0, legend=False,
+                lw=0, legend=False, missing_kwds={"color": "white"},
             )
             dfmap[level].plot(ax=ax[coords[level]], facecolor='none', edgecolor='k', lw=0.2)
-            ## Text differences
-            for r, row in (dfdiffs[level].assign(val=dfdiffs[level].cf_diff.abs()).sort_values('val')).iterrows():
-                decimals = 0 if abs(row.cf_diff) >= 1 else 1
-                ax[coords[level]].annotate(
-                    f"{row.cf_diff*100:+.{decimals}f}",
-                    [row.centroid_x, row.centroid_y],
-                    ha='center', va='center', c='k', fontsize={'r':5}.get(level,7),
-                    path_effects=[pe.withStroke(linewidth=1.5, foreground='w', alpha=0.5)],
+            dfmap[level]['cf_diff_pct'] = (dfdiffs[level].cf_diff * 100).values
+            reedsplots.label_region_value(
+                dfmap[level],
+                ax[coords[level]],
+                column='cf_diff_pct',
+                text_kwargs={'fontsize': {'r':5}.get(level,7)},
+                pe_kwargs={'linewidth': 1.5, 'foreground': 'w', 'alpha': 0.5},
                 )
             ## Colorbar
             plots.addcolorbarhist(
@@ -424,7 +420,7 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
         else max(loadyears))
     load_raw = load_raw.loc[keepyear].copy()
     load_mean = load_raw.loc[
-        load_raw.index.map(lambda x: x.year in GSw_HourlyWeatherYears)
+        load_raw.index.map(lambda x: x.year in actual_years)
     ].mean() / 1000
     ### Get the representative data, take the mean for the cluster year
     load_allyear = (
@@ -485,14 +481,12 @@ def plot_maps(sw, inputs_case, reeds_path, figpath, periodtype='rep', crs='EPSG:
                 lw=0, legend=False,
             )
             dfmap[level].plot(ax=ax[coords[level]], facecolor='none', edgecolor='k', lw=0.2)
-            ## Text differences
-            for r, row in (dfdiffs[level].assign(val=dfdiffs[level][val].abs()).sort_values('val')).iterrows():
-                decimals = 0 if abs(row[val]) >= 1 else 1
-                ax[coords[level]].annotate(
-                    f"{row[val]:+.{decimals}f}",
-                    [row.centroid_x, row.centroid_y],
-                    ha='center', va='center', c='k', fontsize={'r':5}.get(level,7),
-                    path_effects=[pe.withStroke(linewidth=1.5, foreground='w', alpha=0.5)],
+            reedsplots.label_region_value(
+                dfdiffs[level],
+                ax[coords[level]],
+                column=val,
+                text_kwargs={'fontsize': {'r':5}.get(level,7)},
+                pe_kwargs={'linewidth': 1.5, 'foreground': 'w', 'alpha': 0.5},
                 )
             ## Colorbar
             plots.addcolorbarhist(
@@ -576,11 +570,7 @@ def plot_8760(profiles, period_szn, sw, reeds_path, figpath):
         return dforig, dfrep
 
     ###### All regions
-    if isinstance(sw.GSw_HourlyWeatherYears, str):
-        GSw_HourlyWeatherYears = [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]
-    else:
-        GSw_HourlyWeatherYears = sw.GSw_HourlyWeatherYears
-    for year in GSw_HourlyWeatherYears:
+    for year in [int(y) for y in sw.GSw_HourlyWeatherYears.split('_')]:
         props = profiles.columns.get_level_values('property').unique()
         regions = profiles.columns.get_level_values('region').unique()
         dforig, dfrep = get_profiles(regions, year)

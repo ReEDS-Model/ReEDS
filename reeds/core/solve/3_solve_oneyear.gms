@@ -23,6 +23,13 @@ tload(t) = no ;
 tmodel(t) = no ;
 tmodel("%cur_year%") = yes ;
 
+* (ReEDS-FINITO) also reset tfinito
+$ifthene.linked_finito_time %GSw_FINITO_Link% == 1
+tfinito(t) = no ; 
+tfinito(t)$[tmodel(t)$tfinito_all(t)] = yes ;
+$endif.linked_finito_time
+
+
 $log 'Solving sequential case for...'
 $log '  Case: %case%'
 $log '  Year: %cur_year%'
@@ -145,7 +152,6 @@ tload("%cur_year%") = yes ;
 $gdxin handoff%ds%reeds_data%ds%ccdata_%prev_year%.gdx
 $loaddcr cc_old_load = cc_old
 $loaddcr cc_mar_load = cc_mar
-$loaddcr cc_evmc_load = cc_evmc
 $loaddcr sdbin_size_load = sdbin_size
 $loaddcr mean_forced_outage_rate_load = mean_forced_outage_rate
 $gdxin
@@ -243,23 +249,25 @@ $endif.diagnose
 * Solve the Model
 * ------------------------------
 $ifthen.valstr %GSw_ValStr% == 1
-OPTION lp = convert ;
+OPTION %GSw_ModelType% = convert ;
 ReEDSmodel.optfile = 1 ;
 $echo dumpgdx ReEDSmodel_jacobian.gdx > convert.opt
-solve ReEDSmodel minimizing z using lp ;
-OPTION lp = %solver% ;
+solve ReEDSmodel minimizing z using %GSw_ModelType% ;
+OPTION %GSw_ModelType% = %solver% ;
 ReEDSmodel.optfile = %GSw_gopt% ;
 OPTION savepoint = 1 ;
 $endif.valstr
 
-solve ReEDSmodel minimizing z using lp ;
+solve ReEDSmodel minimizing z using %GSw_ModelType% ;
 tsolved(t)$tmodel(t) = yes ;
 
 * record objective function values right after solve
 z_rep(t)$tmodel(t) = Z.l ;
 z_rep_inv(t)$tmodel(t) = Z_inv.l(t) ;
-z_rep_op(t)$tmodel(t) = Z_op.l(t) ;
-
+z_rep_op(s,t)$tmodel(t) = Z_op.l(s,t) ;
+$ifthene.linked_objective Sw_FINITO_Link==1
+z_rep_finito(t)$tmodel(t) = deflator('%FINITO_dollaryear%') / cost_scale_finito * Z_finito.l(t) ;
+$endif.linked_objective 
 
 * ---------------------------------
 * Modeling to Generate Alternatives
@@ -269,7 +277,7 @@ $ifthene.mga1 %cur_year%>=%GSw_StartMarkets%
 *## Activate MGA mode
 Sw_MGA = 1 ;
 ReEDSmodel.optfile = %GSw_gopt_mga%  ;
-solve ReEDSmodel %GSw_MGA_Direction%imizing MGA_OBJ using lp ;
+solve ReEDSmodel %GSw_MGA_Direction%imizing MGA_OBJ using %GSw_ModelType% ;
 *## Deactivate MGA mode
 Sw_MGA = 0 ;
 $endif.mga1
@@ -283,10 +291,16 @@ $include reeds%ds%core%ds%solve%ds%4_post_solve_adjustments.gms
 tfix("%cur_year%") = yes ;
 $include reeds%ds%core%ds%solve%ds%5_varfix.gms
 
+*** Fix FINITO decision variables to their optimized levels for this solve year
+$ifthene.linked_finito_varfix %GSw_FINITO_Link% == 1
+* Industrial variable fix
+$include finito%ds%model%ds%finito_varfix.gms
+$endif.linked_finito_varfix
+
 *** Dump data used in calculations between solve years
 $include reeds%ds%core%ds%solve%ds%6_data_dump.gms
 
 *** Abort if the solver returns an error
-if (ReEDSmodel.modelStat > 1,
+if (ReEDSmodel.modelStat <> 1 and ReEDSmodel.modelStat <> 8,
     abort "Model did not solve to optimality",
     ReEDSmodel.modelStat) ;

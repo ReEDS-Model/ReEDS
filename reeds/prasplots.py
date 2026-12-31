@@ -26,7 +26,6 @@ def plot_interface_flows(
     iteration='last',
     samples=None,
     level='transreg',
-    weatheryear=2012,
     decimals=0,
     flowcolors={'forward':'C0', 'reverse':'C3'},
     onlydata=False,
@@ -93,6 +92,7 @@ def plot_interface_flows(
             'distribution': {interface: (row,0) for row, interface in enumerate(interfaces)},
             'profile': {interface: (row,1) for row, interface in enumerate(interfaces)},
         }
+    weatheryear = int(sw.GSw_HourlyWeatherYears.split('_')[0])
     index = dfplot.loc[str(weatheryear)].index
     plt.close()
     f,ax = plt.subplots(
