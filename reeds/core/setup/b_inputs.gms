@@ -3946,14 +3946,35 @@ $offdelim
 $onlisting
 / ;
 
-parameter startcost(i) "--$/MW-- linearized startup cost"
-/
+set ramptype "contributors to increases in fleet generation: unit starts by time offline, and ramping of online units" /hot, warm, cold, ramp/,
+    starttype(ramptype) "types of unit starts" /hot, warm, cold/ ;
+
+table startcost_type(i,ramptype) "--$/MW-- cost per MW of units started or of online units ramped"
 $offlisting
 $ondelim
 $include inputs_case%ds%startcost.csv
 $offdelim
 $onlisting
-/ ;
+;
+
+table start_per_rampup(i,starttype) "--MW/MW-- capacity started per MW of increase in fleet generation"
+$offlisting
+$ondelim
+$include inputs_case%ds%start_per_rampup.csv
+$offdelim
+$onlisting
+;
+
+parameter start_per_rampup_total(i) "--MW/MW-- capacity started per MW of increase in fleet generation, summed over start types" ;
+start_per_rampup_total(i) = sum{starttype, start_per_rampup(i,starttype) } ;
+
+* Starts are capped at 1 MW per MW of increase in fleet generation; the remainder of the
+* increase, if any, comes from units that are already online
+parameter startcost(i) "--$/MW-- linearized startup cost per MW of increase in fleet generation" ;
+startcost(i) =
+  sum{starttype, start_per_rampup(i,starttype) * startcost_type(i,starttype) }
+  / max(1, start_per_rampup_total(i))
+  + max(0, 1 - start_per_rampup_total(i)) * startcost_type(i,"ramp") ;
 startcost(i)$[i_water_cooling(i)$Sw_WaterMain] =
   sum{ii$ctt_i_ii(i,ii), startcost(ii) } ;
 startcost(i)$upgrade(i) = sum{ii$upgrade_to(i,ii), startcost(ii) } ;

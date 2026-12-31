@@ -191,16 +191,22 @@ Costs are in the dollar year listed for that scenario in `dollaryear.csv` and ar
 
 - `ramprate.csv`: Ramp rate [fraction/min] of dispatchable generators, by technology
 
-- `startcost.csv`: Linearized generator startup cost [2004$/MW] by technology
-  - Most startup costs are taken from Lew et al 2013 - Western Wind and Solar Integration Study Phase 2 [(NREL/TP-5500-55588)](https://www.nlr.gov/docs/fy13osti/55588.pdf)
-  - The original data, reported in $2011/MW in Table 7 are:
-    - Coal: 124
-    - Gas-CC: 81
-    - Gas-CT: 67
-    - Steam: 86
-    - Nuclear: 155
+- `start_per_rampup.csv`: MW of units started per MW of increase in fleet generation [MW/MW], by technology and start type (hot, warm, or cold, based on the hours a unit was offline)
+  - ReEDS charges startup costs on increases in the total generation of each technology in each region. Whatever isn't covered by starts is assumed to be ramping of units that are already online.
+  - Calculated by [`start_costs/process_start_costs.py`](https://github.com/ReEDS-Model/ReEDS_Input_Processing/tree/main/start_costs) in ReEDS_Input_Processing from 2025 hourly unit-level data from the [EPA Clean Air Markets Program](https://campd.epa.gov/), using the hours offline for each start type from [Kumar et al. 2012 (NREL/SR-5500-55433)](https://www.nlr.gov/docs/fy12osti/55433.pdf) Table 1-1
+  - Values are not capped in this file. For gas-CTs they sum to more than 1 because each start is counted at the unit's full capacity, and because starts by some units are offset by shutdowns of others. ReEDS scales them down to sum to 1.
+  - H2-CC, H2-CT, and CCS technologies use the values for the corresponding gas or coal technology without CCS; cofiring, biopower, and BECCS use the values for coal
+  - Nuclear and fuel cells are set to 1 for cold starts because there are no unit-level data for them
+
+- `startcost.csv`: Cost of hot, warm, and cold starts [2004$/MW started] and of ramping units that are already online [2004$/MW ramped], by technology. Combined with `start_per_rampup.csv` to calculate the linearized startup cost.
+  - Written by the same script as `start_per_rampup.csv`
+  - Coal, gas-CC, and oil/gas steam: median lower-bound capital and maintenance costs from Kumar et al. 2012 Table 1-1. Coal is the average for small (<300 MW) and large units, weighted by the MW started or ramped. Ramping costs are the cost of a typical load-following cycle divided by its typical range.
+  - Gas-CT and nuclear: 67 and 155 $2011/MW from Table 7 of Lew et al 2013 - Western Wind and Solar Integration Study Phase 2 [(NREL/TP-5500-55588)](https://www.nlr.gov/docs/fy13osti/55588.pdf). The gas-CT value is used for all start types because Kumar et al. 2012 reports very different costs for large-frame and aeroderivative CTs, which can't be distinguished in the EPA data.
+  - Natural gas fuel cells: 81 $2011/MW, the value for gas-CC in Lew et al. 2013
   - RPM uses 466 $2011/MW for nuclear, but we don't have a citable source for that number
-  - CCS startup costs are assumed to be the startup cost for the non-CCS version multiplied by the ratio of 2035 VOM costs between gas-cc-ccs and gas-cc in ATB 2023
+  - H2-CC, H2-CT, cofiring, and biopower use the costs for gas-CC, gas-CT, coal, and coal
+  - CCS costs are assumed to be the cost for the non-CCS version multiplied by the ratio of 2035 VOM costs between gas-cc-ccs and gas-cc in ATB 2023 (3.22). BECCS uses the cost for coal-CCS.
+  - Costs for nuclear and fuel cells are the same in every column, so they don't depend on the values in `start_per_rampup.csv`
 
 - `unitsize_atb.csv`: Representative unit size [MW] by technology with the source given per row, used by the resource adequacy module when `pras_unitsize_source = atb`
 
