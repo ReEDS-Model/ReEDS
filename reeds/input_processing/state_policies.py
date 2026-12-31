@@ -270,8 +270,8 @@ def check_fill_values(policies, source):
 
     These parameters' year maps hold numbers (fractions, prices, or MW), so each year must be
     unquoted and each value a finite number. Other parameters are skipped; their year maps can
-    hold other values (e.g. forced_retirements' techs), and their keys can be digit strings
-    (e.g. quoted county FIPS codes like '06037' in techs_banned). acp_prices also takes one
+    hold other values (e.g., forced_retirements' techs), and their keys can be digit strings
+    (e.g., quoted county FIPS codes like '06037' in techs_banned). acp_prices also takes one
     price for all years, for its default and for each state, which must be a finite number too.
     In the other parameters, each state's entry must be a {year: value} map; in ces_fraction it
     can also be a file name, and in rps_fraction it is a map of categories, each a map or a file
@@ -301,13 +301,15 @@ def check_fill_values(policies, source):
         for param in params:
             check_year_values(policies.get(policy, {}).get(param), source, f'{policy}:{param}')
     # acp_prices also takes one price for all years, for its default and for each state
-    for key, value in policies.get('rps_ces', {}).get('acp_prices', {}).items():
-        if key in (FILL_KEY, OVERRIDE_FILE) or value is None or isinstance(value, dict):
-            continue
-        if not is_number(value):
-            raise ValueError(
-                f'{source}: rps_ces:acp_prices:{key} must be a number or a {{year: price}} map; '
-                f'got {value!r}')
+    bad = {
+        key: value for key, value in policies.get('rps_ces', {}).get('acp_prices', {}).items()
+        if key not in (FILL_KEY, OVERRIDE_FILE) and value is not None
+        and not isinstance(value, dict) and not is_number(value)
+    }
+    if bad:
+        raise ValueError(
+            f'{source}: rps_ces:acp_prices entries must be a number or a {{year: price}} map; '
+            f'got {bad}')
     for policy, params in FILL_PARAMETERS.items():
         for param in params:
             if param not in ENTRY_VALUES:
@@ -513,7 +515,7 @@ def check_settings(policies, source):
 
     Args:
         policies (dict): Merged policies, as from get_policies.
-        source (str): Names of the files merged, for messages (e.g. 'defaults.yaml + none.yaml').
+        source (str): Names of the files merged, for messages (e.g., 'defaults.yaml + none.yaml').
 
     Raises:
         KeyError: A setting, rps_fraction, ces_fraction, rectable, or one of its keys is missing.
@@ -575,7 +577,7 @@ def check_settings(policies, source):
         value = policies['rps_ces'][param].get(DEFAULT_FILE)
         if not isinstance(value, str):
             raise ValueError(
-                f'{source}: rps_ces:{param}:{DEFAULT_FILE} must be a file name (e.g. '
+                f'{source}: rps_ces:{param}:{DEFAULT_FILE} must be a file name (e.g., '
                 f'{param}.csv); got {value!r}')
     # get_acp_prices gives this price to every state with a requirement that isn't listed
     value = policies['rps_ces']['acp_prices'].get('default')
@@ -606,7 +608,7 @@ def check_rectable(rectable, source):
 
     Args:
         rectable (dict): The merged rps_ces:rectable.
-        source (str): Names of the files merged, for messages (e.g. 'defaults.yaml + none.yaml').
+        source (str): Names of the files merged, for messages (e.g., 'defaults.yaml + none.yaml').
 
     Raises:
         KeyError: non_us, groups, or trade is missing.
@@ -633,8 +635,8 @@ def check_rectable(rectable, source):
         """Raise a TypeError unless value is a list of strings.
 
         Args:
-            value: The entry to check, e.g. non_us or a buyer's unbundled sellers.
-            path (str): The entry's place in rectable, for the message (e.g. 'trade:CA:bundled').
+            value: The entry to check, e.g., non_us or a buyer's unbundled sellers.
+            path (str): The entry's place in rectable, for the message (e.g., 'trade:CA:bundled').
         """
         if not (isinstance(value, list) and all(isinstance(v, str) for v in value)):
             raise TypeError(
@@ -647,14 +649,21 @@ def check_rectable(rectable, source):
             raise TypeError(f'{name}:{key} must be a map, not {type(rectable[key]).__name__}')
     for group, members in rectable['groups'].items():
         check_names(members, f'groups:{group}')
+    # A buyer that isn't a map can't be checked further, so this check stops at the first error
     for buyer, trade in rectable['trade'].items():
         if not isinstance(trade, dict):
             raise TypeError(
                 f'{name}:trade:{buyer} must be a map like {{unbundled: [sellers]}}, not '
                 f'{type(trade).__name__}')
-        unknown = sorted(set(trade) - set(REC_TRADE))
-        if unknown:
-            raise ValueError(f'{name}:trade:{buyer} has {unknown} but must use {list(REC_TRADE)}')
+    unknown = {
+        buyer: sorted(set(trade) - set(REC_TRADE), key=str)
+        for buyer, trade in rectable['trade'].items()
+    }
+    unknown = {buyer: kinds for buyer, kinds in unknown.items() if kinds}
+    if unknown:
+        raise ValueError(
+            f'{name}:trade has unknown kinds {unknown}; each must be one of {list(REC_TRADE)}')
+    for buyer, trade in rectable['trade'].items():
         for kind, sellers in trade.items():
             check_names(sellers, f'trade:{buyer}:{kind}')
 
@@ -829,20 +838,27 @@ def check_policy_files(policy_dir, policies):
         >>> def rps_default(name):
         ...     return {'rps_ces': {'rps_fraction': {'default_file': name}}}
         >>> policy_dir = 'inputs/state_policies'
-        >>> check_policy_files(policy_dir, rps_default('../rps_fraction.csv'))
+        >>> check_policy_files(policy_dir, rps_default('../a.csv'))  # doctest: +ELLIPSIS
         Traceback (most recent call last):
-        ValueError: ../rps_fraction.csv must be a path inside inputs/state_policies
+        ValueError: State policy files must be paths inside ...: ['../a.csv']
         >>> check_policy_files(policy_dir, rps_default('rps_fractoin.csv'))  # doctest: +ELLIPSIS
         Traceback (most recent call last):
-        FileNotFoundError: State policies name rps_fractoin.csv, which is not in ...
+        FileNotFoundError: State policies name files that are not in ...: ['rps_fractoin.csv']
     """
     policy_dir = Path(policy_dir).resolve()
-    for name in get_policy_files(policies):
-        path = policy_dir.joinpath(name).resolve()
-        if Path(name).is_absolute() or not path.is_relative_to(policy_dir):
-            raise ValueError(f'{name} must be a path inside inputs/state_policies')
-        if not path.is_file():
-            raise FileNotFoundError(f'State policies name {name}, which is not in {policy_dir}')
+    names = get_policy_files(policies)
+    outside = [
+        name for name in names
+        if Path(name).is_absolute()
+        or not policy_dir.joinpath(name).resolve().is_relative_to(policy_dir)
+    ]
+    if outside:
+        raise ValueError(
+            f'State policy files must be paths inside inputs/state_policies: {outside}')
+    missing = [name for name in names if not policy_dir.joinpath(name).is_file()]
+    if missing:
+        raise FileNotFoundError(
+            f'State policies name files that are not in {policy_dir}: {missing}')
 
 
 def derive_switches(policies):
@@ -1280,10 +1296,12 @@ def get_acp_prices(policy_dir, inputs_case):
     acp_prices = read_wide_override(acp_prices, inputs_case, 'acp_prices', states)
     check_states(acp_prices, states, 'rps_ces:acp_prices')
     # A negative price would pay a state for not meeting its requirement
-    for st, prices in {'default': default, **acp_prices}.items():
-        values = prices.values() if isinstance(prices, dict) else [prices]
-        if min(float(v) for v in values) < 0:
-            raise ValueError(f'rps_ces:acp_prices:{st} has a negative price: {prices}')
+    negative = {
+        st: prices for st, prices in {'default': default, **acp_prices}.items()
+        if min(float(v) for v in (prices.values() if isinstance(prices, dict) else [prices])) < 0
+    }
+    if negative:
+        raise ValueError(f'rps_ces:acp_prices has negative prices: {negative}')
     rps, ces, years = read_requirements(policy_dir, inputs_case)
     # A state has a requirement if any of its RPS or CES fractions is nonzero in any year
     policy_st = sorted(
@@ -1295,15 +1313,18 @@ def get_acp_prices(policy_dir, inputs_case):
     if stale:
         warnings.warn(f'acp_prices lists states with no RPS or CES, which are dropped: {stale}')
         acp_prices = {st: v for st, v in acp_prices.items() if st not in stale}
-
+    # A state could have free ACPs if its prices start after the first RPS/CES year
+    late = {
+        st: min(prices) for st, prices in acp_prices.items()
+        if isinstance(prices, dict) and min(prices) > years[0]
+    }
+    if late:
+        raise ValueError(
+            f'rps_ces:acp_prices maps must start in {years[0]} or earlier; these start later: '
+            f'{late}')
     df = pd.DataFrame(default, index=pd.Index(policy_st, name='st'), columns=years)
     for st, prices in acp_prices.items():
         if isinstance(prices, dict):
-            if min(prices) > years[0]:
-                raise ValueError(
-                    f'rps_ces:acp_prices:{st} starts in {min(prices)}; the first year must be '
-                    f'{years[0]} or earlier'
-                )
             df.loc[st] = fill_years(prices, years, method).values
         else:
             df.loc[st] = float(prices)
@@ -1332,21 +1353,27 @@ def get_oosfrac(policy_dir, inputs_case): #TODO
     return df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]
 
 
-def get_hydrofrac_policy(policy_dir, inputs_case): #TODO
+def get_hydrofrac_policy(policy_dir, inputs_case):
     """Return the fraction of hydro credits that count toward each state's RPS and CES, by state"""
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     hydrofrac = rps_ces['hydrofrac_policy']
     model_states = read_model_states(policy_dir)
     check_states(hydrofrac, model_states, 'hydrofrac_policy')
     rpscats = ['RPS_All', 'CES']
-    for st, fracs in hydrofrac.items():
-        # Both are required, since a missing category would silently count no hydro
-        if set(fracs) != set(rpscats):
-            raise ValueError(f'hydrofrac_policy:{st} must list {rpscats}; got {sorted(fracs)}')
-        check_fractions(fracs, f'hydrofrac_policy:{st}')
-        # Hydro that counts toward the RPS also counts toward the CES
-        if fracs['CES'] < fracs['RPS_All']:
-            raise ValueError(f'hydrofrac_policy:{st}: CES must be at least RPS_All; got {fracs}')
+    # Both rpscats are required, since a missing category would silently count no hydro
+    wrong = {
+        st: sorted(fracs, key=str) for st, fracs in hydrofrac.items()
+        if set(fracs) != set(rpscats)
+    }
+    if wrong:
+        raise ValueError(f'hydrofrac_policy entries must list exactly {rpscats}; got {wrong}')
+    check_fractions(
+        {f'{st} {c}': fracs[c] for st, fracs in hydrofrac.items() for c in rpscats},
+        'hydrofrac_policy')
+    # Hydro that counts toward the RPS also counts toward the CES
+    low = {st: fracs for st, fracs in hydrofrac.items() if fracs['CES'] < fracs['RPS_All']}
+    if low:
+        raise ValueError(f'hydrofrac_policy: CES must be at least RPS_All for {low}')
     df = pd.DataFrame(
         [[st] + [float(hydrofrac.get(st, {}).get(c, 0)) for c in rpscats] for st in model_states],
         columns=['st'] + rpscats,
@@ -1667,20 +1694,24 @@ def read_recstyles(styles, name):
         >>> read_recstyles({'RPS_Wind': 'busbar'}, 'recstyle:RI')  # doctest: +ELLIPSIS
         Traceback (most recent call last):
             ...
-        ValueError: recstyle:RI lists RPS_Wind, but only RPS_All | CES can be set; ...
+        ValueError: recstyle:RI lists ['RPS_Wind'], but only RPS_All | CES can be set; ...
     """
     keys = ' | '.join(REC_STYLE_CATEGORIES)
     if isinstance(styles, str):
         styles = dict.fromkeys(REC_STYLE_CATEGORIES, styles)
     if not isinstance(styles, dict):
         raise ValueError(f'{name} must be a style or a {{{keys}: style}} map')
-    for key, style in styles.items():
-        if key not in REC_STYLE_CATEGORIES:
-            raise ValueError(
-                f'{name} lists {key}, but only {keys} can be set; RPS_Wind and RPS_Solar follow '
-                'RPS_All, and bundled categories have no requirement of their own')
-        if style not in REC_STYLES:
-            raise ValueError(f'{name}:{key} = {style!r} but must be one of {list(REC_STYLES)}')
+    unknown = sorted(set(styles) - set(REC_STYLE_CATEGORIES), key=str)
+    if unknown:
+        raise ValueError(
+            f'{name} lists {unknown}, but only {keys} can be set; RPS_Wind and RPS_Solar follow '
+            'RPS_All, and bundled categories have no requirement of their own')
+    bad = {
+        key: style for key, style in styles.items()
+        if not isinstance(style, str) or style not in REC_STYLES
+    }
+    if bad:
+        raise ValueError(f'{name} has unknown styles {bad}; each must be one of {list(REC_STYLES)}')
     return styles
 
 
@@ -1752,31 +1783,37 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
     method, entries = split_fill_method(rps_ces[param], f'rps_ces:{param}')
     entries = read_wide_override(entries, inputs_case, param, read_model_states(policy_dir))
     _, _, years = read_requirements(policy_dir, inputs_case)
-    rows = {}
-    for st, limits in entries.items():
-        check_fractions(limits, f'{param}:{st}')
-        if min(limits) < years[0] or max(limits) > years[-1]:
-            raise ValueError(f'{param}:{st} lists years outside {years[0]}-{years[-1]}')
-        rows[st] = fill_years(limits, years, method)
-        # GAMS applies a state's limit only if it is nonzero in some year, so all zeros would
-        # allow unlimited unbundled credits
-        if not rows[st].fillna(0).any():
-            raise ValueError(
-                f'{param}:{st} is 0 in every year, which the model reads as no limit; '
-                'list a nonzero limit in at least one year')
+    check_fractions(
+        {f'{st} {year}': v for st, limits in entries.items() for year, v in limits.items()},
+        param)
+    outside = {
+        st: [year for year in limits if not years[0] <= year <= years[-1]]
+        for st, limits in entries.items()
+    }
+    outside = {st: bad for st, bad in outside.items() if bad}
+    if outside:
+        raise ValueError(f'{param} lists years outside {years[0]}-{years[-1]}: {outside}')
+    rows = {st: fill_years(limits, years, method) for st, limits in entries.items()}
+    # GAMS applies a state's limit only if it is nonzero in some year, so all zeros would
+    # allow unlimited unbundled credits
+    zeros = [st for st, row in rows.items() if not row.fillna(0).any()]
+    if zeros:
+        raise ValueError(
+            f'{param} is 0 in every year for {zeros}, which the model reads as no limit; '
+            'list a nonzero limit in at least one year')
     df = pd.DataFrame(rows, index=years, dtype=float).T.rename_axis('st')
     df.columns = df.columns.astype(str)
     return (df if rps_ces['GSw_StateRPS'] else df.iloc[0:0]).reset_index()
 
 
 def get_rectable(policy_dir, inputs_case):
-    """Return the allowed credit trade from each seller (columns) to each buyer (rows): 1 for
-    unbundled, 2 for bundled only, 0 for none.
+    """Return the credit trade each buyer (rows) allows from each seller (columns).
 
-    Buyers are US states, non_us regions, or voluntary; buyers not listed have no row, which
-    GAMS reads as no trade. Sellers are states, non_us regions, groups, or level/region from
-    the run's zone hierarchy (e.g. transreg/PJM), which expands to every state with at least
-    one zone in that region, so the result depends on the run's zone set.
+    Each value is 1 for unbundled, 2 for bundled only, or 0 for none. Buyers are US states,
+    non_us regions, or voluntary; buyers not listed have no row, which GAMS reads as no trade.
+    Sellers are states, non_us regions, groups, or level/region from the run's zone hierarchy
+    (e.g., transreg/PJM), which expands to every state with at least one zone in that region, so
+    the result depends on the run's zone set.
 
     Args:
         policy_dir (str | Path): The inputs/state_policies folder.
@@ -1798,25 +1835,32 @@ def get_rectable(policy_dir, inputs_case):
     model_states = read_model_states(policy_dir)
     non_us = rectable['non_us']
     groups = rectable['groups']
-    for group, members in groups.items():
-        unknown = sorted(set(members) - set(model_states) - set(non_us))
-        if unknown:
-            raise ValueError(f'rectable:groups:{group} has unknown states or regions: {unknown}')
-    # Regional runs (e.g. Pacific) and partial zone sets (e.g. PJMcounty) don't include every region
+    unknown = {
+        group: sorted(set(members) - set(model_states) - set(non_us), key=str)
+        for group, members in groups.items()
+    }
+    unknown = {group: names for group, names in unknown.items() if names}
+    if unknown:
+        raise ValueError(f'rectable:groups have unknown states or regions: {unknown}')
+    # Regional runs (e.g., Pacific) and partial zone sets (e.g., PJMcounty) don't include every
+    # region
     national = set(model_states) <= set(hierarchy['st'])
 
     def expand(seller, name):
         """Return the states or non-US regions a seller stands for.
 
-        A level/region (e.g. transreg/PJM) stands for the run's states with a zone in that
+        A level/region (e.g., transreg/PJM) stands for the run's states with a zone in that
         region, a group for its members, and a state or non-US region for itself. In a run that
-        doesn't cover every state (e.g. Pacific), a region with none of the run's states
+        doesn't cover every state (e.g., Pacific), a region with none of the run's states
         expands to an empty list.
 
         Args:
             seller (str): A seller from a buyer's unbundled or bundled list.
             name (str): The seller list's place in rectable, for messages
-                (e.g. 'rectable:trade:CA:unbundled').
+                (e.g., 'rectable:trade:CA:unbundled').
+
+        Returns:
+            list: The states or non-US regions; empty if a region has none of the run's states.
 
         Raises:
             ValueError: The level is not in the zone hierarchy, the region is not in that level
@@ -1837,22 +1881,27 @@ def get_rectable(policy_dir, inputs_case):
             raise ValueError(f'{name}: unknown state, region, or group {seller}')
         return [seller]
 
+    # Every state and region that can buy credits, which are also the seller columns
+    traders = model_states + non_us + ['voluntary']
+    unknown = sorted((b for b in rectable['trade'] if b not in traders), key=str)
+    if unknown:
+        raise ValueError(f'rectable:trade has unknown buyers: {unknown}')
     rows = {}
+    both = {}
     for buyer, trade in rectable['trade'].items():
-        if buyer not in model_states + non_us + ['voluntary']:
-            raise ValueError(f'rectable:trade has an unknown buyer: {buyer}')
         row = {}
         for kind, sellers in trade.items():
             for seller in sellers:
                 for st in expand(seller, f'rectable:trade:{buyer}:{kind}'):
                     if row.get(st, REC_TRADE[kind]) != REC_TRADE[kind]:
-                        raise ValueError(
-                            f'rectable:trade:{buyer} lists {st} as both unbundled and bundled')
+                        both.setdefault(buyer, []).append(st)
                     row[st] = REC_TRADE[kind]
         rows[buyer] = row
+    if both:
+        raise ValueError(f'rectable:trade lists sellers as both unbundled and bundled: {both}')
     df = (
         pd.DataFrame.from_dict(rows, orient='index')
-        .reindex(columns=model_states + non_us + ['voluntary'])
+        .reindex(columns=traders)
         .fillna(0).astype(int)
         .rename_axis('st')
     )
@@ -1915,7 +1964,7 @@ def expand_techs(entry, techs, tech_groups, name):
     unknown = sorted(set(entry.get('tech_groups', [])) - set(tech_groups))
     if unknown:
         raise ValueError(f'{name} has unknown tech groups: {unknown}')
-    # GAMS ignores case in set elements (e.g. nuclear for Nuclear)
+    # GAMS ignores case in set elements (e.g., nuclear for Nuclear)
     known = {i.lower() for i in techs}
     unknown = sorted(i for i in entry.get('techs', []) if i.lower() not in known)
     if unknown:
@@ -1963,14 +2012,35 @@ def get_rps_ces_techs_banned(policy_dir, inputs_case, param):
     return df.reset_index()
 
 
-def check_mandate_values(mandates, name): #TODO
-    """Make sure cumulative mandates are not negative, and warn if one decreases"""
+def check_mandate_values(mandates, name):
+    """Check that cumulative MW mandates are not negative and warn if one decreases.
+
+    A negative value is an error: every state with one is named in a single message.
+    A decrease is only a warning, since the mandates are cumulative and a drop is most
+    likely a typo, but the model can still solve with it.
+
+    Args:
+        mandates (dict): {state: {year: MW}}, as listed in the YAML and override_file, before
+            the years between are filled.
+        name (str): The parameter name to use in messages, e.g., 'offshore_req'.
+
+    Raises:
+        ValueError: A state has a negative value in any year.
+
+    Examples:
+        >>> check_mandate_values({'MA': {2030: 500, 2035: 1000}}, 'storage_mandates')
+        >>> check_mandate_values({'MA': {2030: -5}, 'NY': {2035: -1}}, 'storage_mandates')
+        Traceback (most recent call last):
+        ...
+        ValueError: storage_mandates has negative MW: {'MA': {2030: -5}, 'NY': {2035: -1}}
+    """
+    values = {st: [float(mandate[y]) for y in sorted(mandate)] for st, mandate in mandates.items()}
+    negative = {st: mandates[st] for st, v in values.items() if min(v) < 0}
+    if negative:
+        raise ValueError(f'{name} has negative MW: {negative}')
     for st, mandate in mandates.items():
-        values = [float(mandate[y]) for y in sorted(mandate)]
-        if min(values) < 0:
-            raise ValueError(f'{name}:{st} has negative MW: {mandate}')
         # A drop is most likely a typo, but GAMS can still solve with it
-        if any(later < earlier for earlier, later in zip(values, values[1:])):
+        if any(later < earlier for earlier, later in zip(values[st], values[st][1:])):
             warnings.warn(f'{name}:{st} decreases, though it is cumulative: {mandate}')
 
 
@@ -2019,13 +2089,14 @@ def get_offshore_req(policy_dir, inputs_case):
 
 
 def get_storage_mandates(policy_dir, inputs_case):
-    """Return the cumulative battery storage mandate [MW] by state and year, from each state's
-    first mandate year through the last RPS/CES year (the last year of the state policy inputs).
+    """Return the cumulative battery storage mandate [MW] by state and year.
 
-    Values are filled by fill_missing_values; there are no rows before a state's first listed
-    year, which GAMS reads as no mandate. The override_file, if named, has one row per state
-    and year (columns *st, t, MW) and replaces the states it lists. GAMS also uses the mandate
-    to allow batteries before their first year in the states that have one.
+    Each state's rows run from its first mandate year through the last RPS/CES year (the last
+    year of the state policy inputs); there are no rows before its first listed year, which
+    GAMS reads as no mandate. Values are filled by fill_missing_values. The override_file, if
+    named, has one row per state and year (columns *st, t, MW) and replaces the states it
+    lists. GAMS also uses the mandate to allow batteries before their first year in the states
+    that have one.
 
     Args:
         policy_dir (str | Path): The inputs/state_policies folder.
@@ -2058,10 +2129,11 @@ def get_storage_mandates(policy_dir, inputs_case):
         })
     check_states(mandates, model_states, 'storage_mandates')
     check_mandate_values(mandates, 'storage_mandates')
+    late = {st: max(mandate) for st, mandate in mandates.items() if max(mandate) > last_year}
+    if late:
+        raise ValueError(f'storage_mandates lists years after {last_year}: {late}')
     rows = []
     for st, mandate in mandates.items():
-        if max(mandate) > last_year:
-            raise ValueError(f'storage_mandates for {st} lists years after {last_year}')
         # There is no mandate before a state's first listed year
         years = range(min(mandate), last_year + 1)
         mw = fill_years(mandate, years, method)

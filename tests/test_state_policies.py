@@ -406,6 +406,26 @@ def test_invalid_rps_ces_inputs_raise(tmp_path, param, value):
         state_policies.INPUT_BUILDERS[param](REPO_POLICY_DIR, tmp_path)
 
 
+@pytest.mark.parametrize('change, match', [
+    ({'CA': {'RPS_All': 0.1}, 'WA': {'RPS_All': 0.1, 'CES': 1, 'RPS_Wind': 1}},
+     r"entries must list exactly \['RPS_All', 'CES'\]; got "
+     r"\{'CA': \['RPS_All'\], 'WA': \['CES', 'RPS_All', 'RPS_Wind'\]\}"),
+    # A key YAML reads as a bool (e.g. unquoted yes) can't be sorted with the others
+    ({'CA': {True: 0.1, 'CES': 1}}, r"entries must list exactly .*; got \{'CA': \['CES', True\]\}"),
+    ({'CA': {'RPS_All': 0.1, 'CES': 1.2}, 'WA': {'RPS_All': -1, 'CES': 1}},
+     r"must be between 0 and 1: \{'CA CES': 1.2, 'WA RPS_All': -1\}"),
+    ({'CA': {'RPS_All': 0.5, 'CES': 0.4}, 'WA': {'RPS_All': 1, 'CES': 0.2}},
+     r"CES must be at least RPS_All for \{'CA': .*, 'WA': .*\}"),
+])
+def test_hydrofrac_policy_errors_list_every_state(tmp_path, change, match):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['rps_ces']['hydrofrac_policy'].update(change)
+    with open(tmp_path.joinpath(state_policies.RUN_FILE), 'w') as f:
+        yaml.safe_dump(policies, f)
+    with pytest.raises(ValueError, match=f'^hydrofrac_policy:? {match}'):
+        state_policies.INPUT_BUILDERS['hydrofrac_policy'](REPO_POLICY_DIR, tmp_path)
+
+
 def get_rectable(inputs_case, GSw_ZoneSet='z90', scenario='default', policies=None):
     reeds.io.assemble_hierarchy(extra=False, GSw_ZoneSet=GSw_ZoneSet).to_csv(
         inputs_case.joinpath('hierarchy_original.csv'), index=False)
@@ -474,6 +494,23 @@ def test_invalid_rps_ces_techs_banned_raise(tmp_path, value):
         yaml.safe_dump(policies, f)
     with pytest.raises(ValueError):
         state_policies.INPUT_BUILDERS['techs_banned_rps'](REPO_POLICY_DIR, tmp_path)
+
+
+@pytest.mark.parametrize('change, match', [
+    ({'trade': {'XX': {'unbundled': ['CA']}, 'YY': {'unbundled': ['CA']}}},
+     r"^rectable:trade has unknown buyers: \['XX', 'YY'\]"),
+    ({'groups': {'west': ['CA', 'XX'], 'east': ['YY']}},
+     r"^rectable:groups have unknown states or regions: \{'east': \['YY'\], 'west': \['XX'\]\}"),
+    ({'trade': {'CA': {'unbundled': ['OR', 'WA'], 'bundled': ['OR', 'WA']},
+                'OR': {'unbundled': ['CA'], 'bundled': ['CA']}}},
+     r"^rectable:trade lists sellers as both unbundled and bundled: "
+     r"\{'CA': \['OR', 'WA'\], 'OR': \['CA'\]\}"),
+])
+def test_rectable_errors_list_every_entry(tmp_path, change, match):
+    policies = state_policies.get_policies(REPO_POLICY_DIR)
+    policies['rps_ces']['rectable'].update(change)
+    with pytest.raises(ValueError, match=match):
+        get_rectable(tmp_path, policies=policies)
 
 
 def get_techs_banned(inputs_case, policies=None):
@@ -831,7 +868,8 @@ def test_quoted_year_among_states_raises(policy_dir):
 @pytest.mark.parametrize('value', ['high', True, float('nan'), [50]])
 def test_invalid_acp_prices_for_all_years_raise(policy_dir, key, value):
     write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {key: value}}})
-    match = rf'^a.yaml: rps_ces:acp_prices:{key} must be a number or a \{{year: price\}} map'
+    match = (rf'^a.yaml: rps_ces:acp_prices entries must be a number or a \{{year: price\}} map; '
+             rf"got \{{'{key}': ")
     with pytest.raises(ValueError, match=match):
         state_policies.get_policies(policy_dir, 'a')
 
@@ -839,6 +877,18 @@ def test_invalid_acp_prices_for_all_years_raise(policy_dir, key, value):
 def test_null_acp_price_removes_state(policy_dir):
     write_override(policy_dir, 'a', {'rps_ces': {'acp_prices': {'MA': None}}})
     assert 'MA' not in state_policies.get_policies(policy_dir, 'a')['rps_ces']['acp_prices']
+
+
+@pytest.mark.parametrize('styles, match', [
+    ({'CES': 'retail'}, r"^recstyle:RI has unknown styles \{'CES': 'retail'\}; each must be"),
+    ({'RPS_All': 'retail', 'CES': 'bus'}, r"unknown styles \{'RPS_All': 'retail', 'CES': 'bus'\}"),
+    ({'RPS_All': ['busbar']}, r"^recstyle:RI has unknown styles \{'RPS_All': \['busbar'\]\}"),
+    ({'RPS_Wind': 'busbar', 'RPS_Solar': 'retail'},
+     r"^recstyle:RI lists \['RPS_Solar', 'RPS_Wind'\]"),
+])
+def test_unknown_recstyle_names_the_entry_as_written(styles, match):
+    with pytest.raises(ValueError, match=match):
+        state_policies.read_recstyles(styles, 'recstyle:RI')
 
 
 def test_acp_prices_default_is_required(policy_dir):
@@ -909,6 +959,20 @@ def test_bad_fraction_file_names_raise_at_launch(fraction_dirs, name, error):
     policy_dir, _ = fraction_dirs
     write_override(policy_dir, 'a', {'rps_ces': {'ces_fraction': {'VA': name}}})
     with pytest.raises(error):
+        state_policies.get_policies(policy_dir, 'a')
+
+
+@pytest.mark.parametrize('names, error, match', [
+    (['trajectories/a.csv', 'trajectories/b.csv'], FileNotFoundError,
+     r"not in .*: \['trajectories/a.csv', 'trajectories/b.csv'\]"),
+    (['../a.csv', '../b.csv'], ValueError,
+     r"inside inputs/state_policies: \['../a.csv', '../b.csv'\]"),
+])
+def test_bad_file_names_are_all_listed(fraction_dirs, names, error, match):
+    policy_dir, _ = fraction_dirs
+    write_override(
+        policy_dir, 'a', {'rps_ces': {'ces_fraction': {'VA': names[0], 'NY': names[1]}}})
+    with pytest.raises(error, match=match):
         state_policies.get_policies(policy_dir, 'a')
 
 
@@ -1089,15 +1153,16 @@ def test_wide_override_file_wins_for_its_states(fraction_dirs):
 
 
 @pytest.mark.parametrize('override, match', [
-    ({'default': -1}, 'acp_prices:default'),
-    ({'CA': -5}, 'acp_prices:CA'),
-    ({'MA': {2010: 50, 2020: -1}}, 'acp_prices:MA'),
-    ({'override_file': 'acp.csv'}, 'acp_prices:MA'),
+    ({'default': -1}, "'default': -1"),
+    ({'CA': -5}, "'CA': -5"),
+    ({'MA': {2010: 50, 2020: -1}}, "'MA': {2010: 50, 2020: -1}"),
+    ({'override_file': 'acp.csv'}, "'MA': {2010: -70.0}"),
 ])
 def test_negative_acp_prices_raise(fraction_dirs, override, match):
     policy_dir, inputs_case = fraction_dirs
     pd.DataFrame({'st': ['MA'], '2010': [-70]}).to_csv(policy_dir.joinpath('acp.csv'), index=False)
-    with pytest.raises(ValueError, match=f'{match} has a negative price'):
+    match = r'^rps_ces:acp_prices has negative prices: \{.*' + re.escape(match)
+    with pytest.raises(ValueError, match=match):
         get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices', override)
 
 
@@ -1125,8 +1190,37 @@ def test_unquoted_on_gets_hint(fraction_dirs):
 
 def test_acp_prices_map_starting_late_raises(fraction_dirs):
     policy_dir, inputs_case = fraction_dirs
-    with pytest.raises(ValueError, match='rps_ces:acp_prices:MA starts in 2050'):
+    match = (r'^rps_ces:acp_prices maps must start in \d+ or earlier; these start later: '
+             r"\{'MA': 2050\}")
+    with pytest.raises(ValueError, match=match):
         get_wide(policy_dir, inputs_case, 'rps_ces', 'acp_prices', {'MA': {2050: 50}})
+
+
+@pytest.mark.parametrize('policy, param, override, names', [
+    ('rps_ces', 'acp_prices', {'CA': -5, 'MA': {2010: -1}}, ["'CA': -5", "'MA': {2010: -1}"]),
+    ('rps_ces', 'acp_prices', {'CA': {2050: 50}, 'MA': {2040: 60}}, ["'CA': 2050", "'MA': 2040"]),
+    ('rps_ces', 'unbundled_limit_rps', {'CA': {2010: -0.1}, 'MA': {2010: 1.5}},
+     ["'CA 2010': -0.1", "'MA 2010': 1.5"]),
+    ('rps_ces', 'unbundled_limit_rps', {'CA': {2060: 0.1}, 'MA': {2070: 0.1}},
+     ["'CA': [2060]", "'MA': [2070]"]),
+    ('rps_ces', 'unbundled_limit_rps', {'CA': {2010: 0}, 'MA': {2010: 0}}, ["'CA'", "'MA'"]),
+    ('offshore_wind_mandates', 'offshore_req', {'CT': {2030: -1}, 'MA': {2030: -2}},
+     ["'CT': {2030: -1}", "'MA': {2030: -2}"]),
+])
+def test_wide_errors_list_every_state(fraction_dirs, policy, param, override, names):
+    with pytest.raises(ValueError) as error:
+        get_wide(*fraction_dirs, policy, param, override)
+    assert all(name in str(error.value) for name in names), str(error.value)
+
+
+@pytest.mark.parametrize('override, names', [
+    ({'MA': {2030: -1}, 'NY': {2030: -2}}, ["'MA': {2030: -1}", "'NY': {2030: -2}"]),
+    ({'MA': {2060: 1}, 'NY': {2070: 1}}, ["'MA': 2060", "'NY': 2070"]),
+])
+def test_storage_errors_list_every_state(fraction_dirs, override, names):
+    with pytest.raises(ValueError) as error:
+        get_storage(*fraction_dirs, override)
+    assert all(name in str(error.value) for name in names), str(error.value)
 
 
 def test_acp_prices_override_file_keeps_default(fraction_dirs):
@@ -1312,7 +1406,13 @@ def test_rectable_key_set_to_null_raises(policy_dir, key):
     ({'trade': ['CA']}, TypeError, 'rectable:trade must be a map, not list'),
     ({'trade': {'CA': ['CA']}}, TypeError, 'rectable:trade:CA must be a map like'),
     ({'trade': {'CA': 5}}, TypeError, 'rectable:trade:CA must be a map like'),
-    ({'trade': {'CA': {'unbundled_only': ['CA']}}}, ValueError, 'rectable:trade:CA has'),
+    ({'trade': {'CA': {'unbundled_only': ['CA']}}}, ValueError,
+     r"rectable:trade has unknown kinds \{'CA': \['unbundled_only'\]\}"),
+    ({'trade': {'CA': {'unbundeld': ['OR']}, 'OR': {'both': ['CA']}}}, ValueError,
+     r"rectable:trade has unknown kinds \{'CA': \['unbundeld'\], 'OR': \['both'\]\}"),
+    # Unknown kinds are reported before seller lists that aren't lists of names
+    ({'trade': {'CA': {'unbundled': 'OR'}, 'OR': {'unbundeld': ['CA']}}}, ValueError,
+     r"rectable:trade has unknown kinds \{'OR': \['unbundeld'\]\}"),
     ({'trade': {'CA': {'unbundled': 'NV'}}}, TypeError, 'rectable:trade:CA:unbundled must be'),
     ({'trade': {'CA': {'unbundled': {'NV': 1}}}}, TypeError, 'rectable:trade:CA:unbundled must'),
     ({'trade': {'MN': {'unbundled': [True]}}}, TypeError, 'rectable:trade:MN:unbundled must be'),
