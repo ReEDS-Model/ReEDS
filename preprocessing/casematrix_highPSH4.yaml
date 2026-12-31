@@ -41,7 +41,7 @@ shared:
   GSw_PRM_StressIterateMax: '5'
   GSw_PRM_StressIncrement: '4'
   GSw_PRM_StressThresholdLOLD: 'transgrp_0.1'
-  GSw_PRM_StressThresholdMetrics: 'NEUE/LOLD'
+  GSw_PRM_StressThresholdMetrics: 'NEUE'
   GSw_PRM_StressThresholdNEUE: 'transgrp_1'
   GSw_QueueConstraintYears: '4'
   GSw_QueueExemptionAero: '1'
