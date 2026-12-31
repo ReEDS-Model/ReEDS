@@ -174,7 +174,7 @@ outage_forced_temperature.csv,inputs/plant_characteristics/outage_forced_tempera
 outage_scheduled_static.csv,inputs/plant_characteristics/outage_scheduled_static.csv,1,ignore,ignore,,,,,0,,,,,,
 outage_scheduled_monthly.csv,inputs/plant_characteristics/outage_scheduled_monthly.csv,1,ignore,ignore,,,,,0,,,,,,
 p.csv,inputs/sets/p.csv,1,ignore,ignore,,,,,,,,set,p,products produced,
-period_szn_user.csv,inputs/temporal/period_szn_{GSw_HourlyClusterAlgorithm}.csv,sw.GSw_HourlyClusterAlgorithm == 'user*',ignore,ignore,,,,,,,,,,,
+period_szn_user.csv,inputs/temporal/period_szn_{GSw_HourlyClusterAlgorithm}.csv,'user' in sw['GSw_HourlyClusterAlgorithm'].lower(),ignore,ignore,,,,,,,,,,,
 plantcat.csv,inputs/sets/plantcat.csv,1,ignore,ignore,,,,,,,,set,plantcat,categories for plant characteristics,
 plantchar_beccs.csv,inputs/plant_characteristics/{plantchar_beccs}.csv,int(sw.GSw_BECCS) != 0,ignore,ignore,,,,,0,,,,,,used to define plantcharout.csv
 plantchar_biopower.csv,inputs/plant_characteristics/{plantchar_biopower}.csv,1,ignore,ignore,,,,,0,,,,,,used to define plantcharout.csv

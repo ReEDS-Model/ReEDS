@@ -92,6 +92,9 @@ def solvestring_pcm(
 
 def pcm_report_string(batch_case, sw, t, iteration=0, hpc=0, label=''):
     savefile = f"pcm_{label}_{batch_case}_{t}i{iteration}"
+    sw_pcm = {key: sw[key] for key in reeds.results.REPORT_SWITCHES}
+    ## Don't run powfrac_calc.gms regardless of what they tell you
+    sw_pcm['GSw_calc_powfrac'] = 0
     out = (
         f"gams {Path('reeds','core','terminus','report.gms')}"
         + (' license=gamslice.txt' if hpc else '')
@@ -101,7 +104,7 @@ def pcm_report_string(batch_case, sw, t, iteration=0, hpc=0, label=''):
         + ' logOption=4 appendLog=1'
         + f" logFile=gamslog_pcm_{label}_{t}.txt"
         + f" --fname=pcm_{label}_{t}_{batch_case}"
-        + ''.join([f' --{s}={sw[s]}' for s in reeds.results.REPORT_SWITCHES])
+        + ''.join([f' --{k}={v}' for k,v in sw_pcm.items()])
         + '\n'
     )
     return out
