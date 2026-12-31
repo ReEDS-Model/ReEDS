@@ -820,15 +820,17 @@ set tg_rsc_cspagg_tmp(i,ii) "expanded tg_rsc_cspagg(i,ii) to include new non-num
 *input parameters for linking set only when Sw_WaterMain is ON and start with a blank slate
 tg_rsc_cspagg_tmp(i,ii) = no ;
 $ifthen.coolingwatersets %GSw_WaterMain% == 1
-set tg_rsc_cspagg_tmp_temp(i,ii)
+$onempty
+set tg_rsc_cspagg_water(i,ii)
 /
 $offlisting
 $ondelim
-$include inputs_case%ds%tg_rsc_cspagg_tmp.csv
+$include inputs_case%ds%tg_rsc_cspagg_water.csv
 $offdelim
 $onlisting
 / ;
-tg_rsc_cspagg_tmp(i,ii)$tg_rsc_cspagg_tmp_temp(i,ii) = yes ;
+$offempty
+tg_rsc_cspagg_tmp(i,ii)$tg_rsc_cspagg_water(i,ii) = yes ;
 $endif.coolingwatersets
 
 *include non-numeraire CSPs and then exclude numeraire CSPs in ii dimension

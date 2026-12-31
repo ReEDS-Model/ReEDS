@@ -454,7 +454,7 @@ techs.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 temp_hydadjsea.csv,.csv,0,None,t,"r,month",0,0,constant,None,None,new,
 temp_UnappWaterMult.csv,.csv,0,None,t,"wst,r,month",0,0,constant,None,None,new,
 temp_UnappWaterSeaAnnDistr.csv,.csv,0,None,t,"wst,r,month",0,0,constant,None,None,new,
-tg_rsc_cspagg_tmp.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
+tg_rsc_cspagg_water.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 tg_rsc_cspagg.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 tg_rsc_upvagg.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 tg.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,

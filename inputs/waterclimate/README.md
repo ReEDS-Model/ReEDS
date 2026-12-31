@@ -11,7 +11,7 @@
 
 - `i_coolingtech_watersource_link.csv`: Link from each expanded cooling/water technology to its base technology (`ii`), cooling technology type (`ctt`), and water source type (`wst`)
 
-- `tg_rsc_cspagg_tmp.csv`: Expanded CSP resource aggregation mapping, extending `tg_rsc_cspagg(i,ii)` to include the non-numeraire CSP technologies
+- `tg_rsc_cspagg_water.csv`: Expanded CSP resource aggregation mapping, extending `tg_rsc_cspagg(i,ii)` to include CSP technologies with water cooling
 
 - `unapp_water_sea_distr.csv`: Fractional quarterly allocation [fraction] of unappropriated water, by water source type and region
   - Quarterly values sum to 1 for each water source type and region that has an allocation; regions with no unappropriated water of that type are all zero
