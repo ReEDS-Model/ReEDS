@@ -142,6 +142,7 @@ def check_compatibility(sw):
     switches_float_0to1 = [
         'GSw_MingenCHP',
         'GSw_MinCFCHP',
+        'GSw_MinLoadCoalAnnual',
         'GSw_CCS_Rate_New_mod',
         'GSw_CCS_Rate_New_max',
         'GSw_CCS_Rate_Upgrade_mod',

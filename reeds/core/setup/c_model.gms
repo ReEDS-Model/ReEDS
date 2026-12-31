@@ -50,6 +50,7 @@ positive variables
   STORAGE_IN_GRID(s,i,v,r,allh,t)          "--MW-- hybrid plant storage charging in hour h that is charging from the grid"
   AVAIL_SITE(x,allh,t)                   "--MW-- available generation from all resources at reV site x"
   MINGEN(s,r,allszn,t)                     "--MW-- minimum generation level in each season"
+  GENPEAK_COAL_ANNUAL(s,i,v,r,t)           "--MW-- peak coal generation across all representative periods"
   STORAGE_IN(s,i,v,r,allh,t)               "--MW-- storage charging in hour h that is charging from a given source technology; not used for CSP-TES"
   STORAGE_LEVEL(s,i,v,r,allh,t)            "--MWh-- storage level in hour h"
   STORAGE_INTERDAY_LEVEL(s,i,v,r,allszn,t) "--MWh-- storage level at hour 0 of the partition"
@@ -196,6 +197,8 @@ eq_interconnection_queues(tg,r,t)         "--MW-- capacity deployment limit base
  eq_mingen_lb(s,r,allh,allszn,t)                 "--MW-- lower bound on minimum generation level"
  eq_mingen_ub(s,r,allh,allszn,t)                 "--MW-- upper bound on minimum generation level"
  eq_minloading(s,i,v,r,allh,allhh,t)             "--MW-- minimum loading across same-season hours"
+ eq_genpeak_coal_annual(s,i,v,r,allh,t)          "--MW-- peak coal generation across representative periods is at least the generation in each of their hours"
+ eq_minload_coal_annual(s,i,v,r,allh,t)          "--MW-- coal generation must exceed a fraction of its peak across all representative periods"
  eq_ramping(s,i,r,allh,allhh,t)                  "--MW-- definition of RAMPUP"
  eq_reserve_margin(s,r,ccseason,t)               "--MW-- planning reserve margin requirement"
  eq_supply_demand_balance(s,r,allh,t)            "--MW-- supply demand balance"
@@ -1506,6 +1509,35 @@ eq_minloading(s,i,v,r,h,hh,t)$[valgen(i,v,r,t)$minloadfrac(r,i,hh)
 
     GEN(s,i,v,r,hh,t) * minloadfrac(r,i,hh)
 ;
+
+* ---------------------------------------------------------------------------
+
+* The peak is a free choice above the generation in each hour, so together with the minimum
+* below it limits how far generation can fall relative to the highest hour.
+* This needs far fewer constraints than comparing every pair of hours.
+* Stress periods are excluded so that coal needed only for resource adequacy
+* doesn't have to run year-round
+eq_genpeak_coal_annual(s,i,v,r,h,t)
+    $[coal(i)$valgen(i,v,r,t)$h_rep(h)$tmodel(t)$Sw_MinLoadCoalAnnual]..
+
+    GENPEAK_COAL_ANNUAL(s,i,v,r,t)
+
+    =g=
+
+    GEN(s,i,v,r,h,t)
+;
+
+eq_minload_coal_annual(s,i,v,r,h,t)
+    $[coal(i)$valgen(i,v,r,t)$h_rep(h)$tmodel(t)$Sw_MinLoadCoalAnnual]..
+
+    GEN(s,i,v,r,h,t)
+
+    =g=
+
+    Sw_MinLoadCoalAnnual * GENPEAK_COAL_ANNUAL(s,i,v,r,t)
+;
+
+* ---------------------------------------------------------------------------
 
 * RAMPUP is used in the calculation of startup/ramping costs
 * Because RAMPUP has a positive cost, RAMPUP will always either be 0
