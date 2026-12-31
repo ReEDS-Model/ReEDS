@@ -101,7 +101,8 @@ def pcm_report_string(batch_case, sw, t, iteration=0, hpc=0, label=''):
         + ' logOption=4 appendLog=1'
         + f" logFile=gamslog_pcm_{label}_{t}.txt"
         + f" --fname=pcm_{label}_{t}_{batch_case}"
-        + " --GSw_calc_powfrac=0 \n"
+        + ''.join([f' --{s}={sw[s]}' for s in reeds.results.REPORT_SWITCHES])
+        + '\n'
     )
     return out
 
@@ -200,6 +201,7 @@ def main(casepath, t, switch_mods=switch_mods_default, label='', overwrite=False
             os.path.join(stresspath, 'period_szn.csv'),
             index=False,
         )
+        open(Path(stresspath, 'ces_peakday_st.csv'), 'a').close()
         hourly_writetimeseries.main(
             sw=sw_pcm,
             reeds_path=reeds.io.reeds_path,

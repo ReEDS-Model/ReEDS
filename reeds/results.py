@@ -23,6 +23,10 @@ sys.path.append(os.path.join(reeds_path, 'postprocessing', 'bokehpivot'))
 from defaults import DEFAULT_DOLLAR_YEAR, DEFAULT_PV_YEAR, DEFAULT_DISCOUNT_RATE
 
 
+#%%### Constants
+REPORT_SWITCHES = ['GSw_calc_powfrac', 'FINITO_dollaryear', 'GSw_UnitInv']
+
+
 #%% ===========================================================================
 ### --- Postprocessing tools --- Based on bokeh
 ### ===========================================================================

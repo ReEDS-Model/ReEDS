@@ -692,27 +692,25 @@ def main(
     else:
         stressperiods_seed.to_csv(os.path.join(inputs_case, 'stressperiods_seed.csv'), index=False)
         for t in modelyears:
-            os.makedirs(os.path.join(inputs_case, f'stress{t}i0'), exist_ok=True)
+            stresspath = Path(inputs_case, f'stress{t}i0')
+            stresspath.mkdir(parents=True, exist_ok=True)
             if stressperiods_write.empty:
-                pd.DataFrame(columns=['property','region','reason','year','yperiod','szn']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'forceperiods.csv'), index=False)
+                df = pd.DataFrame(columns=['property','region','reason','year','yperiod','szn'])
             else:
-                stressperiods_write.loc[[t]].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'forceperiods.csv'), index=False)
+                df = stressperiods_write.loc[[t]]
+            df.to_csv(Path(stresspath, 'forceperiods.csv'), index=False)
+
             if ces_peakday_write.empty:
-                pd.DataFrame(columns=['st','szn']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'ces_peakday_st.csv'),
-                    index=False, header=False)
+                df = pd.DataFrame(columns=['st','szn'])
             else:
-                ces_peakday_write.loc[ces_peakday_write.index == t, ['st','szn']].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'ces_peakday_st.csv'),
-                    index=False, header=False)
+                df = ces_peakday_write.loc[ces_peakday_write.index == t, ['st','szn']]
+            df.to_csv(Path(stresspath, 'ces_peakday_st.csv'), index=False, header=False)
+
             if stress_period_szn.empty:
-                pd.DataFrame(columns=['rep_period','year','yperiod','actual_period']).to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
+                df = pd.DataFrame(columns=['rep_period','year','yperiod','actual_period'])
             else:
-                stress_period_szn.loc[[t]].to_csv(
-                    os.path.join(inputs_case, f'stress{t}i0', 'period_szn.csv'), index=False)
+                df = stress_period_szn.loc[[t]]
+            df.to_csv(Path(stresspath, 'period_szn.csv'), index=False)
 
     return period_szn_write
 
