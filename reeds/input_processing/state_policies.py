@@ -771,18 +771,20 @@ def get_policies(policy_dir, statepolicyscen='default'):
 
 
 def get_policy_files(policies):
-    """Return the file names the policies give, relative to inputs/state_policies.
+    """Return the files the policies name, each with the entries that name it.
 
-    Files can be named by rps_fraction's and ces_fraction's default_file and override_file, by
-    a state entry in either one in place of a {year: value} map, and by the override_file of
-    storage_mandates and of each parameter in WIDE_OVERRIDE_PARAMETERS. check_policy_files
-    checks these at launch, and write_run_policies copies them into the run.
+    File names are relative to inputs/state_policies. Files can be named by rps_fraction's and
+    ces_fraction's default_file and override_file, by a state entry in either one in place of
+    a {year: value} map, and by the override_file of storage_mandates and of each parameter in
+    WIDE_OVERRIDE_PARAMETERS. check_policy_files checks these at launch, and
+    write_run_policies copies them into the run.
 
     Args:
         policies (dict): The merged policies, as get_policies returns them.
 
     Returns:
-        list: The file names, sorted and without repeats.
+        dict: {file name: [entries that name it]}, sorted by file name; an entry is its place
+        in the policies (e.g., 'rps_ces:rps_fraction:NY:rps_all').
 
     Examples:
         >>> rps_ces = {
@@ -792,30 +794,38 @@ def get_policy_files(policies):
         ...     },
         ...     'ces_fraction': {'fill_missing_values': 'step_fill', 'VA': {2030: 0.5}},
         ... }
-        >>> get_policy_files({'rps_ces': rps_ces})
-        ['rps_fraction.csv', 'trajectories/ny.csv']
+        >>> for name, entries in get_policy_files({'rps_ces': rps_ces}).items():
+        ...     print(name, entries)
+        rps_fraction.csv ['rps_ces:rps_fraction:default_file']
+        trajectories/ny.csv ['rps_ces:rps_fraction:NY:rps_all']
     """
+    where = {}
+
+    def add(name, entry):
+        """Record that entry names the file name, if name is a file name."""
+        if isinstance(name, str):
+            where.setdefault(name, []).append(entry)
+
     rps_fraction = policies['rps_ces'].get('rps_fraction', {})
-    candidates = [rps_fraction.get(DEFAULT_FILE), rps_fraction.get(OVERRIDE_FILE)]
+    for key in [DEFAULT_FILE, OVERRIDE_FILE]:
+        add(rps_fraction.get(key), f'rps_ces:rps_fraction:{key}')
     # Include rps_fraction (state, RPS category)-specific files
-    candidates += [
-        candidate for columns in rps_fraction.values()
-        if isinstance(columns, dict) for candidate in columns.values()
-    ]
+    for st, columns in rps_fraction.items():
+        if isinstance(columns, dict):
+            for column, name in columns.items():
+                add(name, f'rps_ces:rps_fraction:{st}:{column}')
     # Include ces_fraction files; its state entries have no RPS category level, so take all values
-    candidates += [
-        candidate for key, candidate in policies['rps_ces'].get('ces_fraction', {}).items()
-        if key != FILL_KEY
-    ]
+    for key, name in policies['rps_ces'].get('ces_fraction', {}).items():
+        if key != FILL_KEY:
+            add(name, f'rps_ces:ces_fraction:{key}')
     # Include remaining override files
-    candidates += [
-        policies.get('storage_mandates', {}).get('storage_mandates', {}).get(OVERRIDE_FILE)
+    params = [('storage_mandates', 'storage_mandates')] + [
+        (policy, param) for policy, params in WIDE_OVERRIDE_PARAMETERS.items() for param in params
     ]
-    candidates += [
-        policies.get(policy, {}).get(param, {}).get(OVERRIDE_FILE)
-        for policy, params in WIDE_OVERRIDE_PARAMETERS.items() for param in params
-    ]
-    return sorted({candidate for candidate in candidates if isinstance(candidate, str)})
+    for policy, param in params:
+        add(policies.get(policy, {}).get(param, {}).get(OVERRIDE_FILE),
+            f'{policy}:{param}:{OVERRIDE_FILE}')
+    return {name: where[name] for name in sorted(where)}
 
 
 def check_policy_files(policy_dir, policies):
@@ -823,7 +833,7 @@ def check_policy_files(policy_dir, policies):
 
     This runs at launch so a bad file name stops the run before input processing and so
     write_run_policies can copy every file into the run. The files are listed by
-    get_policy_files.
+    get_policy_files. Each check names every file that fails it, with the entries that name it.
 
     Args:
         policy_dir (str | Path): The inputs/state_policies folder.
@@ -831,7 +841,7 @@ def check_policy_files(policy_dir, policies):
 
     Raises:
         ValueError: A file name is an absolute path or leads outside policy_dir
-            (e.g. '../rps_fraction.csv').
+            (e.g., '../rps_fraction.csv').
         FileNotFoundError: A named file does not exist in policy_dir.
 
     Examples:
@@ -840,22 +850,25 @@ def check_policy_files(policy_dir, policies):
         >>> policy_dir = 'inputs/state_policies'
         >>> check_policy_files(policy_dir, rps_default('../a.csv'))  # doctest: +ELLIPSIS
         Traceback (most recent call last):
-        ValueError: State policy files must be paths inside ...: ['../a.csv']
+        ValueError: State policy files must be paths inside ...: {'../a.csv': [...]}
         >>> check_policy_files(policy_dir, rps_default('rps_fractoin.csv'))  # doctest: +ELLIPSIS
         Traceback (most recent call last):
-        FileNotFoundError: State policies name files that are not in ...: ['rps_fractoin.csv']
+        FileNotFoundError: State policies name files that are not in ...: {'rps_fractoin.csv': ...}
     """
     policy_dir = Path(policy_dir).resolve()
-    names = get_policy_files(policies)
-    outside = [
-        name for name in names
+    files = get_policy_files(policies)
+    outside = {
+        name: entries for name, entries in files.items()
         if Path(name).is_absolute()
         or not policy_dir.joinpath(name).resolve().is_relative_to(policy_dir)
-    ]
+    }
     if outside:
         raise ValueError(
             f'State policy files must be paths inside inputs/state_policies: {outside}')
-    missing = [name for name in names if not policy_dir.joinpath(name).is_file()]
+    missing = {
+        name: entries for name, entries in files.items()
+        if not policy_dir.joinpath(name).is_file()
+    }
     if missing:
         raise FileNotFoundError(
             f'State policies name files that are not in {policy_dir}: {missing}')
