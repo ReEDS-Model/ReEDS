@@ -3,17 +3,18 @@ import os
 import pandas as pd
 import raw_value_streams as rvs
 from datetime import datetime
+from pathlib import Path
 import logging
 
 sys.stdout = open('gamslog.txt', 'a')
 sys.stderr = open('gamslog.txt', 'a')
 
-this_dir_path = os.path.dirname(os.path.realpath(__file__))
-vs_path = this_dir_path + '/inputs_case'
-output_dir = this_dir_path + '/outputs'
-solution_file = this_dir_path + '/ReEDSmodel_p.gdx'
-problem_file = this_dir_path + '/ReEDSmodel_jacobian.gdx'
-# problem_file = this_dir_path + '/ReEDSmodel.mps'
+casedir = Path.cwd()
+vs_path = Path(casedir, 'inputs_case')
+output_dir = Path(casedir, 'outputs')
+solution_file = Path(casedir, 'ReEDSmodel_p.gdx')
+problem_file = Path(casedir, 'ReEDSmodel_jacobian.gdx')
+# problem_file = Path(casedir, 'ReEDSmodel.mps')
 
 logger = logging.getLogger('')
 logger.setLevel(logging.DEBUG)
@@ -23,7 +24,7 @@ formatter = logging.Formatter('%(asctime)s - %(message)s')
 sh.setFormatter(formatter)
 logger.addHandler(sh)
 
-df_var_map = pd.read_csv(vs_path+'/var_map.csv', dtype=object)
+df_var_map = pd.read_csv(Path(vs_path, 'var_map.csv'), dtype=object)
 var_list = df_var_map['var_name'].values.tolist()
 
 #common function for outputting to csv
@@ -39,7 +40,7 @@ def add_concat_csv(df_in, csv_file):
 def createValueStreams():
     very_start = datetime.now()
     logger.info('Starting valuestreams.py')
-    df = rvs.get_value_streams(solution_file, problem_file, var_list)
+    df = rvs.get_value_streams(str(solution_file), str(problem_file), var_list)
     logger.info('Raw value streams completed: ' + str(datetime.now() - very_start))
 
     df = pd.merge(left=df, right=df_var_map, on='var_name', how='inner')
@@ -71,14 +72,14 @@ def createValueStreams():
     df_lev = df_lev[out_cols]
     df_lev = df_lev.groupby(out_sets, sort=False, as_index =False).sum()
 
-    add_concat_csv(df_lev.copy(), output_dir + '/valuestreams_chosen.csv')
+    add_concat_csv(df_lev.copy(), Path(output_dir, 'valuestreams_chosen.csv'))
     logger.info('Levels output: ' + str(datetime.now() - start))
     logger.info('Done with years: ' + str(df_lev['t'].unique().tolist()))
     logger.info('Finished valuestreams.py. Total time: ' + str(datetime.now() - very_start))
 
 if __name__ == '__main__':
     createValueStreams()
-    x_files =  [problem_file.replace('.gdx',f'_{x}.csv') for x in ['i','j']]
+    x_files = [problem_file.with_name(f'{problem_file.stem}_{x}.csv') for x in ['i','j']]
     files = x_files + [solution_file, problem_file]
     for f in files:
         if os.path.exists(f):

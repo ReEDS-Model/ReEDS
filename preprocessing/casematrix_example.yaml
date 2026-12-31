@@ -43,6 +43,7 @@ dimensions:
       GSw_AnnualCap: 2
       GSw_AnnualCapScen: start2024_90pct2035_100pct2045
       GSw_NG_CRF_penalty: ramp_2045
+      GSw_RetireYearCHP: 2035
       GSw_GasCurve: 2
       GSw_NoFossilOffsetCDR: 1
       distpvscen: stscen2023_mid_case_95_by_2035

@@ -93,7 +93,7 @@ def main(casepath, t, overwrite=False):
     """
     ### Get the run settings
     sw = reeds.io.get_switches(casepath)
-    for iteration in range(int(sw.GSw_PRM_StressIterateMax)):
+    for iteration in range(int(sw.GSw_PRM_StressIterateMax)+1):
         #%% If not overwriting, skip iterations that have already finished
         if (
             (not overwrite)

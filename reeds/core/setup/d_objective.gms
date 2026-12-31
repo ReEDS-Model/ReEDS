@@ -58,7 +58,7 @@ eq_ObjFn_inv(t)$tmodel(t)..
                       }
 
 * --- penalty for exceeding interconnection queue limit  ---
-                  + sum{(tg,r), cap_penalty(tg) * CAP_ABOVE_LIM(tg,r,t) }    
+                  + sum{(tg,r)$tg_interconnection(tg), queue_penalty * INV_ABOVE_LIM(tg,r,t) }$tqueue(t)
 
 * --- growth penalties ---
                   + sum{(gbin,i,st)$[sum{r$[r_st(r,st)], valinv_irt(i,r,t) }$stfeas(st)],
