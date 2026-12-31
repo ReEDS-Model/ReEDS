@@ -1231,18 +1231,6 @@ firstyear_battery = smin(i$battery(i),firstyear(i)) ;
 parameter r_offshore(r,t) "regions where offshore wind is required by a mandate" ;
 r_offshore(r,t)$[sum{st$r_st(r,st), offshore_cap_req(st,t) }] = 1 ;
 
-* initial smr capacity to ensure that exogenous H2 demand can be supplied, csv is written by writecapdat.py
-$onempty
-parameter h2_existing_smr_cap(r,t) "--MW-- capacity of existing SMR - used for meeting H2 demand before new H2 producing tech deployment is allowed to begin"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%h2_existing_smr_cap.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
-
 *==========================================
 *     --- Canadian Imports/Exports ---
 *==========================================
@@ -1530,18 +1518,6 @@ $offempty
 * with regional h2 demands, we assume capacity follows demand and thus load in
 * national demand values, the shares of national demand by each BA
 * we then convert those to MW of capacity using the conversion of tons / mw
-*
-parameter h2_exogenous_demand(p,allt) "--metric tons/yr-- exogenous demand for hydrogen"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%h2_exogenous_demand.csv
-$offdelim
-$onlisting
-/ ;
-* h2_exogenous_demand.csv is in million tons so convert to tons
-h2_exogenous_demand(p,t) = 1e6 * h2_exogenous_demand(p,t) ;
-
 scalar h2_demand_start  "--year-- first year that h2 demand should be modeled"
        h2_gen_firstyear "--year-- first year that h2 generation technologies are available"
 ;
@@ -1557,15 +1533,6 @@ h2_demand_start = smin{t$[sum{p, h2_exogenous_demand(p,t)}], yeart(t) } ;
 * to be h2_gen_firstyear
 h2_demand_start$[h2_gen_firstyear<h2_demand_start] = h2_gen_firstyear ;
 
-
-parameter h2_share(r,allt) "--fraction-- regional share of national hydrogen demand"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%h2_ba_share.csv
-$offdelim
-$onlisting
-/ ;
 
 *Units for electrolyzer:
 *  Overnight Capital Cost ($/kW)

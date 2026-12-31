@@ -759,86 +759,89 @@ def main(inputs_case):
     firstyear = reeds.io.read_input(inputs_case, 'firstyear').set_index('i').squeeze(1).astype(int)
     h2_prod_first_year = firstyear['smr']
     # Get exogenous H2 demand
-    h2_exogenous_demand = (
-        pd.read_csv(os.path.join(inputs_case,'h2_exogenous_demand.csv'))
-        .rename(columns={f'{sw.GSw_H2_Demand_Case}':'million_tons'},)
-        .drop(['*p'], axis=1).set_index('t').squeeze(1)
-    )
-    ### Get BA share of national H2 demand
-    h2_ba_share = (
-        pd.read_csv(os.path.join(inputs_case,'h2_ba_share.csv'))
-        .rename(columns={'*r':'r'})
-    )
-    # Filter to regions in function call
-    h2_ba_share = h2_ba_share[h2_ba_share['r'].isin(regions)]
-    h2_ba_share = h2_ba_share.pivot(index='t', columns='r', values='fraction')
-    ## h2_ba_share is only populated for 2021 and 2050, so need to fill the empty data
-    h2_ba_share = h2_ba_share.reindex(sorted(set(years+[2021,2050])))
-    ## If a region has no data for 2021, it's zero (GAMS convention)
-    h2_ba_share.loc[2021] = h2_ba_share.loc[2021].fillna(0)
-    ## Backfill before 2021
-    h2_ba_share.loc[:2021] = h2_ba_share.loc[:2021].bfill()
-    ## Interpolate between 2021-2050
-    h2_ba_share.loc[2021:] = h2_ba_share.loc[2021:].interpolate('index')
-    ## Only keep the modeled years
-    h2_ba_share = h2_ba_share.loc[years].copy()
-    ## Reshape from wide to long format
-    h2_ba_share_out = h2_ba_share.reset_index().melt(id_vars='t', var_name='r', value_name='fraction')[['r','t','fraction']]
-
-    # Calculating the consumption characteristics (has columns i, t, parameter, value)
-    consume_char0 = pd.read_csv(
-        os.path.join(inputs_case,'consume_char.csv')).rename(columns={'*i':'i'})
-    consume_char0['i'] = consume_char0['i'].str.lower()
-    consume_char0 = consume_char0.set_index(['i','t','parameter']).value
-
-    outage_forced_static = pd.read_csv(os.path.join(inputs_case,'outage_forced_static.csv'),
-                                header=None, index_col=0,
-    ).squeeze(1)
-
-    smr_init_ele_efficiency = consume_char0['smr',startyear,'ele_efficiency']
-    smr_outage_forced = outage_forced_static['smr']
-    h2_demand_initial = h2_exogenous_demand[h2_prod_first_year]
-
-    # Now make some calculations to get the existing SMR capacity
-    # Hydrogen demand per r,t (million metric tons) * (10^9 kg/million metric ton) * (kWh/kg)
-    # / 8760 to convert kWh --> kW  / (10^3 kW/MW) / outage rate
-    # * to make a tiny adjustment upwards to avoid infeasibilities
-    h2_existing_smr_cap = (
-        h2_ba_share.stack('r').reorder_levels(['r','t']).rename('fraction').reset_index())
-    # If this was multiplied by the H2 demand per year, then we would be forcing
-    # existing SMR to meet exogenous H2 demand forever and we don't want that.
-    # Only for it to meet 2023 demand
-    h2_existing_smr_cap['million_tons'] = h2_existing_smr_cap['fraction'] * h2_demand_initial
-    h2_existing_smr_cap['value'] =  (
-        h2_existing_smr_cap['million_tons'] * 1e9 * smr_init_ele_efficiency
-        / 8760 / 1000 / (1 - smr_outage_forced) * 1.0001)
-    # Make any value after h2_prod_first_year to be the same MW value as h2_prod_first_year
-    # (aka we will not force model to build more SMR capacity in 2030 once it has already
-    # met h2 demand in 2024). aka if model year is 2024, then from 2024-2050, the data
-    # will be the same df with columns t, r, fraction, million metric tons,
-    # value for 134 different BAs in h2_prod_first_year
-    # (but only do this if endyear > h2_prod_first_year, otherwise it will introduce NaNs)
-    if endyear > h2_prod_first_year:
-        h2_prod_first_year_df = h2_existing_smr_cap[
-            h2_existing_smr_cap['t']==h2_prod_first_year
-        ].drop(['t'], axis=1)
-        # For any years after h2_prod_first_year
-        after_h2_prod_first_year_df = h2_existing_smr_cap[
-            h2_existing_smr_cap['t'] > h2_prod_first_year
-        ].drop(['fraction','million_tons','value'], axis=1)
-        # New df from 2025 --> 2050
-        after_h2_prod_first_year_df = pd.merge(
-            h2_prod_first_year_df,
-            after_h2_prod_first_year_df,
-            how='left', on=['r'],
+    if int(sw.GSw_H2):
+        h2_exogenous_demand = (
+            reeds.io.read_input(inputs_case, 'h2_exogenous_demand')
+            .drop('p', axis=1).set_index('allt').squeeze(1)
         )
-        # Concat 2010-2024 df and 2025-->end of model
-        h2_existing_smr_cap = pd.concat([
-            h2_existing_smr_cap[h2_existing_smr_cap['t']<=h2_prod_first_year],
-            after_h2_prod_first_year_df
-        ])
-    # Filter down to modeled regions and years (otherwise b_inputs will throw an error)
-    h2_existing_smr_cap = h2_existing_smr_cap.sort_values(by=['t','r'])
+        ### Get BA share of national H2 demand
+        h2_ba_share = (
+            pd.read_csv(os.path.join(inputs_case,'h2_ba_share.csv'))
+            .rename(columns={'*r':'r'})
+        )
+        # Filter to regions in function call
+        h2_ba_share = h2_ba_share[h2_ba_share['r'].isin(regions)]
+        h2_ba_share = h2_ba_share.pivot(index='t', columns='r', values='fraction')
+        ## h2_ba_share is only populated for 2021 and 2050, so need to fill the empty data
+        h2_ba_share = h2_ba_share.reindex(sorted(set(years+[2021,2050])))
+        ## If a region has no data for 2021, it's zero (GAMS convention)
+        h2_ba_share.loc[2021] = h2_ba_share.loc[2021].fillna(0)
+        ## Backfill before 2021
+        h2_ba_share.loc[:2021] = h2_ba_share.loc[:2021].bfill()
+        ## Interpolate between 2021-2050
+        h2_ba_share.loc[2021:] = h2_ba_share.loc[2021:].interpolate('index')
+        ## Only keep the modeled years
+        h2_ba_share = h2_ba_share.loc[years].copy()
+        ## Reshape from wide to long format
+        h2_ba_share_out = h2_ba_share.reset_index().melt(id_vars='t', var_name='r', value_name='fraction')[['r','t','fraction']]
+
+        # Calculating the consumption characteristics (has columns i, t, parameter, value)
+        consume_char0 = pd.read_csv(
+            os.path.join(inputs_case,'consume_char.csv')).rename(columns={'*i':'i'})
+        consume_char0['i'] = consume_char0['i'].str.lower()
+        consume_char0 = consume_char0.set_index(['i','t','parameter']).value
+
+        outage_forced_static = pd.read_csv(os.path.join(inputs_case,'outage_forced_static.csv'),
+                                    header=None, index_col=0,
+        ).squeeze(1)
+
+        smr_init_ele_efficiency = consume_char0['smr',startyear,'ele_efficiency']
+        smr_outage_forced = outage_forced_static['smr']
+        h2_demand_initial = h2_exogenous_demand[h2_prod_first_year]
+
+        # Now make some calculations to get the existing SMR capacity
+        # Hydrogen demand per r,t (metric tons) * (10^3 kg/metric ton) * (kWh/kg)
+        # / 8760 to convert kWh --> kW  / (10^3 kW/MW) / outage rate
+        # * to make a tiny adjustment upwards to avoid infeasibilities
+        h2_existing_smr_cap = (
+            h2_ba_share.stack('r').reorder_levels(['r','t']).rename('fraction').reset_index())
+        # If this was multiplied by the H2 demand per year, then we would be forcing
+        # existing SMR to meet exogenous H2 demand forever and we don't want that.
+        # Only for it to meet 2023 demand
+        h2_existing_smr_cap['tons'] = h2_existing_smr_cap['fraction'] * h2_demand_initial
+        h2_existing_smr_cap['value'] =  (
+            h2_existing_smr_cap['tons'] * smr_init_ele_efficiency
+            / 8760 / (1 - smr_outage_forced) * 1.0001)
+        # Make any value after h2_prod_first_year to be the same MW value as h2_prod_first_year
+        # (aka we will not force model to build more SMR capacity in 2030 once it has already
+        # met h2 demand in 2024). aka if model year is 2024, then from 2024-2050, the data
+        # will be the same df with columns t, r, fraction, million metric tons,
+        # value for 134 different BAs in h2_prod_first_year
+        # (but only do this if endyear > h2_prod_first_year, otherwise it will introduce NaNs)
+        if endyear > h2_prod_first_year:
+            h2_prod_first_year_df = h2_existing_smr_cap[
+                h2_existing_smr_cap['t']==h2_prod_first_year
+            ].drop(['t'], axis=1)
+            # For any years after h2_prod_first_year
+            after_h2_prod_first_year_df = h2_existing_smr_cap[
+                h2_existing_smr_cap['t'] > h2_prod_first_year
+            ].drop(['fraction','tons','value'], axis=1)
+            # New df from 2025 --> 2050
+            after_h2_prod_first_year_df = pd.merge(
+                h2_prod_first_year_df,
+                after_h2_prod_first_year_df,
+                how='left', on=['r'],
+            )
+            # Concat 2010-2024 df and 2025-->end of model
+            h2_existing_smr_cap = pd.concat([
+                h2_existing_smr_cap[h2_existing_smr_cap['t']<=h2_prod_first_year],
+                after_h2_prod_first_year_df
+            ])
+        # Filter down to modeled regions and years (otherwise b_inputs will throw an error)
+        h2_existing_smr_cap = h2_existing_smr_cap.sort_values(by=['t','r'])
+    else:
+        h2_ba_share_out = pd.DataFrame(columns=['r','allt','value'])
+        h2_existing_smr_cap = pd.DataFrame(columns=['r','t','value'])
 
 
     #%%----------------------------------------------------------------------------
@@ -1087,7 +1090,7 @@ def main(inputs_case):
                 'can_imports_capacity' : can_imports_capacity.reset_index(),
                 'geoexist' : geoexist,
                 'exog_onlineyear': exog_onlineyear,
-                'h2_ba_share': h2_ba_share_out,
+                'h2_share': h2_ba_share_out,
                 'exog_cap_upv':cap_exog['upv'],
                 'exog_cap_wind-ons':cap_exog['wind-ons'],
                 'exog_cap_wind-ofs':cap_exog['wind-ofs'],
@@ -1137,9 +1140,15 @@ if __name__ == '__main__':
     }
     gamstype = {
         'poi_cap_init': 'parameter',
+        'h2_share': 'parameter',
+        'h2_existing_smr_cap': 'parameter',
     }
     comment = {
         'poi_cap_init': '--MW-- initial (pre-startyear) capacity of all types',
+        'h2_share': '--fraction-- regional share of national hydrogen demand',
+        'h2_existing_smr_cap': (
+            '--MW-- capacity of existing SMR - used for meeting H2 demand before new H2 '
+            'producing tech deployment is allowed to begin'),
     }
     for key, df in files_out.items():
         if gamstype.get(key, False):

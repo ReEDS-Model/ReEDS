@@ -129,11 +129,8 @@ def read_exception_file(sw_assignment: str, file_name: str, file_path: str) -> p
     """
     if file_name == 'h2_exogenous_demand.csv':
         # h2_exogenous_demand.csv has a path in runfiles.csv (considered a non-region file)
-        df = pd.read_csv(file_path, index_col=['p', 't'])
-        df = df[sw_assignment].round(3).rename_axis(['*p', 't']).reset_index()
-
-        # Rename the value column to 'million_tons' to avoid issues in writecapdat.py
-        df.rename(columns={sw_assignment: 'million_tons'}, inplace=True)
+        df = pd.read_csv(file_path, index_col=['p', 'allt'])
+        df = df[sw_assignment].round(3).reset_index()
         return df
 
     return None

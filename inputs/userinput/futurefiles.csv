@@ -192,7 +192,7 @@ h_dt_szn.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 h2_ba_share.csv,.csv,0,None,t,*r,0,0,constant,0,None,done,constant
 h2_cap_cost_mult_compressor.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; seems to be handled in calc_financial_inputs.py,
 h2_existing_smr_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-h2_exogenous_demand.csv,.csv,0,None,t,*p,1,0,linear_5,0,None,done,constant
+h2_exogenous_demand.csv,.csv,0,None,allt,*p,1,0,linear_5,0,None,done,constant
 h2_leakage_rate.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 h2_cap_cost_mult_pipeline.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 h2_ptc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; handled in calc_financial_inputs.py,

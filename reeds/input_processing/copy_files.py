@@ -561,10 +561,14 @@ def write_non_region_file(
         df_load_multiplier.to_csv(os.path.join(dir_dst,'load_multiplier.csv'),index=False)
 
     elif row.filename == 'h2_exogenous_demand.csv':
-        # h2_exogenous_demand.csv has a path in runfiles.csv (considered a non-region file)
-        df=pd.read_csv(row.full_filepath, index_col=['p','t'])
-        df[sw['GSw_H2_Demand_Case']].round(3).rename_axis(['*p','t']).to_csv(
-            os.path.join(dir_dst,'h2_exogenous_demand.csv')
+        ## h2_exogenous_demand.csv is in million tons so convert to tons
+        df = (
+            pd.read_csv(row.full_filepath, index_col=['p','allt'])[sw.GSw_H2_Demand_Case]
+            .rename('tons') * 1e6
+        )
+        reeds.io.write_to_inputs_h5(
+            df, 'h2_exogenous_demand', case, 'parameter',
+            units='metric tons/year', comment='exogenous demand for hydrogen',
         )
 
     elif row.filename in ['energy_communities.csv', 'nuclear_energy_communities.csv']:
@@ -1302,7 +1306,7 @@ if __name__ == '__main__' and not hasattr(sys, 'ps1'):
 
     # #%% Settings for testing ###
     # reeds_path = reeds.io.reeds_path
-    # inputs_case = os.path.join(reeds_path,'runs','v20261230_setsM4_github_MA_county_CC','inputs_case')
+    # inputs_case = os.path.join(reeds_path,'runs','v20261231_setsM0_USA_fast','inputs_case')
 
     # ---- Set up logger ----
     tic = datetime.datetime.now()
