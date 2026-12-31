@@ -371,6 +371,9 @@ def write_empty_file(filepath, row:pd.Series):
     else:
         if row.GAMStype in ['set', 'parameter']:
             ## Write an empty dataframe to inputs.h5
+            if isinstance(row.indices, float):
+                err = f'Add "indices" entry for {Path(filepath).name} to runfiles.csv'
+                raise ValueError(err)
             df = pd.DataFrame(columns=row.indices.split(',') + ['Value'])
             case = Path(filepath).parent
             reeds.io.write_to_inputs_h5(
@@ -1306,7 +1309,7 @@ if __name__ == '__main__' and not hasattr(sys, 'ps1'):
 
     # #%% Settings for testing ###
     # reeds_path = reeds.io.reeds_path
-    # inputs_case = os.path.join(reeds_path,'runs','v20261231_setsM0_USA_fast','inputs_case')
+    # inputs_case = os.path.join(reeds_path,'runs','v20261231_setsM0_ND_small','inputs_case')
 
     # ---- Set up logger ----
     tic = datetime.datetime.now()
