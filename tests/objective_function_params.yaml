@@ -122,6 +122,8 @@ cost_h2_transport_cap:
 cost_h2_storage_cap:
   indexsets:
   - h2_stor_r
+  switchon:
+    Sw_H2: 2
 cost_co2_pipeline_cap:
   indexsets:
   - co2_routes

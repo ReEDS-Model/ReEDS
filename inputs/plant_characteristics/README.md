@@ -49,9 +49,9 @@ Costs are in the dollar year listed for that scenario in `dollaryear.csv` and ar
 
 - `coal_ATB_2024_moderate.csv`: Coal cost and performance from the 2024 ATB, moderate scenario; selected by `plantchar_coal`
 
-- `cost_opres_*.csv`: Cost of providing operating reserves [$/MWh] by technology and reserve type (regulation, flexibility, spinning); used only when `GSw_OpRes` is on
-  - `cost_opres_default.csv`: Default costs, which charge only for regulation reserves
-  - `cost_opres_market.csv`: Market-based costs, which charge for all three reserve types
+- `cost_opres_*.csv`: Cost of providing operating reserves [$2004/MWh] by technology and reserve type (regulation, flexibility, spinning); used only when `GSw_OpRes` is on
+  - `cost_opres_default.csv`: Default costs, which charge only for regulation reserves. Bottom-up costs by generator type.
+  - `cost_opres_market.csv`: Market-based costs, which charge for all three reserve types. Based on historical national reserve prices in <https://www.nlr.gov/docs/fy19osti/72578.pdf> (converted from $2017).
 
 - `csp_ATB_2023_*.csv`: CSP cost and performance from the 2023 ATB by CSP configuration; selected by `plantchar_csp`
   - `csp_ATB_2023_advanced.csv`: Advanced scenario

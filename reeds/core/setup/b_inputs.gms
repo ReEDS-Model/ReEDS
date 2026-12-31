@@ -3541,22 +3541,6 @@ opres_model("combo")$[(Sw_Opres = 2)] = yes ;
 
 Parameter
   reserve_frac(i,ortype)  "--fraction-- fraction of a technology's online capacity that can contribute to a reserve type"
-  ramptime(ortype)        "--minutes-- minutes for ramping limit constraint in operating reserves"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%ramptime.csv
-$offdelim
-$onlisting
-/ ;
-
-
-table orperc(ortype,orcat) "operating reserve percentage by type and category"
-$offlisting
-$ondelim
-$include inputs_case%ds%orperc.csv
-$offdelim
-$onlisting
 ;
 
 * for simplified combination, make the constraints as
@@ -3569,16 +3553,6 @@ ramptime("combo") = sum{ortype$ramptime(ortype) , ramptime(ortype) }
 
 * multiplier for reserves requirement
 orperc(ortype,orcat) = orperc(ortype,orcat) * Sw_OpResReqMult ;
-
-*ramp rates are used to limit a technology's contribution to Operating Reserve.
-parameter ramprate(i) "--fraction/min-- ramp rate of dispatchable generators"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%ramprate.csv
-$offdelim
-$onlisting
-/ ;
 
 *dispatchable hydro is the only "hydro" technology that can provide operating reserves.
 ramprate(i)$hydro_d(i) = ramprate("hydro") ;
@@ -3596,17 +3570,6 @@ ramprate(i)$upgrade(i) = sum{ii$upgrade_to(i,ii), ramprate(ii) } ;
 reserve_frac(i,ortype) = min(1,ramprate(i) * ramptime(ortype)) ;
 
 reserve_frac(i,ortype)$upgrade(i) = sum{ii$upgrade_to(i,ii), reserve_frac(ii,ortype) } ;
-
-* input data for opres reserve costs by generator type (in $2004)
-* current options are bottom up costs by generator type ("default") or estimates based on historical reserve prices ("market")
-* market data based on national reserve prices in https://www.nlr.gov/docs/fy19osti/72578.pdf (converted from $2017)
-table cost_opres_input(i,ortype)
-$offlisting
-$ondelim
-$include inputs_case%ds%cost_opres_%GSw_OpResCost%.csv
-$offdelim
-$onlisting
-;
 
 parameter cost_opres(s,i,ortype,t) "--$ / MWh-- cost of reg operating reserves" ;
 cost_opres(s,i,ortype,t) = cost_opres_input(i, ortype) ;
@@ -3668,14 +3631,6 @@ $offdelim
 $onlisting
 / ;
 
-parameter startcost(i) "--$/MW-- linearized startup cost"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%startcost.csv
-$offdelim
-$onlisting
-/ ;
 startcost(i)$[i_water_cooling(i)$Sw_WaterMain] =
   sum{ii$ctt_i_ii(i,ii), startcost(ii) } ;
 startcost(i)$upgrade(i) = sum{ii$upgrade_to(i,ii), startcost(ii) } ;

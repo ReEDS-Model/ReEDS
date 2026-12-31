@@ -85,7 +85,7 @@ inputs_case = args.inputs_case
 
 # #%% Settings for testing
 # reeds_path = reeds.io.reeds_path
-# inputs_case = os.path.join(reeds_path,'runs','v20261230_setsM0_Pacific','inputs_case')
+# inputs_case = os.path.join(reeds_path,'runs','v20261231_setsM0_Simple','inputs_case')
 
 #%% Set up logger
 log = reeds.log.makelog(
@@ -252,12 +252,13 @@ keepdata.append(wind_stack)
 #    -- Geothermal --    #
 ##########################
 
-geodata = pd.read_csv(os.path.join(inputs_case,'plantchar_geo.csv'))
-geodata.columns = ['tech','class','depth','t','capcost','fom','vom']
-geodata['i'] = geodata['tech'] + '_' + geodata['depth'] + '_' + geodata['class'].astype(str)
-geodata = deflate_func(geodata, sw.plantchar_geo)
-geo_stack = geodata[['t','i','capcost','fom','vom']].copy()
-keepdata.append(geo_stack)
+if int(sw.GSw_Geothermal):
+    geodata = pd.read_csv(os.path.join(inputs_case,'plantchar_geo.csv'))
+    geodata.columns = ['tech','class','depth','t','capcost','fom','vom']
+    geodata['i'] = geodata['tech'] + '_' + geodata['depth'] + '_' + geodata['class'].astype(str)
+    geodata = deflate_func(geodata, sw.plantchar_geo)
+    geo_stack = geodata[['t','i','capcost','fom','vom']].copy()
+    keepdata.append(geo_stack)
 
 
 #%%################
