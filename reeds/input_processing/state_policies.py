@@ -1663,7 +1663,8 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
     by category for rps_fraction, with a {year: fraction} map or a file in the same layout, and
     override_file is applied last, so it wins for the states it lists. A state not in
     default_file starts from 0. Years between the listed years are filled by
-    fill_missing_values; years before a state's first listed year keep default_file's values.
+    fill_missing_values; years before a state's first listed year keep their earlier values,
+    from default_file or, for override_file, from a state entry.
 
     Args:
         policy_dir (str | Path): The inputs/state_policies folder; {param}.csv there sets the
@@ -1677,10 +1678,11 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
 
     Raises:
         ValueError: fill_missing_values is missing or invalid; default_file, override_file, or
-            a state's file is not a file name, has the wrong columns, has a blank cell, lists a
-            state and year twice, or has an unknown state; a listed state is unknown or its
-            entry is not a map of those columns (rps_fraction); a state's file has no rows for
-            it; or a fraction is not between 0 and 1.
+            a state's file is not a file name, has the wrong columns, has a blank cell or a cell
+            that is not a number, has a year that is not whole, lists a state and year twice, or
+            has an unknown state; a listed state is unknown or its entry is not a map of those
+            columns (rps_fraction); a state's file has no rows for it; or a fraction is not
+            between 0 and 1.
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
     method, overrides = split_fill_method(rps_ces[param], param)
@@ -1851,6 +1853,8 @@ def read_recstyles(styles, name):
     """
     keys = ' | '.join(REC_STYLE_CATEGORIES)
     if isinstance(styles, str):
+        if styles not in REC_STYLES:
+            raise ValueError(f'{name} = {styles!r} but must be one of {list(REC_STYLES)}')
         styles = dict.fromkeys(REC_STYLE_CATEGORIES, styles)
     if not isinstance(styles, dict):
         raise ValueError(f'{name} must be a style or a {{{keys}: style}} map')
