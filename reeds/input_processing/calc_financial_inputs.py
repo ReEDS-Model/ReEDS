@@ -302,49 +302,53 @@ def calc_financial_inputs(inputs_case):
         os.path.join(inputs_case, 'trans_itc_fractions.csv'), index=False)
 
     #%%### Calculate financial multipliers for hydrogen network investments
-    ### Load hydroge data
-    dfhydrogen = pd.read_csv(os.path.join(inputs_case,'financials_hydrogen.csv'))
-    ### Get hydrogen capital recovery period (CRP) from input scalars
-    # note that pipelines and compressors have different lifetimes
-    dfhydrogen['eval_period_pipeline'] = int(scalars['h2_crp_pipeline'])
-    dfhydrogen['eval_period_compressor'] = int(scalars['h2_crp_compressor'])
-    dfhydrogen['eval_period_storage'] = int(scalars['h2_crp_storage'])
+    ### Load hydrogen data
+    if int(sw.GSw_H2):
+        dfhydrogen = pd.read_csv(os.path.join(inputs_case,'financials_hydrogen.csv'))
+        ### Get hydrogen capital recovery period (CRP) from input scalars
+        # note that pipelines and compressors have different lifetimes
+        dfhydrogen['eval_period_pipeline'] = int(scalars['h2_crp_pipeline'])
+        dfhydrogen['eval_period_compressor'] = int(scalars['h2_crp_compressor'])
+        dfhydrogen['eval_period_storage'] = int(scalars['h2_crp_storage'])
 
-    ### Get online year
-    dfhydrogen['t'] = dfhydrogen.t_start_construction + dfhydrogen.construction_time
-    ### Get ITC monetization
-    dfhydrogen['itc_frac_monetized'] = dfhydrogen.itc_frac * (1 - dfhydrogen.itc_tax_equity_penalty)
-    ### Get sys financials
-    dfhydrogen = dfhydrogen.merge(financials_sys.dropna(how='any'), on='t', how='right')
+        ### Get online year
+        dfhydrogen['t'] = dfhydrogen.t_start_construction + dfhydrogen.construction_time
+        ### Get ITC monetization
+        dfhydrogen['itc_frac_monetized'] = dfhydrogen.itc_frac * (1 - dfhydrogen.itc_tax_equity_penalty)
+        ### Get sys financials
+        dfhydrogen = dfhydrogen.merge(financials_sys.dropna(how='any'), on='t', how='right')
+            
+        ### Get financial multipliers
+        dfhydrogen['allt'] = dfhydrogen['t']
+        dfhydrogen_pipeline = dfhydrogen.copy().rename(columns={"eval_period_pipeline":"eval_period"})
+        dfhydrogen_pipeline = reeds.financials.calc_financial_multipliers(
+            df_inv=dfhydrogen_pipeline, construction_schedules=construction_schedules,
+            depreciation_schedules=depreciation_schedules, timetype=sw['timetype'],
+        )
+        dfhydrogen_compressor = dfhydrogen.copy().rename(columns={"eval_period_compressor":"eval_period"})
+        dfhydrogen_compressor = reeds.financials.calc_financial_multipliers(
+            df_inv=dfhydrogen_compressor, construction_schedules=construction_schedules,
+            depreciation_schedules=depreciation_schedules, timetype=sw['timetype'],
+        )
+        dfhydrogen_storage = dfhydrogen.copy().rename(columns={"eval_period_storage":"eval_period"})
+        dfhydrogen_storage = reeds.financials.calc_financial_multipliers(
+            df_inv=dfhydrogen_storage, construction_schedules=construction_schedules,
+            depreciation_schedules=depreciation_schedules, timetype=sw['timetype'],
+        )
         
-    ### Get financial multipliers
-    dfhydrogen['allt'] = dfhydrogen['t']
-    dfhydrogen_pipeline = dfhydrogen.copy().rename(columns={"eval_period_pipeline":"eval_period"})
-    dfhydrogen_pipeline = reeds.financials.calc_financial_multipliers(
-        df_inv=dfhydrogen_pipeline, construction_schedules=construction_schedules,
-        depreciation_schedules=depreciation_schedules, timetype=sw['timetype'],
-    )
-    dfhydrogen_compressor = dfhydrogen.copy().rename(columns={"eval_period_compressor":"eval_period"})
-    dfhydrogen_compressor = reeds.financials.calc_financial_multipliers(
-        df_inv=dfhydrogen_compressor, construction_schedules=construction_schedules,
-        depreciation_schedules=depreciation_schedules, timetype=sw['timetype'],
-    )
-    dfhydrogen_storage = dfhydrogen.copy().rename(columns={"eval_period_storage":"eval_period"})
-    dfhydrogen_storage = reeds.financials.calc_financial_multipliers(
-        df_inv=dfhydrogen_storage, construction_schedules=construction_schedules,
-        depreciation_schedules=depreciation_schedules, timetype=sw['timetype'],
-    )
-    
-    ### Get the CRF for h2 pipelines
-    dfhydrogen_pipeline['crf_tech'] = reeds.financials.calc_crf(dfhydrogen_pipeline['d_real'], dfhydrogen_pipeline['eval_period'])
-    dfhydrogen_compressor['crf_tech'] = reeds.financials.calc_crf(dfhydrogen_compressor['d_real'], dfhydrogen_compressor['eval_period'])
-    dfhydrogen_storage['crf_tech'] = reeds.financials.calc_crf(dfhydrogen_storage['d_real'], dfhydrogen_storage['eval_period'])
+        ### Get the CRF for h2 pipelines
+        dfhydrogen_pipeline['crf_tech'] = reeds.financials.calc_crf(dfhydrogen_pipeline['d_real'], dfhydrogen_pipeline['eval_period'])
+        dfhydrogen_compressor['crf_tech'] = reeds.financials.calc_crf(dfhydrogen_compressor['d_real'], dfhydrogen_compressor['eval_period'])
+        dfhydrogen_storage['crf_tech'] = reeds.financials.calc_crf(dfhydrogen_storage['d_real'], dfhydrogen_storage['eval_period'])
 
-    ### Get the final capital cost multiplier (including the CRF scaler above)   
-    dfhydrogen_pipeline["cap_cost_mult_pipeline"] = reeds.financials.calc_final_capital_cost_multiplier(dfhydrogen_pipeline)
-    dfhydrogen_compressor["cap_cost_mult_compressor"] = reeds.financials.calc_final_capital_cost_multiplier(dfhydrogen_compressor)
-    dfhydrogen_storage["cap_cost_mult_storage"] = reeds.financials.calc_final_capital_cost_multiplier(dfhydrogen_storage)
-    
+        ### Get the final capital cost multiplier (including the CRF scaler above)   
+        dfhydrogen_pipeline["cap_cost_mult_pipeline"] = reeds.financials.calc_final_capital_cost_multiplier(dfhydrogen_pipeline)
+        dfhydrogen_compressor["cap_cost_mult_compressor"] = reeds.financials.calc_final_capital_cost_multiplier(dfhydrogen_compressor)
+        dfhydrogen_storage["cap_cost_mult_storage"] = reeds.financials.calc_final_capital_cost_multiplier(dfhydrogen_storage)
+    else:
+        dfhydrogen_pipeline = pd.DataFrame(columns=['allt','cap_cost_mult_pipeline'])
+        dfhydrogen_compressor = pd.DataFrame(columns=['allt','cap_cost_mult_compressor'])
+        dfhydrogen_storage = pd.DataFrame(columns=['allt','cap_cost_mult_storage'])
     ### Write it
     reeds.io.write_to_inputs_h5(
         dfhydrogen_pipeline[['allt','cap_cost_mult_pipeline']], 'h2_cap_cost_mult_pipeline',
