@@ -1,0 +1,8 @@
+# Keep the state and county bans on new nuclear and remove the other state tech bans. States
+# whose defaults ban other techs are listed here, so add any new ones from defaults.yaml.
+tech_bans:
+  techs_banned:
+    st:
+      NY: null
+      OR: {tech_groups: [NUCLEAR], techs: null}
+      VT: {tech_groups: [NUCLEAR], techs: null}

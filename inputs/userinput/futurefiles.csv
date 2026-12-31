@@ -424,6 +424,7 @@ spurline_cost.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 spurline_sitemap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 startcost.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 state_cap.csv,.csv,0,None,t,*st,0,0,constant,None,None,done,constant
+state_policies.yaml,.yaml,1,None,9999,None,9999,0,constant,None,None,new,
 storage_duration_pshdata.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 storage_duration.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 storage_mandates.csv,.csv,0,None,t,*st,0,0,constant,None,None,done,constant

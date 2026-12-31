@@ -1,0 +1,5 @@
+# Example of adding storage targets from a file (illustrative values, not a policy scenario).
+# States in the file replace their default mandates; other states keep theirs.
+storage_mandates:
+  storage_mandates:
+    override_file: scenarios/example_storage_targets.csv

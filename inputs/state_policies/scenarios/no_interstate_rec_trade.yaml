@@ -1,0 +1,40 @@
+# Each state can use only its own state's credits, so states can't buy credits from other
+# states or from non-US regions. Non-US and voluntary buyers are unchanged. Every state
+# buyer in defaults.yaml is listed here, so add any new ones from defaults.yaml.
+rps_ces:
+  rectable:
+    trade:
+      AZ: {unbundled: [AZ], bundled: null}
+      CA: {unbundled: [CA], bundled: null}
+      CO: {unbundled: [CO]}
+      CT: {unbundled: [CT], bundled: null}
+      DE: {unbundled: [DE], bundled: null}
+      IL: {unbundled: [IL], bundled: null}
+      IN: {unbundled: [IN]}
+      KS: {unbundled: [KS], bundled: null}
+      MA: {unbundled: [MA], bundled: null}
+      MD: {unbundled: [MD]}
+      ME: {unbundled: [ME], bundled: null}
+      MI: {unbundled: [MI]}
+      MN: {unbundled: [MN]}
+      MO: {unbundled: [MO]}
+      MT: {unbundled: [MT], bundled: null}
+      NC: {unbundled: [NC], bundled: null}
+      ND: {unbundled: [ND]}
+      NH: {unbundled: [NH], bundled: null}
+      NJ: {unbundled: [NJ], bundled: null}
+      NM: {unbundled: [NM]}
+      NV: {unbundled: [NV]}
+      NY: {unbundled: [NY]}
+      OH: {unbundled: [OH], bundled: null}
+      OK: {unbundled: [OK]}
+      OR: {unbundled: [OR], bundled: null}
+      PA: {unbundled: [PA]}
+      RI: {unbundled: [RI], bundled: null}
+      SD: {unbundled: [SD]}
+      TX: {unbundled: [TX]}
+      UT: {unbundled: [UT]}
+      VA: {unbundled: [VA], bundled: null}
+      VT: {unbundled: [VT]}
+      WA: {unbundled: [WA], bundled: null}
+      WI: {unbundled: [WI], bundled: null}

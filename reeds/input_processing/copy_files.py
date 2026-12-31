@@ -8,13 +8,13 @@ import numpy as np
 import pandas as pd
 import argparse
 import shutil
-import yaml
 import json
 import h5py
 from pathlib import Path
 # Local Imports
 sys.path.append(str(Path(__file__).parent.parent.parent))
 import reeds
+from reeds.input_processing import state_policies
 
 
 #%% ===========================================================================
@@ -332,58 +332,6 @@ def get_regions_and_agglevel(
     return regions_and_agglevel
 
 
-def read_banned_tech_file(full_path, filepath, inputs_case, r_county):
-    """
-    Parses the list of regionally (state/county-level) banned techs from the
-    provided YAML file and reformats it as a GAMS-compatible table.
-    Regions banning nuclear are exported as their own list, as nuclear bans
-    have their own switches and functionalities that are handled separately.
-    """
-    if not (full_path.endswith('yaml') or full_path.endswith('yml')):
-        raise TypeError(f'filetype for {full_path} is not .yaml/.yml')
-
-    with open(full_path) as f:
-        techs_banned = yaml.safe_load(f)
-
-    hierarchy = pd.read_csv(os.path.join(inputs_case, 'hierarchy.csv'))
-    df = pd.DataFrame(data=0, columns=hierarchy['*r'], index=techs_banned.keys())
-
-    # Nuclear bans are handled specially in the model,
-    # so we create a separate dataframe for those regions.
-    nuclear_ban_regions = pd.DataFrame(data=[], columns=['*r'])
-    for tech, ban_lists in techs_banned.items():
-        ban_regions = []
-
-        if not all([x in ['st', 'county'] for x in ban_lists.keys()]):
-            raise NotImplementedError(
-                "The regional scope of banned techs must be either 'st' or 'county'. "
-                f"Update the nested keys in {filepath}."
-            )
-
-        # Apply state-wide bans to all of the regions belonging to those states
-        if 'st' in ban_lists.keys():
-            ban_states = ban_lists['st']
-            state_ban_regions = list(hierarchy.loc[hierarchy.st.isin(ban_states)]['*r'])
-            ban_regions.extend(state_ban_regions)
-
-        # Apply county-wide bans to regions where all of the counties have banned the tech
-        if 'county' in ban_lists.keys():
-            ban_counties = ['p' + str(fips).zfill(5) for fips in ban_lists['county']]
-            num_counties = r_county.r.value_counts()
-            num_bans = r_county.loc[r_county.county.isin(ban_counties)].r.value_counts()
-            fully_banned = num_counties.loc[num_counties - num_bans == 0].index.tolist()
-            ban_regions.extend(fully_banned)
-
-        if tech == 'nuclear':
-            nuclear_ban_regions['*r'] = ban_regions
-        else:
-            df.loc[tech, ban_regions] = 1
-
-    df = df.reset_index(names=['i'])
-
-    return df, nuclear_ban_regions
-
-
 def subset_to_valid_regions(
     sw,
     region_file_entry,
@@ -415,17 +363,22 @@ def subset_to_valid_regions(
     ## Filename conditions
     if filename.startswith('supplycurve'):
         df = reeds.io.get_supplycurve(full_path, case=inputs_case)
-    elif filename == 'techs_banned.csv':
-        df, nuclear_ban_regions = read_banned_tech_file(
-            full_path,
-            filepath,
-            inputs_case,
-            r_county=regions_and_agglevel['r_county']
-        )
-        nuclear_ban_regions.to_csv(
-            os.path.join(inputs_case,'nuclear_ba_ban_list.csv'),
-            index=False
-        )
+    elif Path(filename).stem in state_policies.POLICY_INPUTS:
+        # runfiles.csv points to defaults.yaml, but the builders need its folder to find the files
+        # the policies name
+        policy_dir = Path(full_path).parent
+        if not Path(inputs_case, state_policies.RUN_FILE).is_file():
+            # In case a run was set up before runreeds.py recorded the merged policies
+            state_policies.write_run_policies(
+                policy_dir, sw.get('statepolicyscen', 'default'), inputs_case)
+        param = Path(filename).stem
+        # techs_banned also needs the run's counties and writes the nuclear ban zones
+        if param == 'techs_banned':
+            df, nuclear_ban_regions = state_policies.get_techs_banned(
+                policy_dir, inputs_case, r_county=regions_and_agglevel['r_county'])
+            nuclear_ban_regions.to_csv(Path(inputs_case, 'nuclear_ba_ban_list.csv'), index=False)
+        else:
+            df = state_policies.INPUT_BUILDERS[param](policy_dir, inputs_case)
     ## Filetype conditions
     elif filetype_in == 'h5':
         df = reeds.io.read_file(full_path)
