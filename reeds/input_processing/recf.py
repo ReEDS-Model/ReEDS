@@ -477,45 +477,46 @@ def main(reeds_path, inputs_case):
 
 
     #%%### Concentrated solar thermal power (CSP)
-    ### Create CSP resource label for each CSP type (labeled by "tech" as csp1, csp2, etc)
-    csptechs = [f'csp{c}' for c in GSw_CSP_Types]
-    csp_resources = pd.concat({
-        tech:
-        pd.DataFrame({
-            'resource': cspcf.columns,
-            'r': cspcf.columns.map(lambda x: x.split('|')[1]),
-            'class': cspcf.columns.map(lambda x: x.split('|')[0]),
-        })
-        for tech in csptechs
-    }, axis=0, names=('tech',)).reset_index(level='tech')
+    if int(sw.GSw_CSP):
+        ### Create CSP resource label for each CSP type (labeled by "tech" as csp1, csp2, etc)
+        csptechs = [f'csp{c}' for c in GSw_CSP_Types]
+        csp_resources = pd.concat({
+            tech:
+            pd.DataFrame({
+                'resource': cspcf.columns,
+                'r': cspcf.columns.map(lambda x: x.split('|')[1]),
+                'class': cspcf.columns.map(lambda x: x.split('|')[0]),
+            })
+            for tech in csptechs
+        }, axis=0, names=('tech',)).reset_index(level='tech')
 
-    csp_resources = (
-        csp_resources
-        .assign(i=csp_resources['tech'] + '_' + csp_resources['class'].astype(str))
-        .assign(resource=csp_resources['tech'] + '_' + csp_resources['resource'])
-        .assign(ccreg=csp_resources.r.map(r2ccreg))
-        [['i','r','resource','ccreg']]
-    )    
-    ###### Simulate CSP dispatch for each design
-    ### Get solar multiples
-    sms = {tech: scalars[f'csp_sm_{tech.strip("csp")}'] for tech in csptechs}
-    ### Get storage durations
-    storage_duration = reeds.io.read_input(inputs_case, 'storage_duration').set_index('i').squeeze(1)
-    ## All CSP resource classes have the same duration for a given tech, so just take the first one
-    durations = {tech: storage_duration[f'csp{tech.strip("csp")}_1'] for tech in csptechs}
-    ### Run the dispatch simulation for modeled regions
+        csp_resources = (
+            csp_resources
+            .assign(i=csp_resources['tech'] + '_' + csp_resources['class'].astype(str))
+            .assign(resource=csp_resources['tech'] + '_' + csp_resources['resource'])
+            .assign(ccreg=csp_resources.r.map(r2ccreg))
+            [['i','r','resource','ccreg']]
+        )    
+        ###### Simulate CSP dispatch for each design
+        ### Get solar multiples
+        sms = {tech: scalars[f'csp_sm_{tech.strip("csp")}'] for tech in csptechs}
+        ### Get storage durations
+        storage_duration = reeds.io.read_input(inputs_case, 'storage_duration').set_index('i').squeeze(1)
+        ## All CSP resource classes have the same duration for a given tech, so just take the first one
+        durations = {tech: storage_duration[f'csp{tech.strip("csp")}_1'] for tech in csptechs}
+        ### Run the dispatch simulation for modeled regions
 
-    csp_system_cf = pd.concat({
-        tech: csp_dispatch(cspcf, sm=sms[tech], storage_duration=durations[tech])
-        for tech in csptechs
-    }, axis=1)
-    ## Collapse multiindex column labels to single strings
-    csp_system_cf.columns = ['_'.join(c) for c in csp_system_cf.columns]
+        csp_system_cf = pd.concat({
+            tech: csp_dispatch(cspcf, sm=sms[tech], storage_duration=durations[tech])
+            for tech in csptechs
+        }, axis=1)
+        ## Collapse multiindex column labels to single strings
+        csp_system_cf.columns = ['_'.join(c) for c in csp_system_cf.columns]
 
-    ### Add CSP to RE output dataframes
-    csp_system_cf = csp_system_cf.loc[recf.index]
-    recf = pd.concat([recf, csp_system_cf], axis=1)
-    resources = pd.concat([resources, csp_resources], axis=0)
+        ### Add CSP to RE output dataframes
+        csp_system_cf = csp_system_cf.loc[recf.index]
+        recf = pd.concat([recf, csp_system_cf], axis=1)
+        resources = pd.concat([resources, csp_resources], axis=0)
 
     #%% Assign existing and prescribed generator technology classes if it is not exist in resouces. 
     ### Collect all existing and prescribed generator technology classes - region combinations
@@ -601,8 +602,8 @@ if __name__ == '__main__':
 
     # #%% Settings for testing
     # reeds_path = reeds.io.reeds_path
-    # inputs_case = os.path.join(reeds_path,'runs','v20261006_mcM1_MonteCarlo_Random_MC0001','inputs_case')
-    
+    # inputs_case = os.path.join(reeds_path,'runs','v20261231_setsM0_ND_small','inputs_case')
+
     log = reeds.log.makelog(
         scriptname=__file__,
         logpath=os.path.join(inputs_case,'..','gamslog.txt'),

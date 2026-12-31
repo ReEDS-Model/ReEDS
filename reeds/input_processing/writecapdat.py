@@ -211,8 +211,9 @@ def get_class_cf_min_alltechs(inputs_case) -> dict:
         tech_class_cutoffs[tech] = get_class_cf_min(inputs_case, tech)
 
     ## Offshore wind is separated into fixed and floating subtechs
-    for subtech in ['fixed', 'floating']:
-        tech_class_cutoffs['wind-ofs', subtech] = get_class_cf_min(inputs_case, 'wind-ofs', subtech)
+    if int(sw.GSw_OfsWind):
+        for subtech in ['fixed', 'floating']:
+            tech_class_cutoffs['wind-ofs', subtech] = get_class_cf_min(inputs_case, 'wind-ofs', subtech)
 
     ## Geothermal is hardcoded, and the classes are ordered in the opposite direction
     ## from wind/solar (the lowest geo class is the highest temperature, while the
@@ -1118,7 +1119,7 @@ if __name__ == '__main__':
     inputs_case = args.inputs_case
 
     # #%% Settings for testing
-    # inputs_case = os.path.join(reeds.io.reeds_path,'runs','v20261006_mcM0_github_MA_county_CC','inputs_case')
+    # inputs_case = os.path.join(reeds.io.reeds_path,'runs','v20261231_setsM0_ND_small','inputs_case')
 
     #%% Set up logger
     log = reeds.log.makelog(

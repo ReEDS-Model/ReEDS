@@ -85,7 +85,7 @@ inputs_case = args.inputs_case
 
 # #%% Settings for testing
 # reeds_path = reeds.io.reeds_path
-# inputs_case = os.path.join(reeds_path,'runs','v20261231_setsM0_Simple','inputs_case')
+# inputs_case = os.path.join(reeds_path,'runs','v20261231_setsM0_ND_small','inputs_case')
 
 #%% Set up logger
 log = reeds.log.makelog(
@@ -118,7 +118,7 @@ def deflate_func(data,case):
 #%% ===========================================================================
 ### --- PROCEDURE ---
 ### ===========================================================================
-
+### Shared inputs
 dollaryear = pd.concat([
     pd.read_csv(Path(reeds.io.reeds_path,'inputs','plant_characteristics','dollaryear.csv')),
     pd.read_csv(Path(reeds.io.reeds_path,'inputs','consume','dollaryear.csv')),
@@ -126,12 +126,12 @@ dollaryear = pd.concat([
 deflator = pd.read_csv(
     os.path.join(inputs_case,"deflator.csv"),
     header=0, names=['Dollar.Year','Deflator'], index_col='Dollar.Year').squeeze(1)
-
 dollaryear = dollaryear.merge(deflator,on="Dollar.Year",how="left")
-keepdata = []
 
-#%% Get ILR_ATB from scalars
 scalars = reeds.io.get_scalars(inputs_case)
+financials_sys = pd.read_csv(os.path.join(inputs_case,'financials_sys_full.csv'))
+
+keepdata = []
 
 #%%###############
 #    -- PV --    #
@@ -209,38 +209,43 @@ onswinddata = deflate_func(onswinddata, sw.plantchar_onswind)
 #%%##########################
 #    -- Offshore Wind --    #
 #############################
-
-ofswinddata = pd.read_csv(os.path.join(inputs_case,'plantchar_ofswind.csv'))
-if 'Turbine' in ofswinddata:
-    #ATB 2024 style
-    #We will have a 'Turbine' column (fixed vs floating). For each turbine, we assume 5 classes
-    #(fixed = 1-5 and floating = 6-10)
-    ofswinddata.columns= ['turbine','t','cf_mult','capcost','fom','vom','rsc_mult']
-    ofswinddata['tech'] = 'OFFSHORE'
-    class_bin_num = 5
-    turb_ls = []
-    for turb in ofswinddata['turbine'].unique():
-        turb_ls += [turb]*class_bin_num
-    df_class_turb = pd.DataFrame({'turbine':turb_ls, 'class':range(1, len(turb_ls) + 1)})
-    ofswinddata = ofswinddata.merge(df_class_turb, on='turbine', how='inner')
-    ofswind_rsc_mult = ofswinddata[['t','class','rsc_mult']].copy()
-    ofswind_rsc_mult['tech'] = 'wind-ofs_' + ofswind_rsc_mult['class'].astype(str)
-    ofswind_rsc_mult = ofswind_rsc_mult.pivot_table(index='t',columns='tech', values='rsc_mult')
-    ofswinddata = ofswinddata[['tech','class','t','cf_mult','capcost','fom','vom']]
+if int(sw.GSw_OfsWind):
+    ofswinddata = pd.read_csv(os.path.join(inputs_case,'plantchar_ofswind.csv'))
+    if 'Turbine' in ofswinddata:
+        #ATB 2024 style
+        #We will have a 'Turbine' column (fixed vs floating). For each turbine, we assume 5 classes
+        #(fixed = 1-5 and floating = 6-10)
+        ofswinddata.columns= ['turbine','t','cf_mult','capcost','fom','vom','rsc_mult']
+        ofswinddata['tech'] = 'OFFSHORE'
+        class_bin_num = 5
+        turb_ls = []
+        for turb in ofswinddata['turbine'].unique():
+            turb_ls += [turb]*class_bin_num
+        df_class_turb = pd.DataFrame({'turbine':turb_ls, 'class':range(1, len(turb_ls) + 1)})
+        ofswinddata = ofswinddata.merge(df_class_turb, on='turbine', how='inner')
+        ofswind_rsc_mult = ofswinddata[['t','class','rsc_mult']].rename(columns={'t':'allt'})
+        ofswind_rsc_mult['i'] = 'wind-ofs_' + ofswind_rsc_mult['class'].astype(str)
+        ofswind_rsc_mult = ofswind_rsc_mult.set_index(['allt','i']).rsc_mult
+        ofswinddata = ofswinddata[['tech','class','t','cf_mult','capcost','fom','vom']]
+    else:
+        # ATB 2023 style
+        # We need to reduce to 5 classes for fixed and 5 for floating.
+        # We'll leave classes 1-5 alone (for fixed), remove classes 6,7,13, and 14,
+        # and then rename classes 8-12 to 6-10 (for floating)
+        ofswinddata = ofswinddata[~ofswinddata['Wind class'].isin([6,7,13,14])]
+        float_cond = ofswinddata['Wind class'] > 7
+        ofswinddata.loc[float_cond, 'Wind class'] = ofswinddata.loc[float_cond, 'Wind class'] - 2
+        ofswind_rsc_mult = ofswinddata[['Year','Wind class','rsc_mult']].copy()
+        ofswind_rsc_mult['tech'] = 'wind-ofs_' + ofswind_rsc_mult['Wind class'].astype(str)
+        ofswind_rsc_mult = ofswind_rsc_mult.rename(columns={'Year':'allt', 'tech':'i'})
+        ofswind_rsc_mult = ofswind_rsc_mult.set_index(['allt','i']).rsc_mult
+        ofswinddata = ofswinddata.drop(columns=['rsc_mult'])
+        ofswinddata.columns = ['tech','class','t','cf_mult','capcost','fom','vom']
+    ofswinddata = deflate_func(ofswinddata, sw.plantchar_ofswind)
+    winddata = pd.concat([onswinddata.copy(),ofswinddata.copy()])
 else:
-    #ATB 2023 style
-    #We need to reduce to 5 classes for fixed and 5 for floating. We'll leave classes 1-5 alone (for fixed), remove classes 6,7,13, and 14, and then rename classes 8-12 to 6-10 (for floating)
-    ofswinddata = ofswinddata[~ofswinddata['Wind class'].isin([6,7,13,14])]
-    float_cond = ofswinddata['Wind class'] > 7
-    ofswinddata.loc[float_cond, 'Wind class'] = ofswinddata.loc[float_cond, 'Wind class'] - 2
-    ofswind_rsc_mult = ofswinddata[['Year','Wind class','rsc_mult']].copy()
-    ofswind_rsc_mult['tech'] = 'wind-ofs_' + ofswind_rsc_mult['Wind class'].astype(str)
-    ofswind_rsc_mult = ofswind_rsc_mult.rename(columns={'Year':'t'})
-    ofswind_rsc_mult = ofswind_rsc_mult.pivot_table(index='t',columns='tech', values='rsc_mult')
-    ofswinddata = ofswinddata.drop(columns=['rsc_mult'])
-    ofswinddata.columns = ['tech','class','t','cf_mult','capcost','fom','vom']
-ofswinddata = deflate_func(ofswinddata, sw.plantchar_ofswind)
-winddata = pd.concat([onswinddata.copy(),ofswinddata.copy()])
+    winddata = onswinddata.copy()
+    ofswind_rsc_mult = pd.DataFrame(columns=['allt','i','rsc_mult']).set_index(['allt','i']).squeeze(1)
 
 winddata.loc[winddata['tech'].str.contains('ONSHORE'),'tech'] = 'wind-ons'
 winddata.loc[winddata['tech'].str.contains('OFFSHORE'),'tech'] = 'wind-ofs'
@@ -283,48 +288,47 @@ keepdata.append(csp_stack)
 #%%####################
 #    -- Storage --    #
 #######################
+if int(sw.GSw_Storage):
+    battery = pd.read_csv(os.path.join(inputs_case,'plantchar_battery.csv'))
+    battery = deflate_func(battery, sw.plantchar_battery)
 
-battery = pd.read_csv(os.path.join(inputs_case,'plantchar_battery.csv'))
-battery = deflate_func(battery, sw.plantchar_battery)
+    ### Battery Mid-Life Refurbishment Cost
+    # Battery plant lifetime is specified in `inputs/plant_characteristics/maxage.csv`,
+    # but its energy capacity (e.g., battery packs)
+    # must be replaced after batt_years_until_refurb years. The power capacity lasts
+    # the full lifetime and is not refurbished. The energy refurbishment is represented
+    # as a discounted adder to the overnight energy capital cost, valued at the cost
+    # of new energy capacity in the refurbishment year.
 
-### Battery Mid-Life Refurbishment Cost
-# Battery plant lifetime is specified in `inputs/plant_characteristics/maxage.csv`,
-# but its energy capacity (e.g., battery packs)
-# must be replaced after batt_years_until_refurb years. The power capacity lasts
-# the full lifetime and is not refurbished. The energy refurbishment is represented
-# as a discounted adder to the overnight energy capital cost, valued at the cost
-# of new energy capacity in the refurbishment year.
+    years_until_refurb = int(scalars['batt_years_until_refurb'])
 
-years_until_refurb = int(scalars['batt_years_until_refurb'])
+    # real discount rate by build year
+    d_real = financials_sys.set_index('t')['d_real']
 
-# real discount rate by build year
-financials_sys = pd.read_csv(os.path.join(inputs_case,'financials_sys_full.csv'))
-d_real = financials_sys.set_index('t')['d_real']
+    # cost of new energy capacity in the refurbishment year, holding the
+    # last year of the cost projection constant beyond the end of the input data
+    # (consistent with futurefiles.csv used by forecast.py--it should be adjusted
+    # if it is changed there)
+    cost_by_year = battery.set_index('t')['capcost_energy']
+    future_cost_batt = (
+        cost_by_year
+        .reindex(range(
+            cost_by_year.index.min(),
+            cost_by_year.index.max() + years_until_refurb + 1))
+        .ffill()
+        .loc[cost_by_year.index + years_until_refurb]
+        .set_axis(cost_by_year.index)
+    )
+    discount = 1 / (d_real.reindex(cost_by_year.index) ** years_until_refurb)
 
-# cost of new energy capacity in the refurbishment year, holding the
-# last year of the cost projection constant beyond the end of the input data
-# (consistent with futurefiles.csv used by forecast.py--it should be adjusted
-# if it is changed there)
-cost_by_year = battery.set_index('t')['capcost_energy']
-future_cost_batt = (
-    cost_by_year
-    .reindex(range(
-        cost_by_year.index.min(),
-        cost_by_year.index.max() + years_until_refurb + 1))
-    .ffill()
-    .loc[cost_by_year.index + years_until_refurb]
-    .set_axis(cost_by_year.index)
-)
-discount = 1 / (d_real.reindex(cost_by_year.index) ** years_until_refurb)
-
-# Add the discounted refurbishment cost to the overnight energy capital cost
-battery = battery.set_index('t')
-battery['capcost_energy'] = (
-    battery['capcost_energy']
-    + scalars['batt_refurb_perc_energy'] * future_cost_batt * discount
-)
-battery = battery.reset_index()
-keepdata.append(battery)
+    # Add the discounted refurbishment cost to the overnight energy capital cost
+    battery = battery.set_index('t')
+    battery['capcost_energy'] = (
+        battery['capcost_energy']
+        + scalars['batt_refurb_perc_energy'] * future_cost_batt * discount
+    )
+    battery = battery.reset_index()
+    keepdata.append(battery)
 
 
 #%%############################
@@ -584,10 +588,9 @@ for dr_key, (param_name, kwargs, comment) in dr_write_config.items():
     reeds.io.write_to_inputs_h5(df_renamed[['i', 'r', 'allt', 'Value']], param_name, inputs_case,
                                 gamstype='parameter', comment=comment, **kwargs)
 reeds.io.write_to_inputs_h5(
-    ofswind_rsc_mult.stack().rename_axis(['allt','i']), 'ofswind_rsc_mult', inputs_case,
+    ofswind_rsc_mult, 'ofswind_rsc_mult', inputs_case,
     'parameter', units='fraction', comment='multiplier by year for supply curve cost',
 )
-ofswind_rsc_mult.to_csv(os.path.join(inputs_case,'ofswind_rsc_mult.csv'))
 degrade.to_csv(os.path.join(inputs_case,'degradation_annual.csv'),header=False)
 reeds.io.write_to_inputs_h5(
     pvb, 'pvbcapcostmult', inputs_case, 'parameter',

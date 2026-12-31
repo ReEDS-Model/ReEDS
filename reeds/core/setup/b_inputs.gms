@@ -3548,7 +3548,7 @@ Parameter
 orperc("combo",orcat) = sum{ortype,orperc(ortype,orcat) } ;
 
 * combo ramptime is average across all ortypes where defined
-ramptime("combo") = sum{ortype$ramptime(ortype) , ramptime(ortype) }
+ramptime("combo")$Sw_OpRes = sum{ortype$ramptime(ortype), ramptime(ortype) }
                     / sum{ortype$ramptime(ortype) , 1 } ;
 
 * multiplier for reserves requirement

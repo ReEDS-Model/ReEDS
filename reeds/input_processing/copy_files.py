@@ -374,12 +374,13 @@ def write_empty_file(filepath, row:pd.Series):
             if isinstance(row.indices, float):
                 err = f'Add "indices" entry for {Path(filepath).name} to runfiles.csv'
                 raise ValueError(err)
-            df = pd.DataFrame(columns=row.indices.split(',') + ['Value'])
-            case = Path(filepath).parent
+            indices = row.indices.split(',')
+            columns = (indices + ['Value']) if row.GAMStype == 'parameter' else indices
+            df = pd.DataFrame(columns=columns)
             reeds.io.write_to_inputs_h5(
                 df,
                 key=Path(filepath).stem if isinstance(row.GAMSname, float) else row.GAMSname,
-                case=case, gamstype=row.GAMStype.lower(),
+                case=Path(filepath).parent, gamstype=row.GAMStype.lower(),
                 comment=(row.GAMScomment if isinstance(row.GAMScomment, str) else ''),
             )
         else:
