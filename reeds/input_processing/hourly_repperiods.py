@@ -271,7 +271,7 @@ def main(
     sc = {
         tech: pd.read_csv(
             os.path.join(inputs_case, f'supplycurve_{tech}.csv')
-        ).groupby(['region','class'], as_index=False).capacity.sum()
+        ).groupby(['region','class'], as_index=False).capacity.sum().astype({'capacity':float})
         for tech in techs_vre
     }
     sc = (
@@ -740,7 +740,7 @@ if __name__ == '__main__':
     # reeds_path = reeds.io.reeds_path
     # inputs_case = os.path.join(
     #     reeds_path,'runs',
-    #     'v20261123_multirepM0_github_MA_county_CC','inputs_case','')
+    #     'v20261230_setsM4_Weks','inputs_case','')
     # interactive = True
 
     #%% Set up logger
