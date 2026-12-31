@@ -993,7 +993,7 @@ def check_states(states, allowed, name):
             ...
         ValueError: storage_mandates has unknown states: ['CX']
     """
-    # key=str so a YAML key read as true or false (e.g. ON) can be sorted with the strings
+    # key=str so a YAML key read as true or false (e.g., ON) can be sorted with the strings
     unknown = sorted(set(states) - set(allowed), key=str)
     if unknown:
         hint = ''
@@ -1281,13 +1281,13 @@ def read_wide_override(entries, inputs_case, param, states=None):
 
 
 def get_acp_prices(policy_dir, inputs_case):
-    """Return the ACP price [2004$/REC] by state (rows) and year (columns) for every state with
-    an RPS or CES, over the years the RPS/CES requirements cover.
+    """Return the ACP price [2004$/REC] by state and year for each state with an RPS or CES.
 
-    A state with a nonzero RPS or CES fraction in any year gets a row; unlisted ones get the
-    default price. A listed price is one value for every year or a {year: price} map filled
-    by fill_missing_values. The override_file, if named, replaces the states it lists. Prices
-    for states with no requirement are dropped with a warning.
+    Prices cover the years the RPS/CES requirements cover. A state with a nonzero RPS or CES
+    fraction in any year gets a row; unlisted ones get the default price. A listed price is one
+    value for every year or a {year: price} map filled by fill_missing_values. The
+    override_file, if named, replaces the states it lists. Prices for states with no
+    requirement are dropped with a warning.
 
     Args:
         policy_dir (str | Path): The inputs/state_policies folder.
@@ -1302,26 +1302,26 @@ def get_acp_prices(policy_dir, inputs_case):
             {year: price} map starts after the first RPS/CES year.
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
-    method, acp_prices = split_fill_method(rps_ces['acp_prices'], 'rps_ces:acp_prices')
+    method, acp_prices = split_fill_method(rps_ces['acp_prices'], 'acp_prices')
     default = float(acp_prices.pop('default'))
     # Real states without a requirement are dropped below, so catch misspelled ones here
     states = read_model_states(policy_dir) + list(rps_ces['rectable']['non_us']) + ['voluntary']
     acp_prices = read_wide_override(acp_prices, inputs_case, 'acp_prices', states)
-    check_states(acp_prices, states, 'rps_ces:acp_prices')
+    check_states(acp_prices, states, 'acp_prices')
     # A negative price would pay a state for not meeting its requirement
     negative = {
         st: prices for st, prices in {'default': default, **acp_prices}.items()
         if min(float(v) for v in (prices.values() if isinstance(prices, dict) else [prices])) < 0
     }
     if negative:
-        raise ValueError(f'rps_ces:acp_prices has negative prices: {negative}')
+        raise ValueError(f'acp_prices has negative prices: {negative}')
     rps, ces, years = read_requirements(policy_dir, inputs_case)
     # A state has a requirement if any of its RPS or CES fractions is nonzero in any year
     policy_st = sorted(
         set(rps.loc[rps[['rps_all', 'rps_solar', 'rps_wind']].gt(0).any(axis=1), 'st'])
         | set(ces.loc[ces['Value'] > 0, 'st'])
     )
-    # Prices for states without a requirement (e.g. one a scenario removed) have no effect
+    # Prices for states without a requirement (e.g., one a scenario removed) have no effect
     stale = sorted(set(acp_prices) - set(policy_st))
     if stale:
         warnings.warn(f'acp_prices lists states with no RPS or CES, which are dropped: {stale}')
@@ -1333,7 +1333,7 @@ def get_acp_prices(policy_dir, inputs_case):
     }
     if late:
         raise ValueError(
-            f'rps_ces:acp_prices maps must start in {years[0]} or earlier; these start later: '
+            f'acp_prices maps must start in {years[0]} or earlier; these start later: '
             f'{late}')
     df = pd.DataFrame(default, index=pd.Index(policy_st, name='st'), columns=years)
     for st, prices in acp_prices.items():
@@ -1683,7 +1683,7 @@ def get_fraction_overrides(policy_dir, inputs_case, param, columns):
             it; or a fraction is not between 0 and 1.
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
-    method, overrides = split_fill_method(rps_ces[param], f'rps_ces:{param}')
+    method, overrides = split_fill_method(rps_ces[param], param)
     default_file = overrides.pop(DEFAULT_FILE, None)
     override_file = overrides.pop(OVERRIDE_FILE, None)
     # The repo's {param}.csv sets the layout that named files must follow
@@ -1911,13 +1911,12 @@ def get_recstyle(policy_dir, inputs_case):
 
 
 def get_unbundled_limit(policy_dir, inputs_case, param):
-    """Return the largest fraction of each state's RPS or CES requirement that can be met with
-    unbundled credits, by state (rows) and year (columns).
+    """Return each state's limit on unbundled credits, as a share of its requirement, by year.
 
-    Values are filled over the years the RPS and CES fractions cover by the parameter's
-    fill_missing_values. Years before a state's first listed year are left blank, which GAMS
-    reads as 0 (no unbundled credits). States not listed have no limit. The override_file, if
-    named, replaces the states it lists.
+    The limit is on the RPS or the CES, depending on param. Values are filled over the years
+    the RPS and CES fractions cover by the parameter's fill_missing_values. Years before a
+    state's first listed year are left blank, which GAMS reads as 0 (no unbundled credits).
+    States not listed have no limit. The override_file, if named, replaces the states it lists.
 
     Args:
         policy_dir (str | Path): The inputs/state_policies folder.
@@ -1928,13 +1927,15 @@ def get_unbundled_limit(policy_dir, inputs_case, param):
         pd.DataFrame: A st column and one column per year; empty when GSw_StateRPS is 0.
 
     Raises:
-        ValueError: The fill method or override_file is invalid or has a blank state cell, a limit
-            is outside 0-1 or lists a year outside the RPS/CES years, or a state's limit is 0 in
-            every year (which GAMS would read as no limit).
+        ValueError: The fill method or override_file is invalid or has a blank state cell, a state
+            is unknown, a limit is outside 0-1 or lists a year outside the RPS/CES years, or a
+            state's limit is 0 in every year (which GAMS would read as no limit).
     """
     rps_ces = read_run_policies(inputs_case)['rps_ces']
-    method, entries = split_fill_method(rps_ces[param], f'rps_ces:{param}')
-    entries = read_wide_override(entries, inputs_case, param, read_model_states(policy_dir))
+    method, entries = split_fill_method(rps_ces[param], param)
+    model_states = read_model_states(policy_dir)
+    entries = read_wide_override(entries, inputs_case, param, model_states)
+    check_states(entries, model_states, param)
     _, _, years = read_requirements(policy_dir, inputs_case)
     check_fractions(
         {f'{st} {year}': v for st, limits in entries.items() for year, v in limits.items()},
