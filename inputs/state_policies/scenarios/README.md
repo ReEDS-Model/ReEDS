@@ -28,6 +28,7 @@ offshore_wind_mandates:
 - `example_long_island_nuclear.yaml`: Example of banning new large nuclear (`Nuclear`) in the Long Island, NY, counties while multiplying the capital cost of `Nuclear-SMR` there by 1.25. Since `GSw_NukeStateBan` applies to every `NUCLEAR` group ban, the other states' nuclear bans in `../defaults.yaml` also become a 1.25 cost multiplier on both nuclear techs
 - `example_rps_ces_fractions.yaml`: Example of replacing states' RPS and CES fractions with `{year: fraction}` maps, interpolated linearly for the RPS and held with `fill_missing_values: step_fill` for the CES (illustrative values, not a policy scenario)
 - `example_storage_targets.yaml`: Example of adding storage targets for some states with an `override_file` (`example_storage_targets.csv`; illustrative values, not a policy scenario)
+- `gswitch_policies_off.yaml`: Turns off the policies that have `GSw_` switches (`GSw_StateRPS`, `GSw_NukeStateBan`, `GSw_OfsWindMandate`, and `GSw_BatteryMandate`), keeping the other state tech bans, forced retirements, and nuclear subsidies (state CO2 caps and RGGI have their own switches, `GSw_StateCap` and `GSw_RGGI`)
 - `nuclear_ban_off.yaml`: Removes state and county bans on new nuclear
 - `nuclear_ban_cost_mult.yaml`: Multiplies the capital cost of nuclear in zones with a nuclear ban instead of banning it (`GSw_NukeStateBan: 2`, with `GSw_NukeStateBanCostMult` from `defaults.yaml`)
 - `nuclear_ban_only.yaml`: Keeps the state and county bans on new nuclear and removes the other state tech bans (in NY, OR, and VT)

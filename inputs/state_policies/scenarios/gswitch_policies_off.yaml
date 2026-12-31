@@ -1,0 +1,10 @@
+# Turn off the state policies that have GSw_ switches (RPS/CES, nuclear bans, and offshore wind and
+# storage mandates), keeping the other tech bans, forced retirements, and nuclear subsidies
+rps_ces:
+  GSw_StateRPS: 0
+tech_bans:
+  GSw_NukeStateBan: 0
+offshore_wind_mandates:
+  GSw_OfsWindMandate: 0
+storage_mandates:
+  GSw_BatteryMandate: 0
