@@ -1286,61 +1286,8 @@ $onlisting
 / ;
 
 
-* Written by writesupplycurves.py
-$onempty
-parameter geo_discovery_factor(i,r) "--fraction-- factor representing undiscovered geothermal"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%geo_discovery_factor.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
-
-* Written by writesupplycurves.py
-$onempty
-parameter geo_discovery_rate(allt) "--fraction-- fraction of undiscovered geothermal that has been 'discovered'"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%geo_discovery_rate.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
-
 parameter geo_discovery(i,r,allt) "--fraction-- fraction of undiscovered geothermal that has been 'discovered'" ;
 geo_discovery(i,r,t)$[geo_hydro(i)$tmodel_new(t)] = (1 - geo_discovery_factor(i,r)) * geo_discovery_rate(t) + geo_discovery_factor(i,r) ;
-
-* read data defining increase in hydropower upgrade availability over time. should only exist for hydUD and hydUND
-$onempty
-table hyd_add_upg_cap(r,i,rscbin,allt) "--MW-- cumulative increase in available upgrade capacity relative to base year"
-$offlisting
-$ondelim
-$include inputs_case%ds%hyd_add_upg_cap.csv
-$offdelim
-$onlisting
-;
-$offempty
-
-parameter distance_spur(i,r,rscbin) "--miles-- Spur line distance"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%distance_spur.csv
-$offdelim
-$onlisting
-/ ;
-
-parameter distance_reinforcement(i,r,rscbin) "--miles-- Network reinforcement distance"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%distance_reinforcement.csv
-$offdelim
-$onlisting
-/ ;
 
 **rsc_dat adjustments (see additional adjustments to m_rsc_dat further below)
 
@@ -1438,19 +1385,6 @@ $offempty
 
 parameter exog_upv(i,r,allt) "exogenous (pre-tfirst) upv capacity binned by capacity factor" ;
 exog_upv(i,r,t) = sum{rscbin, exog_upv_rsc(i,r,rscbin,t) } ;
-
-* Average build year of existing capacity.
-* writecapdat.py creates the file; writesupplycurves.py adds resource classes.
-$onempty
-parameter exog_onlineyear(i,v,r,allt) "--year-- capacity-weighted online year of exogenous (pre-tfirst) capacity"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%exog_onlineyear.csv
-$offdelim
-$onlisting
-/ ;
-$offempty
 
 parameter avail_retire_exog_rsc(i,v,r,t) "--MW-- available retired capacity for refurbishments" ;
 avail_retire_exog_rsc(i,v,r,t) = 0 ;
@@ -2241,29 +2175,9 @@ inv_cond(i,v,r,t,tt)$upgrade(i) = no ;
 * --- Regional Carbon Constraints ---
 *=====================================
 
-$onempty
-set RGGI_States(st) "states with RGGI regulation"
-/
-$offlisting
-$include inputs_case%ds%rggi_states.csv
-$onlisting
-/
-;
-$offempty
-
 Set RGGI_r(r) "BAs with RGGI regulation" ;
 
 RGGI_r(r)$[sum{st$RGGI_States(st),r_st(r,st) }] = yes ;
-
-* declared over allt to allow for external data files that extend beyond end_year
-parameter RGGI_cap(allt) "--metric tons-- CO2 emissions cap for RGGI states"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%rggicon.csv
-$offdelim
-$onlisting
-/ ;
 
 * These values are based on 42 MMT trajectory from section 8.1 of the CPUC "Inputs & Assumptions:
 * "2019-2020 Integrated Resource Planning." This document can be found at
@@ -3313,24 +3227,6 @@ cost_cap_pvb_p(i,t)$pvb(i) =  sum{ii$[upv(ii)$rsc_agg(ii,i)], cost_cap(ii,t) } ;
 * Assign hybrid PV+battery to have the same value as battery_li
 parameter cost_cap_pvb_b(i,t) "--2004$/MW-- overnight capital costs for battery portion of hybrid PV+battery" ;
 cost_cap_pvb_b(i,t)$pvb(i) = cost_cap("battery_li",t) + %GSw_PVB_Dur% * cost_cap_energy("battery_li",t) ;
-
-* Written by plantcostprep.py
-table hydrocapmult(allt,i) "--unitless-- hydropower capital cost multipliers over time"
-$offlisting
-$ondelim
-$include inputs_case%ds%hydrocapcostmult.csv
-$offdelim
-$onlisting
-;
-
-* Written by plantcostprep.py
-table ofswind_rsc_mult(allt,i) "--unitless-- multiplier by year for supply curve cost"
-$offlisting
-$ondelim
-$include inputs_case%ds%ofswind_rsc_mult.csv
-$offdelim
-$onlisting
-;
 
 hydrocapmult(t,i)$[i_water_cooling(i)$Sw_WaterMain] =
   sum{ii$ctt_i_ii(i,ii), hydrocapmult(t,ii) } ;

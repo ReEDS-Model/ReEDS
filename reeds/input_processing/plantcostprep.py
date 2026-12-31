@@ -559,7 +559,10 @@ outdata.to_csv(os.path.join(inputs_case,'plantcharout.csv'), index=False)
 upv.cf_improvement.round(3).to_csv(os.path.join(inputs_case,'pv_cf_improve.csv'), header=False)
 outwindcfmult.to_csv(os.path.join(inputs_case,'windcfmult.csv'))
 consume_char.to_csv(os.path.join(inputs_case,'consume_char.csv'),index=False)
-hydro.to_csv(os.path.join(inputs_case,'hydrocapcostmult.csv'))
+reeds.io.write_to_inputs_h5(
+    hydro.stack().rename_axis(['allt','i']), 'hydrocapmult', inputs_case,
+    'parameter', units='fraction', comment='hydropower capital cost multipliers over time',
+)
 
 # Write processed DR parameters to inputs.h5 (already in long format from disaggregate_to_regions)
 dr_write_config = {
@@ -579,6 +582,10 @@ for dr_key, (param_name, kwargs, comment) in dr_write_config.items():
     df_renamed = df.rename(columns={'tech': 'i'}) if 'tech' in df.columns else df
     reeds.io.write_to_inputs_h5(df_renamed[['i', 'r', 'allt', 'Value']], param_name, inputs_case,
                                 gamstype='parameter', comment=comment, **kwargs)
+reeds.io.write_to_inputs_h5(
+    ofswind_rsc_mult.stack().rename_axis(['allt','i']), 'ofswind_rsc_mult', inputs_case,
+    'parameter', units='fraction', comment='multiplier by year for supply curve cost',
+)
 ofswind_rsc_mult.to_csv(os.path.join(inputs_case,'ofswind_rsc_mult.csv'))
 degrade.to_csv(os.path.join(inputs_case,'degradation_annual.csv'),header=False)
 reeds.io.write_to_inputs_h5(

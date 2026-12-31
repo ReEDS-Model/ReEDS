@@ -375,7 +375,7 @@ def write_empty_file(filepath, row:pd.Series):
             case = Path(filepath).parent
             reeds.io.write_to_inputs_h5(
                 df,
-                key=Path(row.filename).stem if isinstance(row.GAMSname, float) else row.GAMSname,
+                key=Path(filepath).stem if isinstance(row.GAMSname, float) else row.GAMSname,
                 case=case, gamstype=row.GAMStype.lower(),
                 comment=(row.GAMScomment if isinstance(row.GAMScomment, str) else ''),
             )
@@ -632,7 +632,7 @@ def write_non_region_file(
                     filepath=row.full_filepath,
                     case=case,
                     gamstype=row.GAMStype.lower(),
-                    name=(None if isinstance(row.GAMSname, float) else row.GAMSname),
+                    name=(Path(row.filename).stem if isinstance(row.GAMSname, float) else row.GAMSname),
                     comment=(row.GAMScomment if isinstance(row.GAMScomment, str) else ''),
                 )
         else:
@@ -1302,7 +1302,7 @@ if __name__ == '__main__' and not hasattr(sys, 'ps1'):
 
     # #%% Settings for testing ###
     # reeds_path = reeds.io.reeds_path
-    # inputs_case = os.path.join(reeds_path,'runs','v20261228_setsM2_github_MA_county_CC','inputs_case')
+    # inputs_case = os.path.join(reeds_path,'runs','v20261230_setsM4_github_MA_county_CC','inputs_case')
 
     # ---- Set up logger ----
     tic = datetime.datetime.now()

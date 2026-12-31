@@ -685,20 +685,6 @@ def main(
         alloutcost_list.append(geocost)
 
         if write:
-            ## Geothermal discovery rates
-            geo_disc_rate = pd.read_csv(os.path.join(inputs_case, "geo_discovery_rate.csv"))
-            geo_disc_rate.round(decimals).to_csv(
-                os.path.join(inputs_case, "geo_discovery_rate.csv"), index=False
-            )
-            geo_discovery_factor = pd.read_csv(
-                os.path.join(inputs_case, "geo_discovery_factor.csv")
-            )
-            geo_discovery_factor = geo_discovery_factor.loc[
-                geo_discovery_factor.r.isin(val_r_all)].copy()
-            geo_discovery_factor.round(decimals).to_csv(
-                os.path.join(inputs_case, "geo_discovery_factor.csv"), index=False
-            )
-
             if use_geohydro_rev_sc:
                 ## Exogenous geohydro capacity
                 exog_geohydro_rsc, exog_onlineyear = get_exog_outputs(
@@ -718,12 +704,15 @@ def main(
             *exog_onlineyear_list,
         ])
         exog_onlineyear.index = exog_onlineyear.index.set_names(
-            ['*i', 'v', 'r', 't']
+            ['i', 'v', 'r', 'allt']
         )
         exog_onlineyear = exog_onlineyear[
             ~exog_onlineyear.index.duplicated(keep='last')
         ].sort_index()
-        exog_onlineyear.round(2).to_csv(onlineyear_path)
+        reeds.io.write_to_inputs_h5(
+            exog_onlineyear, 'exog_onlineyear', inputs_case, 'parameter',
+            units='year', comment='capacity-weighted online year of exogenous (pre-tfirst) capacity',
+        )
 
     # %% Get supply-curve data for postprocessing
     spurcols = [
@@ -761,21 +750,23 @@ def main(
             ],
             axis=0,
         )
-        ## Reformat to save for GAMS
-        .rename(columns={"i": "*i"})
-        .set_index(["*i", "r", "rscbin"])
+        .set_index(["i", "r", "rscbin"])
     )
     ## Convert to miles
     distance_spur = (poi_distance_out.dist_spur_km.rename("miles") / 1.609).round(3)
     if write:
-        distance_spur.to_csv(os.path.join(inputs_case, "distance_spur.csv"))
+        reeds.io.write_to_inputs_h5(
+            distance_spur, 'distance_spur', inputs_case, 'parameter',
+            units='miles', comment='Spur line distance',
+        )
 
     distance_reinforcement = (
         poi_distance_out.dist_reinforcement_km.rename("miles") / 1.609
     ).round(3)
     if write:
-        distance_reinforcement.to_csv(
-            os.path.join(inputs_case, "distance_reinforcement.csv")
+        reeds.io.write_to_inputs_h5(
+            distance_reinforcement, 'distance_reinforcement', inputs_case, 'parameter',
+            units='miles', comment='Network reinforcement distance',
         )
 
     # %%###################################
