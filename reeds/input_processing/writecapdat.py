@@ -766,25 +766,25 @@ def main(inputs_case):
             .drop('p', axis=1).set_index('allt').squeeze(1)
         )
         ### Get BA share of national H2 demand
-        h2_ba_share = (
-            pd.read_csv(os.path.join(inputs_case,'h2_ba_share.csv'))
+        h2_share = (
+            pd.read_csv(os.path.join(inputs_case,'h2_share.csv'))
             .rename(columns={'*r':'r'})
         )
         # Filter to regions in function call
-        h2_ba_share = h2_ba_share[h2_ba_share['r'].isin(regions)]
-        h2_ba_share = h2_ba_share.pivot(index='t', columns='r', values='fraction')
-        ## h2_ba_share is only populated for 2021 and 2050, so need to fill the empty data
-        h2_ba_share = h2_ba_share.reindex(sorted(set(years+[2021,2050])))
+        h2_share = h2_share[h2_share['r'].isin(regions)]
+        h2_share = h2_share.pivot(index='t', columns='r', values='fraction')
+        ## h2_share is only populated for 2021 and 2050, so need to fill the empty data
+        h2_share = h2_share.reindex(sorted(set(years+[2021,2050])))
         ## If a region has no data for 2021, it's zero (GAMS convention)
-        h2_ba_share.loc[2021] = h2_ba_share.loc[2021].fillna(0)
+        h2_share.loc[2021] = h2_share.loc[2021].fillna(0)
         ## Backfill before 2021
-        h2_ba_share.loc[:2021] = h2_ba_share.loc[:2021].bfill()
+        h2_share.loc[:2021] = h2_share.loc[:2021].bfill()
         ## Interpolate between 2021-2050
-        h2_ba_share.loc[2021:] = h2_ba_share.loc[2021:].interpolate('index')
+        h2_share.loc[2021:] = h2_share.loc[2021:].interpolate('index')
         ## Only keep the modeled years
-        h2_ba_share = h2_ba_share.loc[years].copy()
+        h2_share = h2_share.loc[years].copy()
         ## Reshape from wide to long format
-        h2_ba_share_out = h2_ba_share.reset_index().melt(id_vars='t', var_name='r', value_name='fraction')[['r','t','fraction']]
+        h2_share_out = h2_share.reset_index().melt(id_vars='t', var_name='r', value_name='fraction')[['r','t','fraction']]
 
         # Calculating the consumption characteristics (has columns i, t, parameter, value)
         consume_char0 = pd.read_csv(
@@ -805,7 +805,7 @@ def main(inputs_case):
         # / 8760 to convert kWh --> kW  / (10^3 kW/MW) / outage rate
         # * to make a tiny adjustment upwards to avoid infeasibilities
         h2_existing_smr_cap = (
-            h2_ba_share.stack('r').reorder_levels(['r','t']).rename('fraction').reset_index())
+            h2_share.stack('r').reorder_levels(['r','t']).rename('fraction').reset_index())
         # If this was multiplied by the H2 demand per year, then we would be forcing
         # existing SMR to meet exogenous H2 demand forever and we don't want that.
         # Only for it to meet 2023 demand
@@ -841,7 +841,7 @@ def main(inputs_case):
         # Filter down to modeled regions and years (otherwise b_inputs will throw an error)
         h2_existing_smr_cap = h2_existing_smr_cap.sort_values(by=['t','r'])
     else:
-        h2_ba_share_out = pd.DataFrame(columns=['r','allt','value'])
+        h2_share_out = pd.DataFrame(columns=['r','allt','value'])
         h2_existing_smr_cap = pd.DataFrame(columns=['r','t','value'])
 
 
@@ -1091,7 +1091,7 @@ def main(inputs_case):
                 'can_imports_capacity' : can_imports_capacity.reset_index(),
                 'geoexist' : geoexist,
                 'exog_onlineyear': exog_onlineyear,
-                'h2_share': h2_ba_share_out,
+                'h2_share': h2_share_out,
                 'exog_cap_upv':cap_exog['upv'],
                 'exog_cap_wind-ons':cap_exog['wind-ons'],
                 'exog_cap_wind-ofs':cap_exog['wind-ofs'],

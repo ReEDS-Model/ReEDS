@@ -871,8 +871,6 @@ $offdelim
 $onlisting
 / ;
 
-* Region hierarchy level within which to site optimally sited load
-alias(%GSw_LoadSiteReg%, loadsitereg) ;
 set r_loadsitereg(r,loadsitereg) "Mapping from model zones to loadsite regions" ;
 r_loadsitereg(r,%GSw_LoadSiteReg%) = r_%GSw_LoadSiteReg%(r,%GSw_LoadSiteReg%) ;
 
@@ -3669,14 +3667,6 @@ mingen_fixed_ivr(i,v,r)$[(Sw_MingenCHP > 0)$chp_ivr(i,v,r)] =
 *=========================================
 
 $onempty
-parameter loadsite_annual(loadsitereg,allt) "--MW-- Load trajectory by loadsitereg"
-/
-$offlisting
-$ondelim
-$include inputs_case%ds%loadsite_annual.csv
-$offdelim
-$onlisting
-/ ;
 set val_loadsite(r) "Valid regions for load sites" ;
 val_loadsite(r)
     $sum{(loadsitereg,t)$r_loadsitereg(r,loadsitereg),

@@ -76,6 +76,19 @@ def sort_primary_first(declarations:list):
     return writelist
 
 
+def get_aliases(case:str|Path|None=None) -> pd.Series:
+    """Load and process aliases used in GAMS"""
+    aliases = pd.read_csv(
+        Path(reeds.io.reeds_path, 'inputs', 'sets', '_aliases.csv'),
+        header=0, index_col=0,
+    ).squeeze()
+    ### Special cases
+    sw = reeds.io.get_switches(case)
+    ## Region hierarchy level within which to site optimally sited load
+    aliases[sw.GSw_LoadSiteReg] = 'loadsitereg'
+    return aliases
+
+
 def write_declare_and_load(
     case:str|Path,
     declarations:list,
@@ -85,10 +98,7 @@ def write_declare_and_load(
     Write GAMS code to declare sets/parameters and load them from a .gdx file
     """
     ## Get aliases so we can define them after the parent is defined
-    aliases = pd.read_csv(
-        Path(reeds.io.reeds_path, 'inputs', 'sets', '_aliases.csv'),
-        header=0, index_col=0,
-    ).squeeze()
+    aliases = get_aliases(case)
     ## Need to write primary sets before subsets
     if gamstype == 'set':
         writelist = sort_primary_first(declarations)
@@ -168,7 +178,7 @@ if __name__ == '__main__':
     case = reeds.io.standardize_case(Path(args.inputs_case))
 
     # #%% Inputs for testing
-    # case = Path(reeds.io.reeds_path, 'runs', 'v20260708_inputsM1_Pacific')
+    # case = Path(reeds.io.reeds_path, 'runs', 'v20261231_setsM2_Everything')
 
     #%% Set up logger
     log = reeds.log.makelog(

@@ -1,7 +1,7 @@
 # Other region hierarchy levels (st; transreg; transgrp; interconnect; etc) can be used
 # in the first column; they should match the level in the file title: loadsite_{level}_{name}.csv.
 # Values for multiple states/transgrps/etc. in a given year should be added in long format.
-*loadsitereg,t,MW
+loadsitereg,allt,MW
 USA,2026,2000
 USA,2027,4000
 USA,2028,6000

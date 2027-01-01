@@ -1,7 +1,7 @@
 filename,filetype,ignore,key,year_col,fix_cols,wide,header,forecast_fit,clip_min,clip_max,notes,forecast_fit_old
 aclike.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 acp_disallowed.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-acp_prices.csv,.csv,0,None,wide,st,1,0,constant,None,None,done,constant
+acp_price.csv,.csv,0,None,allt,st,0,0,constant,None,None,done,constant
 allout_RSC.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 allt.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 alpha.csv,.csv,0,None,t,s,1,0,constant,None,None,done,linear_10
@@ -69,8 +69,7 @@ consumechardac.csv,.csv,0,None,t,"*i,variable",0,0,constant,None,None,new,
 cost_cap_mult.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 cost_hurdle_country.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 cost_hurdle_intra.csv,.csv,0,None,t,None,1,0,constant,None,None,new,
-cost_opres_default.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-cost_opres_market.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
+cost_opres_input.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 cost_opres.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 cost_vom_mult.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 cost_vom.csv,.csv,0,None,t,"i,v,r",0,0,constant,0,None,done,constant
@@ -89,9 +88,10 @@ ctt.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 currency_incentives.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 d_szn_1yr.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 d_szn_7yr.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-dac_assumptions.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-dac_elec.csv,.csv,0,None,t,i,1,0,linear_10,None,None,new,
-dac_gas.csv,.csv,0,None,t,i,1,0,linear_10,None,None,new,
+consume_char_dac.csv,.csv,0,None,allt,"i,consumecat",0,0,linear_10,None,None,new,
+dac_elec.csv,.csv,1,None,9999,None,9999,0,constant,None,None,scratch file,
+dac_gas.csv,.csv,1,None,9999,None,9999,0,constant,None,None,scratch file,
+dac_gas_char.csv,.csv,0,None,t,i,1,0,linear_10,None,None,new,
 daily_gasprice_multipliers_r.h5,.h5,0,None,year,datetime,1,keepindex,linear_5,None,None,done,linear_5
 daily_gasprice_multipliers_cendiv.h5,.h5,0,None,year,datetime,1,keepindex,linear_5,None,None,done,linear_5
 deflator.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
@@ -173,7 +173,7 @@ gbin.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 nat_gen_tech_frac.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 gen_mandate_trajectory.csv,.csv,0,None,*t,None,0,0,constant,None,None,new,
 geo_discovery_factor.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-geo_discovery_rate.csv,.csv,0,None,*t,None,0,0,linear_5,None,None,new,
+geo_discovery_rate.csv,.csv,0,None,allt,None,0,0,linear_5,None,None,new,
 geo_discovery.csv,.csv,0,None,0,None,0,None,constant,None,1,what projection to use?,linear_10
 geo_fom_mult.csv,.csv,0,None,1,0,0,None,constant,None,1,done,constant
 geo_fom.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
@@ -189,10 +189,10 @@ gswitches.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 gswitches.txt,.txt,1,None,9999,None,9999,0,constant,None,None,new,
 gwp.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 h_dt_szn.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-h2_ba_share.csv,.csv,0,None,t,*r,0,0,constant,0,None,done,constant
+h2_share.csv,.csv,0,None,t,r,0,0,constant,0,None,done,constant
 h2_cap_cost_mult_compressor.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; seems to be handled in calc_financial_inputs.py,
 h2_existing_smr_cap.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-h2_exogenous_demand.csv,.csv,0,None,allt,*p,1,0,linear_5,0,None,done,constant
+h2_exogenous_demand.csv,.csv,0,None,allt,p,0,0,linear_5,0,None,done,constant
 h2_leakage_rate.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 h2_cap_cost_mult_pipeline.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 h2_ptc.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; handled in calc_financial_inputs.py,
@@ -211,7 +211,7 @@ hierarchy.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 hintage_char.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 hintage_data.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 htype.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-hyd_add_upg_cap.csv,.csv,0,None,wide,"r,i,rscbin",1,0,constant,0,None,done,constant
+hyd_add_upg_cap.csv,.csv,0,None,allt,"r,i,rscbin",0,0,constant,0,None,done,constant
 hyd_fom.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 hydadjann.csv,.csv,1,None,9999,None,9999,0,constant,None,None,"new; input data extends to 2098, and interpolation between data years occurs in climateprep.py",
 hydadjsea.csv,.csv,1,None,9999,None,9999,0,constant,None,None,"new; input data extends to 2098, and interpolation between data years occurs in climateprep.py",
@@ -291,7 +291,7 @@ numhours.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 objective_function_params.yaml,.yaml,1,None,9999,None,9999,0,constant,None,None,new,
 offshore_goal_fix.csv,.csv,0,None,wide,st,1,0,constant,0,None,done,constant
 offshore_goal_float.csv,.csv,0,None,wide,st,1,0,constant,0,None,done,constant
-offshore_req.csv,.csv,0,None,wide,st,1,0,constant,0,None,done,constant
+offshore_cap_req.csv,.csv,0,None,wide,st,1,0,constant,0,None,done,constant
 ofstype_i.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 ofstype.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 ofswind_rsc_mult,inputs.h5,0,None,allt,i,0,0,constant,0,None,done,linear_5
@@ -398,8 +398,8 @@ retire_penalty,inputs.h5,0,None,allt,None,0,None,constant,None,None,new,
 retirements_energy.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 retirements.csv,.csv,1,None,9999,None,9999,0,constant,None,None,"discuss, make sure it should just be copied",constant
 rev_paths.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-rggi_states.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-rggicon.csv,.csv,0,None,0,None,0,None,constant,None,None,done,constant
+RGGI_States,inputs.h5,1,None,9999,None,9999,0,constant,None,None,new,
+rggi_cap,inputs.h5,0,None,allt,None,0,None,constant,None,None,done,constant
 routes_adjacent.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 rps_fraction.csv,.csv,0,None,t,st,1,0,linear_5,None,1,done,linear_5
 RPSCat.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
@@ -426,7 +426,7 @@ startcost.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 state_cap.csv,.csv,0,None,t,*st,0,0,constant,None,None,done,constant
 storage_duration_pshdata.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 storage_duration.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-storage_mandates.csv,.csv,0,None,t,*st,0,0,constant,None,None,done,constant
+batterymandate,inputs.h5,0,None,allt,st,0,0,constant,None,None,done,constant
 storinmaxfrac.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 stressperiods_user.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new; check if we need to expand the input file,
 superpeak_hour_mapper.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
@@ -449,7 +449,7 @@ tech-subset-table.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,const
 techs_banned_ces.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 techs_banned_imports_rps.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 techs_banned_rps.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
-techs_banned.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
+tech_banned,inputs.h5,1,None,9999,None,9999,0,constant,None,None,done,constant
 techs.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 temp_hydadjsea.csv,.csv,0,None,t,"r,month",0,0,constant,None,None,new,
 temp_UnappWaterMult.csv,.csv,0,None,t,"wst,r,month",0,0,constant,None,None,new,
@@ -485,17 +485,17 @@ upgrade_costs_ccs_coal.csv,.csv,0,None,*t,None,0,0,constant,None,None,new,
 upgrade_costs_ccs_gas.csv,.csv,0,None,*t,None,0,0,constant,None,None,new,
 upgrade_hintage_char.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 upgrade_link.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-upgrade_mult_advanced.csv,.csv,0,None,wide,dummy,1,0,linear_5,0,None,new,
-upgrade_mult_conservative.csv,.csv,0,None,wide,dummy,1,0,linear_5,0,None,new,
+upgrade_mult_advanced.csv,.csv,1,None,wide,dummy,1,0,linear_5,0,None,scratch file,
+upgrade_mult_conservative.csv,.csv,1,None,wide,dummy,1,0,linear_5,0,None,scratch file,
 upgrade_mult_final.csv,.csv,0,None,wide,dummy,1,0,linear_5,0,None,new,
-upgrade_mult_mid.csv,.csv,0,None,wide,dummy,1,0,linear_5,0,None,new,
+upgrade_mult_mid.csv,.csv,1,None,wide,dummy,1,0,linear_5,0,None,scratch file,
 upgradelink_water.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 uranium_price.csv,.csv,0,None,year,None,0,0,linear_5,0,None,new,
 val_r_all.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 var_map.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 w.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
 wat_access_cap_cost.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
-water_req_psh_10h_1_51.csv,.csv,1,None,9999,None,9999,0,constant,None,None,new,
+water_req_psh,inputs.h5,1,None,9999,None,9999,0,constant,None,None,new,
 water_with_cons_rate.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 wind_retirements.csv,.csv,1,None,9999,None,9999,0,constant,None,None,done,constant
 windcfmult.csv,.csv,0,None,t,None,1,0,constant,None,None,constant or saturate?,constant
@@ -538,6 +538,7 @@ gasreg,inputs.h5,1,,,,9999,,,,,,
 h2_ptc_in,inputs.h5,1,,,,9999,,,,,,
 h2ptcreg,inputs.h5,1,,,,9999,,,,,,
 hurdlereg,inputs.h5,1,,,,9999,,,,,,
+i_subsets,inputs.h5,1,,,,9999,,,,,,
 initv,inputs.h5,1,,,,9999,,,,,,
 inputs_0.gdx,.gdx,1,,,,9999,,,,,,
 interconnect,inputs.h5,1,,,,9999,,,,,,
