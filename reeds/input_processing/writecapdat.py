@@ -28,6 +28,7 @@ import argparse
 import datetime
 import numpy as np
 import os
+import re
 import sys
 import pandas as pd
 from pathlib import Path
@@ -421,6 +422,13 @@ def main(inputs_case):
     gdb_use = pd.read_csv(os.path.join(inputs_case,'unitdata.csv'),
                           dtype={"sc_point_gid": "Int64"},
                           low_memory=False)
+
+    ## If geothermal is turned off, remove it (it might be better to replace it with something)
+    if not int(sw.GSw_Geothermal):
+        geotechs = reeds.techs.import_tech_groups(Path(inputs_case,'tech-subset-table.csv'))['GEO']
+        ## Strip the class
+        geotechs = {re.sub(r'_\d+$', '', i) for i in geotechs}
+        gdb_use = gdb_use.loc[~gdb_use.tech.isin(geotechs)].copy()
 
     # Preserve a version of gdb_use with all pv techs separated for cap_exog
     gdb_use_cap_exog = gdb_use.copy()
@@ -1119,7 +1127,7 @@ if __name__ == '__main__':
     inputs_case = args.inputs_case
 
     # #%% Settings for testing
-    # inputs_case = os.path.join(reeds.io.reeds_path,'runs','v20261231_setsM0_ND_small','inputs_case')
+    # inputs_case = os.path.join(reeds.io.reeds_path,'runs','v20270102_setsM0_USA_faster','inputs_case')
 
     #%% Set up logger
     log = reeds.log.makelog(
